@@ -310,7 +310,7 @@ def test_run_that_was_held_up_skips_the_starts_that_passed_meanwhile(tmp_path):
 
     def held_up(asked: int) -> None:
         if asked == 2:
-            agents.time.current += timedelta(hours=2)
+            agents.time.current += timedelta(hours=2, minutes=10)
 
     agents.on_question = held_up
     run(log, agents)
@@ -416,6 +416,8 @@ def test_trial_asks_one_burst_through_three_commands_without_any_package(tmp_pat
     assert {session[2]["params"]["name"] for session in asked} == {"web_search"}
     code, result = summary(log, capsys, datetime.now(UTC))
     assert (code, result["planned"], result["answered"]) == (1, 3, 3)
+    main(["summary", str(log)])
+    assert "A trial of 3 searches cannot meet the bar" in capsys.readouterr().out
 
 
 def test_text_and_other_messages_before_the_answer_are_ignored(tmp_path):
@@ -464,6 +466,32 @@ def test_command_that_never_answers_fails_at_the_limit_and_is_stopped(tmp_path):
             assert connection.recv(1) == b""
     assert result["error"] == f"no answer within {ANSWER_LIMIT_S} seconds"
     assert result["seconds"] >= ANSWER_LIMIT_S
+
+
+def test_command_of_another_user_that_cannot_be_killed_ends_with_its_input(
+    tmp_path, monkeypatch
+):
+    def refuse(_process: subprocess.Popen) -> None:
+        raise PermissionError
+
+    monkeypatch.setattr(subprocess.Popen, "kill", refuse)
+    with socket.create_server(("127.0.0.1", 0)) as listener:
+        listener.settimeout(10)
+        command = fake_command(tmp_path, port=listener.getsockname()[1])
+
+        assert ask_agents_command(command, "a question")["passages"] == 6
+
+        connection, _ = listener.accept()
+        with connection, suppress(ConnectionResetError):
+            connection.settimeout(10)
+            assert connection.recv(1) == b""
+
+
+def test_time_of_a_search_leaves_out_the_start_of_the_command(tmp_path):
+    def clock() -> float:
+        return 100 if any(sessions(tmp_path)) else 0
+
+    assert ask_agents_command(fake_command(tmp_path), "a question", clock)["seconds"] == 0
 
 
 def test_limit_of_a_search_is_longer_than_the_wait_of_the_relay():
@@ -624,7 +652,7 @@ def test_rollback_is_advised_below_80_of_100_from_the_20th_search_on(
 
     assert summary(log, capsys, during_start(start))[1]["rollback_advised"] == advised
     main(["summary", str(log)], now=lambda: during_start(start))
-    assert ("rollback advised" in capsys.readouterr().out.lower()) == (advised is not None)
+    assert ("rollback advised" in capsys.readouterr().out) == (advised is not None)
 
 
 def test_damaged_and_repeated_lines_count_once_at_most(tmp_path, capsys):
