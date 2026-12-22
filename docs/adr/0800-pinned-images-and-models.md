@@ -1,0 +1,5 @@
+# Third-party images and models are pinned
+
+The stacks run four third-party images, the first-party images share a Python base image, and the model servers load weights from Hugging Face. With a floating tag such as `latest`, two operators run different builds, and nobody can name the version, or the license text, that a stack uses. Every third-party image is therefore referenced by digest, the bundled model servers load a fixed model revision, and each downloaded GGUF file has a fixed revision and a SHA-256. The reason is that a deployment is reproducible and that the origin and license of each part can be checked. A version tag for the Python base image, which let a rebuild receive patch updates, was given up because that input was not reproducible.
+
+Governs [Deployment](../specification/deployment/README.md), [Images and releases](../specification/deployment/images-and-releases.md), [Upgrades](../specification/deployment/upgrades.md), [Upstream components](../specification/deployment/upstream-components.md), `docker-compose.yml`, `.env.example`, `.env.llamacpp.example`, `.env.production.example`, the three Dockerfiles and `thorondor_cli/models.py`.

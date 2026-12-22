@@ -1,0 +1,5 @@
+# No source comes from Wigolo, Firecrawl, SearXNG or Crawl4AI
+
+Wigolo and Firecrawl were read as references for page fetching, site mapping, crawling and caching, and Thorondor calls SearXNG and Crawl4AI as services. Their source, tests, assets, schemas and text are never copied, vendored or adapted: a behavior is derived again from Thorondor's own requirements and written as first-party Python with its own tests. The reason is the license boundary for the first three, which are AGPL-3.0 while this repository is MIT. Crawl4AI is Apache-2.0 and stays out as well because it is a separate upstream service: it is configured through its documented API and environment, or restricted at the network, and vendoring its source to enforce a policy was rejected.
+
+Governs [Engineering](../specification/engineering/README.md), [Site crawl](../specification/site-crawl/README.md), [Page fetch](../specification/page-fetch/README.md), [Search](../specification/search/README.md), `orchestrator` and `searxng`.

@@ -1,0 +1,5 @@
+# `/health` reports only its own process
+
+The container health check calls the orchestrator every 30 seconds, and an earlier probe answered it by sending a real search to SearXNG, which passed it to the public engines. Two deployments behind one public address sent 118 and 115 such searches in one hour, which was enough to cause or worsen rate limits at the engines, and the probe still reported a healthy search service while its engines failed. `/health` on every Thorondor service therefore reports only that its own process answers, and a real request reports a failed dependency. A frequent probe must never do the work of a test search, and whether a process runs is a different question from whether its dependencies are ready. A second route that checked the dependencies was kept at first and then removed, so that no health check causes a search, a reranking or an embedding.
+
+Governs [Agent interface](../specification/agent-interface/README.md), [Health](../specification/agent-interface/health.md), `orchestrator/app.py`, `orchestrator/Dockerfile`, `semantic-chunking-service/chunking/app.py` and `semantic-chunking-service/Dockerfile`.

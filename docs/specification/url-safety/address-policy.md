@@ -1,0 +1,64 @@
+# Address policy
+[URL safety](README.md) · [System specification](../README.md)
+
+Which URLs the orchestrator sends to the crawler. This page owns the scheme rule, the address rule and the list of callers that apply them. Read it before you change `orchestrator/url_safety.py`.
+
+`is_safe_crawl_url(url, policy)` decides for one URL. `UrlSafetyPolicy` holds the configured rule, and `load_settings` in `orchestrator/settings.py` builds it from the `URL_SAFETY_*` variables, whose defaults and validation [Deployment](../deployment/README.md) owns.
+
+## Flow
+
+1. The scheme must be `http` or `https`, and the URL must have a host.
+2. A host that is an IP literal is checked without a DNS lookup. The numeric spellings of IPv4 that `parse_ip_literal` reads, such as `2130706433`, `0x7f000001`, `0177.0.0.1` and `127.1`, are literals too.
+3. Any other host is resolved with `socket.getaddrinfo`, for IPv4 and IPv6.
+4. Every address must pass the address rule. One blocked address refuses the host.
+5. A URL that cannot be parsed, a host without addresses and a resolver error are refused.
+
+## Address rule
+
+An address is blocked when it equals an entry of `URL_SAFETY_BLOCKED_SPECIAL_IPS`, or when it is in a category that `URL_SAFETY_BLOCKED_IP_CATEGORIES` names. A category is one attribute of Python's `ipaddress` address objects:
+
+| Category | Attribute |
+|---|---|
+| `loopback` | `is_loopback` |
+| `link_local` | `is_link_local` |
+| `private` | `is_private` |
+| `reserved` | `is_reserved` |
+| `multicast` | `is_multicast` |
+| `unspecified` | `is_unspecified` |
+
+`UrlSafetyPolicy` raises `RuntimeError` for a category name outside this table.
+
+An IPv6 address that embeds an IPv4 address is checked as itself and as the embedded address, and both must pass:
+
+| Form | Recognized by | Embedded IPv4 address |
+|---|---|---|
+| IPv4-mapped | `ipv4_mapped` of the address object | The mapped address |
+| NAT64 | A network of `URL_SAFETY_NAT64_NETWORKS` | The low 32 bits |
+| IPv4-compatible | A network of `URL_SAFETY_IPV4_COMPAT_NETWORKS` | The low 32 bits |
+| 6to4 | A network of `URL_SAFETY_SIX_TO_FOUR_NETWORKS` | The 32 bits after the first 16 |
+
+## Where it runs
+
+| Caller | URL checked | Result of a refusal |
+|---|---|---|
+| Search, `_safe_candidates` in `orchestrator/pipeline.py` | Each discovered URL, before selection | The URL is not a candidate for selection |
+| Fetch, `_run_fetch` in `orchestrator/fetch_pipeline.py` | Each requested URL | Outcome `unsafe_target`, without a crawler request |
+| Map and crawl, `orchestrator/site_pipeline.py` | The seed | Outcome `unsafe_seed`, without a crawler request |
+| Map and crawl, `orchestrator/site_pipeline.py` | Each URL inside the crawl scope that a link, a sitemap or a search adds | The URL is recorded as `filtered` with the reason `unsafe_target` |
+| Map, crawl and the page cache | Each `robots.txt` URL; for map and crawl also each sitemap URL | The document is not requested |
+| Every caller of the crawler | The final URL | [Final-URL check](final-url-check.md) |
+
+Fetch, map and crawl call `crawl_url_safety`, which applies the operator's [domain lists](domain-lists.md) before the address rule. Search applies the domain lists during selection.
+
+## Limits
+
+- The lookup runs in a worker thread, so a slow DNS answer does not block the event loop. A search checks at most `CRAWL_CONCURRENCY` URLs at a time, and never more than 20.
+- The check decides on the addresses that the resolver returns to the orchestrator. Crawl4AI makes the connection to the target and applies a rule of its own; [Deployment](../deployment/README.md) says what is known about it, and [Networks](networks.md) shows how it is configured.
+
+## Decision
+
+- [Check target addresses in the orchestrator as well as in Crawl4AI](../../adr/0500-check-addresses-in-the-orchestrator-and-in-crawl4ai.md)
+- [Decide by resolved address and refuse a host when any address is blocked](../../adr/0501-decide-by-resolved-address.md)
+- [Read the blocked categories and addresses from the environment](../../adr/0502-read-the-address-policy-from-the-environment.md)
+- [Accept only `http` and `https` URLs](../../adr/0503-accept-only-http-and-https-urls.md)
+- [Resolve hosts in worker threads](../../adr/0504-resolve-hosts-in-worker-threads.md)

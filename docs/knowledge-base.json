@@ -1,0 +1,29 @@
+{
+  "checker_version": "1.0.0",
+  "user_facing": true,
+  "source_areas": [
+    "orchestrator/*.py",
+    "orchestrator/clients/*.py",
+    "orchestrator/Dockerfile",
+    "orchestrator/tests",
+    "semantic-chunking-service/chunking",
+    "semantic-chunking-service/tests",
+    "semantic-chunking-service/Dockerfile",
+    "ssrf-proxy",
+    "searxng",
+    "thorondor_cli/*",
+    "thorondor_*.py",
+    "scripts/*",
+    "tools/*",
+    "docker-compose*.yml",
+    ".env*.example",
+    ".github/workflows/*"
+  ],
+  "test_roots": ["orchestrator/tests", "semantic-chunking-service/tests", "thorondor_cli/tests"],
+  "story_citation_patterns": [],
+  "external_state": ["docs/specification/deployment/upstream-components.md"],
+  "history_homes": ["docs/adr/**", "CHANGELOG.md", "plans/**"],
+  "excluded": ["orchestrator/tests/fixtures/**"],
+  "generated": [],
+  "ticket_key_pattern": null
+}

@@ -103,6 +103,11 @@ if ($LASTEXITCODE -ne 0) {
     exit $LASTEXITCODE
 }
 
+& $Python scripts/docs/check_knowledge_base.py
+if ($LASTEXITCODE -ne 0) {
+    exit $LASTEXITCODE
+}
+
 if ((Get-Content (Join-Path $Root "scripts/deploy.ps1") -Raw) -notmatch '\$health\.status -eq "ok"') {
     Write-Error "scripts/deploy.ps1: deploy health polling must require local status ok."
     exit 1
