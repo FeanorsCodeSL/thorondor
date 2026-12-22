@@ -8,7 +8,7 @@ Where each image reference is kept, what `publish-images` publishes and what use
 | Image | Reference in | Form |
 |---|---|---|
 | SearXNG, Crawl4AI and Text Embeddings Inference | `docker-compose.yml`, `.env.example`, `.env.production.example` | Digest |
-| llama.cpp | `.env.llamacpp.example` | Tag `server` with a digest |
+| llama.cpp | `.env.llamacpp.example` | Tag `server-v<version>` with a digest |
 | Python base image | `orchestrator/Dockerfile`, `semantic-chunking-service/Dockerfile`, `ssrf-proxy/Dockerfile` | Digest |
 | `thorondor-orchestrator`, `thorondor-chunker` and `thorondor-egress-proxy` | `.env.example`, `.env.production.example` | Tag `0.1.0` at `ghcr.io/feanorscodesl` |
 

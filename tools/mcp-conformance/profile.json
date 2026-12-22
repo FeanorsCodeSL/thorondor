@@ -4,15 +4,15 @@
   "claim": "2026-07-28 selected tool-server profile evidence",
   "requirements_source": {
     "repository": "https://github.com/modelcontextprotocol/conformance",
-    "git_head": "a9896553900a2ef61787b57adfcbbe936a8ab1f9",
+    "git_head": "42652fa94e5797dab97380c765564ecb2d4ccbbe",
     "requirements_blob": "b0c4f8560429e8f4b6c89833cc0b35405bc004ff"
   },
   "runner": {
     "package": "@modelcontextprotocol/conformance",
-    "version": "0.2.0-alpha.10",
-    "integrity": "sha512-0V/HZDdWHcg6j0zVBzBsXcPZ571IVi6umKgTpnBhtTx/jm/LONmGF6cIWL2k4Xjyps0OiHV6B37nj2s0pUg0nQ==",
-    "node_version": "24.19.0",
-    "setup_node_action": "actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e"
+    "version": "0.2.0",
+    "integrity": "sha512-Z9uY8+/QmyzxQ48gC5dof0gsg3GVwbyOVF2AHe2GmHFzFLaRpz926sPqRkhjAJ9V6rMkqn76U/cnhgHSFKeXGg==",
+    "node_version": "26.15.1",
+    "setup_node_action": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce"
   },
   "disposition_rationales": {
     "sep-2575-server-sends-prompts-list-changed-on-subscription": "Informational and non-gating: the selected claim covers Thorondor's stateless tool-server behavior, not subscription lifecycle notifications. Thorondor intentionally does not add autonomous list-change notifications; clients refresh lists when needed, and the retained SDK prompt primitive is documented separately.",
@@ -114,7 +114,8 @@
           {"pattern": "sep-2549-resources-templates-list-caching-hints", "disposition": "informational"},
           {"pattern": "sep-2549-resources-read-caching-hints", "disposition": "informational"},
           {"pattern": "sep-2549-ttl-non-negative", "disposition": "gate"},
-          {"pattern": "sep-2549-cache-scope-valid", "disposition": "gate"}
+          {"pattern": "sep-2549-cache-scope-valid", "disposition": "gate"},
+          {"pattern": "wire-schema-valid", "disposition": "gate"}
         ]
       }
     },

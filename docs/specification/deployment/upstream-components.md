@@ -39,31 +39,32 @@ An image fact comes from `docker buildx imagetools inspect <image>@<digest>`, wh
 
 ## Text Embeddings Inference
 
-`ghcr.io/huggingface/text-embeddings-inference@sha256:af92a3852c965393cbdd111865c3a72445d2b430c7daf84269ffdb5cf178f4eb`
+`ghcr.io/huggingface/text-embeddings-inference@sha256:67706e8d2162821a8afa0daf33f4118bb0279e61e3650d3d296e5fe71775264c`
 
 | Fact | Source |
 |---|---|
-| Commit `4150561d42c495fe95f2aebb57fbb602c13ff4e6`, license Apache-2.0 | Image labels, [`LICENSE`](https://github.com/huggingface/text-embeddings-inference/blob/4150561d42c495fe95f2aebb57fbb602c13ff4e6/LICENSE) |
+| Version `1.10.1`, commit `e5bae877d23aa17f2f5d44717efb0a7c72e7de44`, license Apache-2.0 | Image labels, [`LICENSE`](https://github.com/huggingface/text-embeddings-inference/blob/e5bae877d23aa17f2f5d44717efb0a7c72e7de44/LICENSE) |
 | Platform `linux/amd64` only; `NVIDIA_REQUIRE_CUDA` asks for CUDA 12.9 or later | Image index and environment |
-| Listens on port 80 and keeps models in `/data` | [`Dockerfile-cuda`](https://github.com/huggingface/text-embeddings-inference/blob/4150561d42c495fe95f2aebb57fbb602c13ff4e6/Dockerfile-cuda) |
-| `/rerank` requires `query` and `texts`, and answers with a list of items with `index` and `score` | [`router/src/http/types.rs`](https://github.com/huggingface/text-embeddings-inference/blob/4150561d42c495fe95f2aebb57fbb602c13ff4e6/router/src/http/types.rs) |
-| `/v1/embeddings` refuses more texts than `--max-client-batch-size`, 32 by default | [`router/src/http/server.rs`](https://github.com/huggingface/text-embeddings-inference/blob/4150561d42c495fe95f2aebb57fbb602c13ff4e6/router/src/http/server.rs), [`router/src/main.rs`](https://github.com/huggingface/text-embeddings-inference/blob/4150561d42c495fe95f2aebb57fbb602c13ff4e6/router/src/main.rs) |
+| Listens on port 80 and keeps models in `/data` | [`Dockerfile-cuda`](https://github.com/huggingface/text-embeddings-inference/blob/e5bae877d23aa17f2f5d44717efb0a7c72e7de44/Dockerfile-cuda) |
+| `/rerank` requires `query` and `texts`, and answers with a list of items with `index` and `score` | [`router/src/http/types.rs`](https://github.com/huggingface/text-embeddings-inference/blob/e5bae877d23aa17f2f5d44717efb0a7c72e7de44/router/src/http/types.rs) |
+| `/v1/embeddings` refuses more texts than `--max-client-batch-size`, 32 by default | [`router/src/http/server.rs`](https://github.com/huggingface/text-embeddings-inference/blob/e5bae877d23aa17f2f5d44717efb0a7c72e7de44/router/src/http/server.rs), [`router/src/main.rs`](https://github.com/huggingface/text-embeddings-inference/blob/e5bae877d23aa17f2f5d44717efb0a7c72e7de44/router/src/main.rs) |
 
 ## llama.cpp
 
-`ghcr.io/ggml-org/llama.cpp:server@sha256:2244d2b223b49912c7e0c31b4a3654e5e62cf19899f1f36ad30e785eac171a31`
+`ghcr.io/ggml-org/llama.cpp:server-v1.2.0@sha256:e3f7294ef852457f7eaebcd34bf021e26a5d3433d5f8f01183787debd3e109ca`
 
 | Fact | Source |
 |---|---|
-| Build `b10454`, commit `4df29be4f4c3673f428170fda944a5b19f743bb8`, license MIT | Image labels, [`LICENSE`](https://github.com/ggml-org/llama.cpp/blob/4df29be4f4c3673f428170fda944a5b19f743bb8/LICENSE) |
+| Version `v1.2.0`, commit `7b923e60af99239b876f33c192b736623ab573cf`, license MIT | Image labels, [`LICENSE`](https://github.com/ggml-org/llama.cpp/blob/7b923e60af99239b876f33c192b736623ab573cf/LICENSE) |
 | Platforms `linux/amd64`, `linux/arm64` and `linux/s390x` | Image index |
-| `server` is the variant without GPU support; the GPU variants have their own tags, such as `server-cuda` | [`docs/docker.md`](https://github.com/ggml-org/llama.cpp/blob/4df29be4f4c3673f428170fda944a5b19f743bb8/docs/docker.md) |
-| `/reranking` and `/rerank` take `query` and `documents`, and need `--embedding --pooling rank` | [`tools/server/README.md`](https://github.com/ggml-org/llama.cpp/blob/4df29be4f4c3673f428170fda944a5b19f743bb8/tools/server/README.md) |
+| The stable versions are the releases `v*`, with the image tag `server-v*`. The builds `b*` are pre-releases, and the tag `server` follows them | [Releases](https://github.com/ggml-org/llama.cpp/releases), image labels |
+| `server` is the variant without GPU support; the GPU variants have their own tags, such as `server-cuda` | [`docs/docker.md`](https://github.com/ggml-org/llama.cpp/blob/7b923e60af99239b876f33c192b736623ab573cf/docs/docker.md) |
+| `/reranking` and `/rerank` take `query` and `documents`, and need `--embedding --pooling rank` or `--reranking` | [`tools/server/README.md`](https://github.com/ggml-org/llama.cpp/blob/7b923e60af99239b876f33c192b736623ab573cf/tools/server/README.md) |
 | `-b` is the logical and `-ub` the physical batch size | `tools/server/README.md` |
 
 ## Python base image
 
-`python@sha256:7e3a6aca9d74f93cca21a91d86a8dad8c34749afd5b4a98ee481c9c47b9f5ed4` contains Python 3.13.15 for `linux/amd64`, `linux/arm64` and six other platforms (image environment and index).
+`python@sha256:608ead88b4be5e5f73e861b3fc7cc07076c9565a907051140a252e4d7be36534` contains Python 3.13.18 for `linux/amd64`, `linux/arm64` and six other platforms (image environment and index).
 
 ## Models
 

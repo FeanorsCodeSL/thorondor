@@ -1,7 +1,7 @@
 # MCP conformance
 [Agent interface](README.md) · [System specification](../README.md)
 
-This page owns the test of `/mcp` against the public MCP conformance suite: what it claims, how to run it, and how a run is judged. The profile is `tools/mcp-conformance/profile.json`, and `orchestrator/mcp_conformance_profile.py` validates it and scores the results. The scenarios belong to the [conformance project](https://github.com/modelcontextprotocol/conformance/tree/a9896553900a2ef61787b57adfcbbe936a8ab1f9), at the commit that the profile pins.
+This page owns the test of `/mcp` against the public MCP conformance suite: what it claims, how to run it, and how a run is judged. The profile is `tools/mcp-conformance/profile.json`, and `orchestrator/mcp_conformance_profile.py` validates it and scores the results. The scenarios belong to the [conformance project](https://github.com/modelcontextprotocol/conformance/tree/42652fa94e5797dab97380c765564ecb2d4ccbbe), at the commit that the profile pins.
 
 ## Claim
 
@@ -18,8 +18,8 @@ The first three classes are the 37 required scenarios.
 
 ## Run it
 
-1. Install Node `24.19.0`, the version in `tools/mcp-conformance/.nvmrc`.
-2. Install the pinned runner, [`@modelcontextprotocol/conformance`](https://www.npmjs.com/package/@modelcontextprotocol/conformance/v/0.2.0-alpha.10) `0.2.0-alpha.10`: `npm ci --prefix tools/mcp-conformance --ignore-scripts`.
+1. Install Node `26.15.1`, the version in `tools/mcp-conformance/.nvmrc`.
+2. Install the pinned runner, [`@modelcontextprotocol/conformance`](https://www.npmjs.com/package/@modelcontextprotocol/conformance/v/0.2.0) `0.2.0`: `npm ci --prefix tools/mcp-conformance --ignore-scripts`.
 3. Run the profile into an empty folder: `python scripts/run-mcp-conformance.py --output-dir <folder>`.
 4. Read `evaluation.json` in that folder. The exit code is `0` when the run is clean.
 

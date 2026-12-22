@@ -251,7 +251,7 @@ def _validate_profile_metadata(profile: Mapping[str, Any]) -> None:
         raise ValueError("requirements source metadata is required")
     if requirements_source != {
         "repository": "https://github.com/modelcontextprotocol/conformance",
-        "git_head": "a9896553900a2ef61787b57adfcbbe936a8ab1f9",
+        "git_head": "42652fa94e5797dab97380c765564ecb2d4ccbbe",
         "requirements_blob": "b0c4f8560429e8f4b6c89833cc0b35405bc004ff",
     }:
         raise ValueError("requirements source pin drift")
@@ -516,13 +516,13 @@ def _validate_runner(runner: Any) -> None:
         raise ValueError("runner metadata is required")
     expected = {
         "package": "@modelcontextprotocol/conformance",
-        "version": "0.2.0-alpha.10",
+        "version": "0.2.0",
         "integrity": (
-            "sha512-0V/HZDdWHcg6j0zVBzBsXcPZ571IVi6umKgTpnBhtTx/"
-            "jm/LONmGF6cIWL2k4Xjyps0OiHV6B37nj2s0pUg0nQ=="
+            "sha512-Z9uY8+/QmyzxQ48gC5dof0gsg3GVwbyOVF2AHe2GmHFzFLaRpz92"
+            "6sPqRkhjAJ9V6rMkqn76U/cnhgHSFKeXGg=="
         ),
-        "node_version": "24.19.0",
-        "setup_node_action": "actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e",
+        "node_version": "26.15.1",
+        "setup_node_action": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
     }
     for key, value in expected.items():
         if runner.get(key) != value:
