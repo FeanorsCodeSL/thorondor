@@ -170,20 +170,22 @@ def _readme_address(url: str, path: str) -> _ReadmeAddress | None:
     return _ReadmeAddress(url, f"{GITHUB_API}/repos/{repository}/readme", repository)
 
 
-def _first_item(answer: object) -> dict:
+def _first_item(answer: object) -> dict[str, object]:
     items = answer.get("items") if isinstance(answer, dict) else None
     first = items[0] if isinstance(items, list) and items else None
     return first if isinstance(first, dict) else {}
 
 
-def _question_of_answer(address: _AnswerAddress, item: dict) -> SiteAddress | None:
+def _question_of_answer(
+    address: _AnswerAddress, item: dict[str, object]
+) -> SiteAddress | None:
     question_id = _whole_number(item.get("question_id"))
     if question_id is None or question_id < 1:
         return None
     return _question_address(address.requested_url, address.site, question_id, address.answer_id)
 
 
-def _question_page(address: _QuestionAddress, item: dict) -> Page | None:
+def _question_page(address: _QuestionAddress, item: dict[str, object]) -> Page | None:
     title = _stack_exchange_text(item.get("title"))
     question = _stack_exchange_text(item.get("body_markdown"))
     entries = item.get("answers", [])

@@ -1,6 +1,10 @@
 """Values that a model proposes for a caller's schema, accepted only with exact evidence."""
-import math
+from __future__ import annotations
 
+import math
+from typing import TYPE_CHECKING
+
+from .clients.structured_extractor import StructuredModelResult
 from .models import FetchResult
 from .outcome_codes import FetchOutcomeCode
 from .schema_contract import (
@@ -17,6 +21,10 @@ from .structured_models import (
     StructuredSchemaField,
     StructuredValidationFailure,
 )
+from .url_identity import DocumentIdentity, build_document_identity, evidence_id_for
+
+if TYPE_CHECKING:
+    from .pipeline import PipelineDeps
 
 
 def _normalized_evidence_text(value: object) -> str:
@@ -51,7 +59,7 @@ def _replace_schema_extraction(
     return result
 
 
-def _model_usage(model_result) -> StructuredModelUsage:
+def _model_usage(model_result: StructuredModelResult) -> StructuredModelUsage:
     return StructuredModelUsage(
         prompt_bytes=model_result.prompt_bytes,
         output_bytes=model_result.output_bytes,
@@ -80,7 +88,7 @@ def _schema_field(
     value: object,
     evidence: dict[str, str],
     markdown: str,
-    identity,
+    identity: DocumentIdentity,
 ) -> tuple[StructuredSchemaField | None, StructuredValidationFailure | None]:
     if len(path) > MAX_EXTRACTION_PATH_CHARS:
         return None, StructuredValidationFailure(
@@ -99,8 +107,6 @@ def _schema_field(
         return None, StructuredValidationFailure(path=path, code="evidence_not_found")
     if not _evidence_supports_value(value, excerpt):
         return None, StructuredValidationFailure(path=path, code="evidence_value_mismatch")
-    from .url_identity import evidence_id_for
-
     end = start + len(excerpt)
     source = StructuredMarkdownReference(
         document_id=identity.document_id,
@@ -120,9 +126,9 @@ def _schema_field(
 
 def _validated_schema_extraction(
     extraction_schema: dict[str, object],
-    model_result,
+    model_result: StructuredModelResult,
     markdown: str,
-    identity,
+    identity: DocumentIdentity,
     usage: StructuredModelUsage,
 ) -> StructuredExtraction:
     data = model_result.data or {}
@@ -165,7 +171,7 @@ async def apply_schema_extraction(
     result: FetchResult,
     markdown: str | None,
     extraction_schema: dict[str, object] | None,
-    deps,
+    deps: PipelineDeps,
 ) -> FetchResult:
     if extraction_schema is None or not any(
         item.format == "json_schema" for item in result.structured
@@ -176,8 +182,6 @@ async def apply_schema_extraction(
         or not markdown
     ):
         return result
-    from .url_identity import build_document_identity
-
     final_url = result.final_url or result.requested_url
     identity = build_document_identity(final_url, markdown)
     try:

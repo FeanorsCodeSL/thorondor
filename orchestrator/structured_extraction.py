@@ -123,7 +123,7 @@ class _StructuredParser(HTMLParser):
         document_id: str,
         cleaned_markdown_sha256: str,
         source_html_sha256: str,
-    ):
+    ) -> None:
         super().__init__(convert_charrefs=True)
         self.source = source
         self.final_url = final_url
@@ -376,7 +376,7 @@ class _JsonLdParser(HTMLParser):
         document_id: str,
         cleaned_markdown_sha256: str,
         source_html_sha256: str,
-    ):
+    ) -> None:
         super().__init__(convert_charrefs=False)
         self.source = source
         self.final_url = final_url

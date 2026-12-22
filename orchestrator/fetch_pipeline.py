@@ -1,9 +1,11 @@
+from __future__ import annotations
+
 import asyncio
 import time
 from collections import Counter
 from dataclasses import replace
 from inspect import isawaitable
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 from thorondor_contracts import StructuredFormat
 
@@ -33,7 +35,10 @@ from .schema_extraction import apply_schema_extraction
 from .structured_extraction import extract_structured
 from .structured_models import StructuredExtraction, StructuredValidationFailure
 from .target_watch import evaluate_watch, resolve_target
-from .types import FetchIdentity, FetchOptions, FetchStageOutcome
+from .types import FetchIdentity, FetchOptions, FetchStageOutcome, Page
+
+if TYPE_CHECKING:
+    from .pipeline import PipelineDeps
 
 RETRYABLE_FETCH_OUTCOMES = {
     FetchOutcomeCode.UPSTREAM_TIMEOUT,
@@ -62,7 +67,7 @@ def _fetch_options(request: FetchRequest) -> FetchOptions:
     )
 
 
-async def _is_safe(deps, url: str) -> bool:
+async def _is_safe(deps: PipelineDeps, url: str) -> bool:
     try:
         result = deps.crawl_url_safety(url)
         if isawaitable(result):
@@ -84,7 +89,7 @@ def _returned_bytes(
 def materialize_fetch_result(
     outcome: FetchStageOutcome,
     capabilities: frozenset[str],
-    deps,
+    deps: PipelineDeps,
     structured_formats: tuple[StructuredFormat, ...] = (),
 ) -> tuple[FetchResult, str | None, str | None]:
     page = outcome.page
@@ -136,12 +141,12 @@ def _unsupported_structured(
 
 def _content_payload(
     outcome: FetchStageOutcome,
-    page,
+    page: Page | None,
     code: FetchOutcomeCode,
     final_url: str | None,
     source_html: str | None,
     capabilities: frozenset[str],
-    deps,
+    deps: PipelineDeps,
     structured_formats: tuple[StructuredFormat, ...],
 ) -> tuple[FetchOutcomeCode, str | None, str | None, list[StructuredExtraction]]:
     structured = _unsupported_structured(structured_formats)
@@ -186,7 +191,7 @@ def _response_headers(outcome: FetchStageOutcome) -> dict[str, str]:
 def wire_fetch_result(
     outcome: FetchStageOutcome,
     capabilities: frozenset[str],
-    deps,
+    deps: PipelineDeps,
     structured_formats: tuple[StructuredFormat, ...] = (),
 ) -> FetchResult:
     return materialize_fetch_result(
@@ -345,7 +350,7 @@ def _build_record(
     url_identity: str,
     cleaner_version: str,
     now: float,
-    deps,
+    deps: PipelineDeps,
 ) -> PageCacheRecord:
     return PageCacheRecord(
         cache_key=cache_key,
@@ -428,7 +433,7 @@ def _stored_target_snapshot(
 
 async def _cached_watch_result(
     request: FetchRequest,
-    deps,
+    deps: PipelineDeps,
     cache_key: str,
 ) -> TargetWatchResult | None:
     if request.watch is None:
@@ -445,7 +450,7 @@ async def _fetch_outcome(
     request: FetchRequest,
     url: str,
     capabilities: frozenset[str],
-    deps,
+    deps: PipelineDeps,
 ) -> FetchStageOutcome:
     fetched = await deps.extractor.fetch(
         [url],
@@ -468,7 +473,7 @@ async def _conditionally_revalidate(
     url: str,
     capabilities: frozenset[str],
     previous: PageCacheRecord,
-    deps,
+    deps: PipelineDeps,
 ) -> FetchStageOutcome | None:
     revalidate = getattr(deps.extractor, "revalidate", None)
     if revalidate is None or "javascript" in capabilities:
@@ -491,7 +496,7 @@ def _apply_change(
     previous: PageCacheRecord | None,
     current_hash: str,
     current_markdown: str | None,
-    deps,
+    deps: PipelineDeps,
 ) -> None:
     result.change = _page_change(previous, current_hash, result.status_code)
     if result.change.state == "same":
@@ -507,7 +512,7 @@ def _apply_change(
 
 async def _coalesced_result(
     request: FetchRequest,
-    deps,
+    deps: PipelineDeps,
     latest: PageCacheRecord,
     baseline: PageCacheRecord | None,
     now: float,
@@ -528,7 +533,7 @@ async def _coalesced_result(
 
 async def _not_modified_result(
     request: FetchRequest,
-    deps,
+    deps: PipelineDeps,
     previous: PageCacheRecord,
     now: float,
     url: str,
@@ -560,7 +565,7 @@ def _refreshed_record(
     cache_key: str,
     url_identity: str,
     now: float,
-    deps,
+    deps: PipelineDeps,
 ) -> PageCacheRecord | None:
     if not _cacheable(result):
         return None
@@ -594,7 +599,7 @@ def _watch_snapshot(
 
 async def _persist_refresh(
     request: FetchRequest,
-    deps,
+    deps: PipelineDeps,
     cache_key: str,
     result: FetchResult,
     record: PageCacheRecord | None,
@@ -622,7 +627,7 @@ async def _refresh_one(
     request: FetchRequest,
     url: str,
     capabilities: frozenset[str],
-    deps,
+    deps: PipelineDeps,
     cache_key: str,
     url_identity: str,
     baseline: PageCacheRecord | None,
@@ -693,7 +698,7 @@ async def _cached_fetch_one(
     request: FetchRequest,
     url: str,
     capabilities: frozenset[str],
-    deps,
+    deps: PipelineDeps,
 ) -> FetchResult:
     if has_url_credentials(url):
         results = await _run_uncached(
@@ -781,7 +786,7 @@ async def _background_refresh(
     request: FetchRequest,
     url: str,
     capabilities: frozenset[str],
-    deps,
+    deps: PipelineDeps,
     cache_key: str,
     url_identity: str,
     baseline: PageCacheRecord,
@@ -803,7 +808,7 @@ async def _run_uncached(
     request: FetchRequest,
     safe_urls: list[str],
     capabilities: frozenset[str],
-    deps,
+    deps: PipelineDeps,
     reason: str,
 ) -> list[FetchStageOutcome | FetchResult]:
     if not safe_urls:
@@ -859,7 +864,7 @@ async def _run_uncached(
     return results
 
 
-async def _run_fetch(req: FetchRequest, deps) -> FetchResponse:
+async def _run_fetch(req: FetchRequest, deps: PipelineDeps) -> FetchResponse:
     started = time.perf_counter()
     capabilities = frozenset(req.capabilities)
     supported = frozenset(getattr(deps.extractor, "supported_capabilities", ()))
@@ -946,7 +951,7 @@ async def _run_fetch(req: FetchRequest, deps) -> FetchResponse:
     return response
 
 
-async def run_fetch(req: FetchRequest, deps) -> FetchResponse:
+async def run_fetch(req: FetchRequest, deps: PipelineDeps) -> FetchResponse:
     async with deps.admission.fetch_slot():
         try:
             async with asyncio.timeout(deps.resource_policy.fetch_route_deadline_s):

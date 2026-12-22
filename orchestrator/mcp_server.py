@@ -1,12 +1,13 @@
 """MCP web_search tool for Thorondor."""
 import json
 import os
+from collections.abc import Mapping
 from typing import Literal
 
 from mcp.server.caching import CACHEABLE_METHODS, CacheHint
 from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 from thorondor_contracts import (
     CRAWL_TOOL_DESCRIPTION,
     FETCH_TOOL_DESCRIPTION,
@@ -34,7 +35,7 @@ from .models import (
     SearchRequest,
     SitemapPolicy,
 )
-from .pipeline import SearchDependencyUnavailable, run_search
+from .pipeline import PipelineDeps, SearchDependencyUnavailable, run_search
 from .resource_policy import CapacityUnavailable, RouteDeadlineExceeded
 from .site_pipeline import run_crawl, run_map
 
@@ -69,13 +70,13 @@ mcp = MCPServer(
     cache_hints={method: CacheHint() for method in CACHEABLE_METHODS},
 )
 mcp.middleware.append(unknown_tool_middleware(mcp.list_tools))
-deps_override = None
-def set_deps(deps) -> None:
+deps_override: PipelineDeps | None = None
+def set_deps(deps: PipelineDeps) -> None:
     global deps_override
     deps_override = deps
 
 
-def _get_deps():
+def _get_deps() -> PipelineDeps:
     if deps_override is not None:
         return deps_override
     from .app import get_deps
@@ -83,7 +84,9 @@ def _get_deps():
     return get_deps()
 
 
-def _operation_error(exc: CapacityUnavailable | RouteDeadlineExceeded) -> dict:
+def _operation_error(
+    exc: CapacityUnavailable | RouteDeadlineExceeded,
+) -> dict[str, object]:
     if isinstance(exc, CapacityUnavailable):
         return {
             "error": "capacity_unavailable",
@@ -98,7 +101,9 @@ def _operation_error(exc: CapacityUnavailable | RouteDeadlineExceeded) -> dict:
     }
 
 
-def _request_limit_error(payload: dict, deps) -> dict | None:
+def _request_limit_error(
+    payload: Mapping[str, object], deps: PipelineDeps
+) -> dict[str, object] | None:
     size = len(
         json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     )
@@ -112,7 +117,7 @@ def _request_limit_error(payload: dict, deps) -> dict | None:
     }
 
 
-def _bounded_response(response, deps) -> dict:
+def _bounded_response(response: BaseModel, deps: PipelineDeps) -> dict[str, object]:
     if (
         len(response.model_dump_json().encode("utf-8"))
         > deps.resource_policy.max_response_body_bytes
@@ -133,7 +138,7 @@ async def web_search(
     max_passages: int | None = None,
     include_raw_markdown: bool | None = None,
     topic: SearchTopic | None = None,
-) -> dict:
+) -> dict[str, object]:
     """Search the live web and return source-cited evidence passages.
 
     Use for current or external information that requires verification.
@@ -185,7 +190,7 @@ async def web_fetch(
     force_refresh: bool | None = None,
     stale_while_revalidate: bool | None = None,
     watch: TargetWatch | None = None,
-) -> dict:
+) -> dict[str, object]:
     """Fetch evidence from one to four known URLs.
 
     Use this when an agent already knows the target URLs. Each URL returns a
@@ -244,7 +249,7 @@ async def web_map(
     query_parameters: QueryPolicy | None = None,
     allowed_file_extensions: list[str] | None = None,
     include_search: bool | None = None,
-) -> dict:
+) -> dict[str, object]:
     """Discover a bounded, robots-aware URL map for one site."""
     request_data = {
         "url": url,
@@ -291,7 +296,7 @@ async def web_crawl(
     capabilities: list[FetchCapability] | None = None,
     structured_formats: list[StructuredFormat] | None = None,
     extraction_schema: dict[str, object] | None = None,
-) -> dict:
+) -> dict[str, object]:
     """Crawl a small, bounded part of one site and return typed evidence."""
     request_data = {
         "url": url,

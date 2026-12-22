@@ -75,18 +75,18 @@ PAGE_KEYS = {
 
 
 class _MetadataParser(HTMLParser):
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
-        self.title_parts = []
+        self.title_parts: list[str] = []
         self.in_title = False
-        self.meta = []
-        self.canonicals = []
-        self.language = None
-        self.json_ld = []
+        self.meta: list[tuple[str, str]] = []
+        self.canonicals: list[str] = []
+        self.language: str | None = None
+        self.json_ld: list[str] = []
         self.in_json_ld = False
-        self.script_parts = []
+        self.script_parts: list[str] = []
 
-    def handle_starttag(self, tag, attrs):
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         attributes = {str(key).lower(): value for key, value in attrs if value is not None}
         lowered = tag.lower()
         if lowered == "html" and self.language is None:
@@ -116,7 +116,7 @@ class _MetadataParser(HTMLParser):
         if "canonical" in rel and href and len(self.canonicals) < MAX_CANDIDATES_PER_FIELD:
             self.canonicals.append(href)
 
-    def handle_endtag(self, tag):
+    def handle_endtag(self, tag: str) -> None:
         lowered = tag.lower()
         if lowered == "title":
             self.in_title = False
@@ -127,7 +127,7 @@ class _MetadataParser(HTMLParser):
             self.in_json_ld = False
             self.script_parts = []
 
-    def handle_data(self, data):
+    def handle_data(self, data: str) -> None:
         if self.in_title:
             self.title_parts.append(data)
         if self.in_json_ld and sum(len(part) for part in self.script_parts) < MAX_JSON_LD_CHARS:
@@ -213,7 +213,7 @@ def _author_values(value: object) -> list[str]:
     return authors
 
 
-def _json_ld_documents(value: object) -> list[dict]:
+def _json_ld_documents(value: object) -> list[dict[str, object]]:
     if isinstance(value, str):
         if len(value) > MAX_JSON_LD_CHARS:
             return []
