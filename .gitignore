@@ -81,3 +81,6 @@ models/
 tools/mcp-conformance/node_modules/
 tools/mcp-conformance/results/
 tools/mcp-conformance/.cache/
+
+# Ticket worktrees
+/.worktrees/
