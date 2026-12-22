@@ -39,7 +39,7 @@ What an operation does with a request belongs to [Search](../search/README.md), 
 | How long the stdio proxy waits for an answer | `thorondor_cli/mcp_proxy.py` |
 | A log field, the request ID or redaction | `orchestrator/observability.py` |
 | The conformance profile or its scoring | `tools/mcp-conformance/profile.json`, `orchestrator/mcp_conformance_profile.py` |
-| The conformance run | `scripts/run-mcp-conformance.py`, `scripts/evaluate-mcp-conformance.py`, `scripts/mcp-conformance-server.py` |
+| The conformance run | `scripts/run_mcp_conformance.py`, `scripts/evaluate_mcp_conformance.py`, `scripts/mcp_conformance_server.py` |
 
 A change to a route or a tool updates the field table, the error table and the `Surface` table below in the same change.
 
@@ -112,7 +112,7 @@ No entry point authenticates its caller ([Access](access.md)); the column Author
 | MCP tool `web_crawl` | That of its transport | As `POST /v1/crawl` | [MCP tools](mcp-tools.md) |
 | `thorondor-mcp` | The user who starts the process; sends `THORONDOR_API_KEY` as a bearer token when it is set | REST calls to `THORONDOR_BASE_URL` | JSON-RPC over stdio ([Stdio routes](stdio-routes.md#thorondor-mcp)) |
 | `main()` in `orchestrator/mcp_server.py` | Access to the orchestrator container | REST calls to the service in the same container, or to `THORONDOR_BASE_URL` when it is set | JSON-RPC over stdio ([Stdio routes](stdio-routes.md#in-the-orchestrator-container)) |
-| `python scripts/run-mcp-conformance.py`, `python scripts/evaluate-mcp-conformance.py` | A developer or the CI job `mcp-conformance` | Writes the output folder; the first starts a loopback server | Exit code and `evaluation.json` ([MCP conformance](mcp-conformance.md)) |
+| `python scripts/run_mcp_conformance.py`, `python scripts/evaluate_mcp_conformance.py` | A developer or the CI job `mcp-conformance` | Writes the output folder; the first starts a loopback server | Exit code and `evaluation.json` ([MCP conformance](mcp-conformance.md)) |
 
 ## Architectural decisions
 

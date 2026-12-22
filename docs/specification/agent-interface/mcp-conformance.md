@@ -20,10 +20,10 @@ The first three classes are the 37 required scenarios.
 
 1. Install Node `26.15.1`, the version in `tools/mcp-conformance/.nvmrc`.
 2. Install the pinned runner, [`@modelcontextprotocol/conformance`](https://www.npmjs.com/package/@modelcontextprotocol/conformance/v/0.2.0) `0.2.0`: `npm ci --prefix tools/mcp-conformance --ignore-scripts`.
-3. Run the profile into an empty folder: `python scripts/run-mcp-conformance.py --output-dir <folder>`.
+3. Run the profile into an empty folder: `python scripts/run_mcp_conformance.py --output-dir <folder>`.
 4. Read `evaluation.json` in that folder. The exit code is `0` when the run is clean.
 
-`run-mcp-conformance.py` starts `scripts/mcp-conformance-server.py`, the real application with faked dependencies, on a free loopback port. It needs no container and sends no request to the web.
+`run_mcp_conformance.py` starts `scripts/mcp_conformance_server.py`, the real application with faked dependencies, on a free loopback port. It needs no container and sends no request to the web.
 
 | Option | Default | Meaning |
 |---|---|---|
@@ -34,7 +34,7 @@ The first three classes are the 37 required scenarios.
 
 The folder receives `server.log`, one `runner-<scenario>.log` and one `server-<scenario>-<time>/checks.json` per scenario, `manifest.json` and `evaluation.json`.
 
-`python scripts/evaluate-mcp-conformance.py <folder> --manifest <folder>/manifest.json` scores an existing run again. `--allow-missing` accepts absent scenarios, and `--scenario` narrows the expected set.
+`python scripts/evaluate_mcp_conformance.py <folder> --manifest <folder>/manifest.json` scores an existing run again. `--allow-missing` accepts absent scenarios, and `--scenario` narrows the expected set.
 
 The CI job `mcp-conformance` in `.github/workflows/release-guard.yml` runs the full profile and uploads the folder.
 
@@ -65,7 +65,7 @@ Change these together; `load_profile` fails when they differ:
 ## Limits
 
 - A run with `--scenario` writes the same claim. Read `expected_scenarios` in `evaluation.json` for what it covered.
-- `scripts/mcp-conformance-server.py` is only for tests. It adds `GET /__conformance__/state` and `POST /__conformance__/release`, and with `--block-fetch` it holds the first fetch until it is released.
+- `scripts/mcp_conformance_server.py` is only for tests. It adds `GET /__conformance__/state` and `POST /__conformance__/release`, and with `--block-fetch` it holds the first fetch until it is released.
 
 ## Decision
 
