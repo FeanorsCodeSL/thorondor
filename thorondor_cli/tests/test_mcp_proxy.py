@@ -5,11 +5,107 @@ import json
 import httpx
 import pytest
 from mcp_types import CallToolResult
+from orchestrator.tests.virtual_time import run_in_virtual_time
 from thorondor_contracts import THORONDOR_VERSION
 
 pytest.importorskip("mcp")
 respx = pytest.importorskip("respx")
 mcp_proxy = pytest.importorskip("thorondor_cli.mcp_proxy")
+
+SITE_URL = "https://a.test/article"
+TOOL_CALLS = {
+    "search": {"query": "x"},
+    "fetch": {"urls": [SITE_URL]},
+    "map": {"url": SITE_URL},
+    "crawl": {"url": SITE_URL},
+}
+ROUTE_DEADLINE_KEYS = {
+    "search": "SEARCH_ROUTE_DEADLINE_S",
+    "fetch": "FETCH_ROUTE_DEADLINE_S",
+    "map": "MAP_ROUTE_DEADLINE_S",
+    "crawl": "SITE_CRAWL_ROUTE_DEADLINE_S",
+}
+RELAY_MARGIN_S = 10
+SHIPPED_ADMISSION_WAIT_S = 30
+SHIPPED_ROUTE_DEADLINES_S = {"search": 150, "fetch": 60, "map": 90, "crawl": 120}
+SHIPPED_RELAY_TIMEOUTS_S = {
+    route: deadline_s + SHIPPED_ADMISSION_WAIT_S + RELAY_MARGIN_S
+    for route, deadline_s in SHIPPED_ROUTE_DEADLINES_S.items()
+}
+
+
+def _call_service_that_answers_after(monkeypatch, route: str, answer_after_s: float) -> dict:
+    monkeypatch.setenv("THORONDOR_BASE_URL", "http://thorondor.test")
+
+    async def answer(request: httpx.Request) -> httpx.Response:
+        try:
+            async with asyncio.timeout(request.extensions["timeout"]["read"]):
+                await asyncio.sleep(answer_after_s)
+        except TimeoutError as exc:
+            raise httpx.ReadTimeout("no answer in time", request=request) from exc
+        return httpx.Response(200, json={"answered_after_s": answer_after_s})
+
+    async def exercise() -> dict:
+        with respx.mock:
+            respx.post(f"http://thorondor.test/v1/{route}").mock(side_effect=answer)
+            result = await mcp_proxy.mcp.call_tool(f"web_{route}", TOOL_CALLS[route])
+        return result.structured_content
+
+    return run_in_virtual_time(exercise)
+
+
+@pytest.fixture
+def unconfigured_relay(monkeypatch):
+    for key in (*ROUTE_DEADLINE_KEYS.values(), "ADMISSION_WAIT_S"):
+        monkeypatch.delenv(key, raising=False)
+
+
+@pytest.mark.usefixtures("unconfigured_relay")
+@pytest.mark.parametrize("route", SHIPPED_RELAY_TIMEOUTS_S)
+def test_relay_accepts_an_answer_after_the_admission_wait_and_the_full_route_time(
+    monkeypatch, route
+):
+    answer_after_s = SHIPPED_RELAY_TIMEOUTS_S[route] - 1
+
+    result = _call_service_that_answers_after(monkeypatch, route, answer_after_s)
+
+    assert result == {"answered_after_s": answer_after_s}
+
+
+@pytest.mark.usefixtures("unconfigured_relay")
+@pytest.mark.parametrize("route", SHIPPED_RELAY_TIMEOUTS_S)
+def test_relay_gives_up_ten_seconds_after_the_service_must_have_answered(monkeypatch, route):
+    answer_after_s = SHIPPED_RELAY_TIMEOUTS_S[route] + 1
+
+    result = _call_service_that_answers_after(monkeypatch, route, answer_after_s)
+
+    assert result == {"error": "deadline_cancelled", "status_code": 504, "route": route}
+
+
+@pytest.mark.parametrize("route", ROUTE_DEADLINE_KEYS)
+def test_relay_beside_a_service_with_raised_limits_waits_as_long_as_that_service(
+    monkeypatch, route
+):
+    monkeypatch.setenv(ROUTE_DEADLINE_KEYS[route], "300")
+    monkeypatch.setenv("ADMISSION_WAIT_S", "60")
+    answer_after_s = 300 + 60 + RELAY_MARGIN_S - 1
+
+    result = _call_service_that_answers_after(monkeypatch, route, answer_after_s)
+
+    assert result == {"answered_after_s": answer_after_s}
+
+
+@respx.mock
+def test_relay_without_an_address_calls_the_service_port_of_its_own_machine(monkeypatch):
+    monkeypatch.delenv("THORONDOR_BASE_URL", raising=False)
+    route = respx.post(url__regex=r"^http://(localhost|127\.0\.0\.1):8080/v1/fetch$").mock(
+        return_value=httpx.Response(200, json={"schema_version": "thorondor.fetch.v1"})
+    )
+
+    result = asyncio.run(mcp_proxy.web_fetch([SITE_URL]))
+
+    assert route.call_count == 1
+    assert result == {"schema_version": "thorondor.fetch.v1"}
 
 
 @respx.mock
