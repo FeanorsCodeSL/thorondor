@@ -12,7 +12,7 @@ from ..types import DiscoveryContribution, DiscoveryEngineFailure, DiscoveryOutc
 
 
 class DiscoveryUnavailable(Exception):
-    def __init__(self, reason: str):
+    def __init__(self, reason: str) -> None:
         super().__init__(reason)
         self.reason = reason
 
@@ -45,7 +45,7 @@ def _search_headers(api_key: str | None) -> dict[str, str]:
     return request_id_headers(headers)
 
 
-def _engines(item: dict) -> list[str]:
+def _engines(item: dict[str, object]) -> list[str]:
     plural = item.get("engines")
     if plural is not None:
         if not isinstance(plural, list):
@@ -62,7 +62,7 @@ def _engines(item: dict) -> list[str]:
     return [singular] if singular else []
 
 
-def _positions(item: dict) -> list[int | None]:
+def _positions(item: dict[str, object]) -> list[int | None]:
     plural = item.get("positions")
     if plural is None:
         return []
@@ -74,7 +74,7 @@ def _positions(item: dict) -> list[int | None]:
     ]
 
 
-def _text(item: dict, key: str, default: str = "") -> str:
+def _text(item: dict[str, object], key: str, default: str = "") -> str:
     value = item.get(key)
     if value is None:
         return default
@@ -83,7 +83,7 @@ def _text(item: dict, key: str, default: str = "") -> str:
     return value
 
 
-def _score(item: dict, rank: int) -> float:
+def _score(item: dict[str, object], rank: int) -> float:
     value = item.get("score")
     if value is None or value == 0:
         return 1.0 / (rank + 1)
@@ -120,7 +120,7 @@ def _contributions(
 
 
 def _parse_results(
-    payload: dict,
+    payload: object,
     subquery: str,
     sources: Sequence[str],
 ) -> list[DiscoveryResult]:
@@ -158,7 +158,7 @@ def _parse_results(
     return [result for result in results if result.url and is_readable_address(result.url)]
 
 
-def _parse_failures(payload: dict) -> list[DiscoveryEngineFailure]:
+def _parse_failures(payload: object) -> list[DiscoveryEngineFailure]:
     if not isinstance(payload, dict):
         raise ValueError("response must be an object")
     raw_failures = payload.get("unresponsive_engines", [])
@@ -175,7 +175,7 @@ def _parse_failures(payload: dict) -> list[DiscoveryEngineFailure]:
     return failures
 
 
-def _parse_time_range_support(payload: dict) -> dict[str, bool]:
+def _parse_time_range_support(payload: dict[str, list[dict[str, object]]]) -> dict[str, bool]:
     return {
         str(entry["name"]): entry.get("time_range_support") is True
         for entry in payload["engines"]
@@ -189,7 +189,7 @@ class SearxngDiscovery:
         client: httpx.AsyncClient | None = None,
         api_key: str | None = None,
         timeout_s: float = 20.0,
-    ):
+    ) -> None:
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
         self._client = client or httpx.AsyncClient(

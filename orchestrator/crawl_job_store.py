@@ -2,7 +2,7 @@ import asyncio
 import json
 import sqlite3
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -133,7 +133,7 @@ class CrawlJobNotFound(Exception):
 
 
 class CrawlJobExpired(Exception):
-    def __init__(self, record):
+    def __init__(self, record: "CrawlJobRecord") -> None:
         super().__init__(record.job_id)
         self.record = record
 
@@ -194,8 +194,8 @@ class SqliteCrawlJobStore:
         max_failure_summary_chars: int,
         max_result_item_bytes: int,
         max_records: int = 100,
-        clock=time.time,
-    ):
+        clock: Callable[[], float] = time.time,
+    ) -> None:
         self.path = Path(path)
         self.retention_s = retention_s
         self.tombstone_s = tombstone_s
@@ -875,8 +875,22 @@ class SqliteCrawlJobStore:
             raise CrawlJobResultTooLarge(oversized_item)
         return record, page
 
-    async def result_page(self, *args, **kwargs):
-        return await asyncio.to_thread(self._result_page, *args, **kwargs)
+    async def result_page(
+        self,
+        job_id: str,
+        scope_hash: str,
+        after_ordinal: int,
+        max_items: int,
+        max_bytes: int,
+    ) -> tuple[CrawlJobRecord, StoredResultPage]:
+        return await asyncio.to_thread(
+            self._result_page,
+            job_id,
+            scope_hash,
+            after_ordinal,
+            max_items,
+            max_bytes,
+        )
 
     def _cleanup(self) -> int:
         now = self.clock()

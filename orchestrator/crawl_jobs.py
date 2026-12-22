@@ -5,7 +5,7 @@ import json
 import logging
 import re
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime
 from functools import partial
@@ -65,7 +65,7 @@ class CrawlJobWorkerUnavailable(Exception):
 
 
 class CrawlJobApiCapacityUnavailable(Exception):
-    def __init__(self, retry_after_s: int):
+    def __init__(self, retry_after_s: int) -> None:
         super().__init__("crawl job API capacity unavailable")
         self.retry_after_s = retry_after_s
 
@@ -107,7 +107,7 @@ class CrawlJobManager:
         admission_wait_s: float = 1,
         admission_retry_after_s: int = 1,
         poll_interval_s: float = 0.05,
-    ):
+    ) -> None:
         self.enabled = enabled
         self.store = store
         self.runner = runner
@@ -123,7 +123,7 @@ class CrawlJobManager:
         self._api_slots = asyncio.Semaphore(max_inflight_requests)
         self._wake = asyncio.Event()
         self._closing = False
-        self._worker: asyncio.Task | None = None
+        self._worker: asyncio.Task[None] | None = None
         self._active_cancel: dict[str, asyncio.Event] = {}
         self._store_available = not enabled
 
@@ -232,7 +232,7 @@ class CrawlJobManager:
         return self.store
 
     @asynccontextmanager
-    async def _api_slot(self):
+    async def _api_slot(self) -> AsyncIterator[None]:
         try:
             await asyncio.wait_for(
                 self._api_slots.acquire(),

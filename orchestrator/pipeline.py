@@ -3,7 +3,7 @@ import asyncio
 import logging
 import time
 from collections import Counter
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, replace
 
 from .assembly import truncate_to_char_count
@@ -61,6 +61,9 @@ from .resource_policy import ResourcePolicy, RouteDeadlineExceeded, RuntimeAdmis
 from .robots_policy import RobotsCache
 from .selection import SelectionDecision, domain_lists
 from .types import (
+    AssembledCitation,
+    AssembledPassage,
+    Chunk,
     DiscoveryResult,
     DocumentMetadata,
     FetchIdentity,
@@ -251,7 +254,7 @@ def _select_results(
     return selected
 
 
-def _ordered_unique(values) -> list:
+def _ordered_unique[T](values: Iterable[T]) -> list[T]:
     return list(dict.fromkeys(values))
 
 
@@ -292,7 +295,7 @@ def _wire_url_diagnostic(
     )
 
 
-def _set_bounded_url_diagnostics(stats: SearchStats, decisions: list) -> None:
+def _set_bounded_url_diagnostics(stats: SearchStats, decisions: list[SelectionDecision]) -> None:
     ordered = [item for item in decisions if item.selected]
     ordered.extend(item for item in decisions if not item.selected)
     kept: list[UrlDiagnostic] = []
@@ -376,7 +379,10 @@ async def _legacy_fetch_outcomes(deps: PipelineDeps, urls: list[str]) -> tuple[l
 
 async def _typed_fetch_outcomes(
     urls: list[str],
-    fetch,
+    fetch: Callable[
+        [list[str], frozenset[str], bool, FetchOptions],
+        Awaitable[list[FetchStageOutcome]],
+    ],
 ) -> tuple[list[FetchStageOutcome], list[Page]]:
     outcomes = await fetch(urls, SEARCH_FETCH_CAPABILITIES, False, SEARCH_FETCH_OPTIONS)
     pages = [
@@ -438,7 +444,7 @@ def _attach_discovery_metadata(
     ]
 
 
-def _wire_metadata(metadata: DocumentMetadata | None) -> dict | None:
+def _wire_metadata(metadata: DocumentMetadata | None) -> dict[str, object] | None:
     if metadata is None:
         return None
     selected = {candidate.field: candidate for candidate in metadata.selected}
@@ -485,7 +491,7 @@ async def _chunk_pages(
     pages: list[Page],
     stats: SearchStats,
     started: float,
-) -> list:
+) -> list[Chunk]:
     try:
         outcome = await deps.chunker.chunk(pages)
     except ChunkerUnavailable as exc:
@@ -503,7 +509,12 @@ async def _chunk_pages(
     return chunks
 
 
-def _prefilter_chunks(req: SearchRequest, deps: PipelineDeps, chunks: list, stats: SearchStats) -> list:
+def _prefilter_chunks(
+    req: SearchRequest,
+    deps: PipelineDeps,
+    chunks: list[Chunk],
+    stats: SearchStats,
+) -> list[Chunk]:
     prefiltered = deps.candidate_prefilter.filter(req.query, chunks)
     stats.chunks_prefiltered = prefiltered.chunks_prefiltered
     stats.chunks_sent_to_reranker = prefiltered.chunks_sent_to_reranker
@@ -511,7 +522,12 @@ def _prefilter_chunks(req: SearchRequest, deps: PipelineDeps, chunks: list, stat
     return prefiltered.chunks
 
 
-async def _rerank_chunks(req: SearchRequest, deps: PipelineDeps, chunks: list, stats: SearchStats) -> list[ScoredChunk]:
+async def _rerank_chunks(
+    req: SearchRequest,
+    deps: PipelineDeps,
+    chunks: list[Chunk],
+    stats: SearchStats,
+) -> list[ScoredChunk]:
     try:
         async with asyncio.timeout(deps.resource_policy.rerank_stage_deadline_s):
             result = await deps.reranker.rerank(req.query, chunks)
@@ -664,7 +680,7 @@ def _bound_evidence(scored: list[ScoredChunk], stats: SearchStats) -> list[Score
 def _build_raw_markdown(
     req: SearchRequest,
     pages: list[Page],
-    assembled_citations: list,
+    assembled_citations: list[AssembledCitation],
     stats: SearchStats,
 ) -> list[RawMarkdown] | None:
     if not req.include_raw_markdown:
@@ -797,7 +813,7 @@ async def _scored_evidence(
     return scored, None
 
 
-def _wire_passage(passage) -> Passage:
+def _wire_passage(passage: AssembledPassage) -> Passage:
     return Passage(
         text=passage.text,
         score=passage.score,
@@ -820,14 +836,14 @@ def _wire_passage(passage) -> Passage:
     )
 
 
-def _citation_metadata_value(citation, name: str) -> str | None:
+def _citation_metadata_value(citation: AssembledCitation, name: str) -> str | None:
     if citation.evidence_metadata is None:
         return None
     value = citation.evidence_metadata.get(name)
     return value.value if value is not None else None
 
 
-def _wire_citation(citation) -> Citation:
+def _wire_citation(citation: AssembledCitation) -> Citation:
     return Citation(
         id=citation.id,
         url=citation.url,

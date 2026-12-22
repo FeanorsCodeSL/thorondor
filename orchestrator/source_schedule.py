@@ -150,7 +150,7 @@ class SourceSchedule:
         clock: Callable[[], float] = time.time,
         random: Callable[[], float] = random.random,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
-    ):
+    ) -> None:
         self.sources = tuple(sources)
         self._path = Path(path)
         self._by_name = {source.name: source for source in self.sources}

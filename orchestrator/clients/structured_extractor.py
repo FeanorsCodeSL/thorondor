@@ -58,7 +58,7 @@ class LlmStructuredExtractor:
         api_key: str | None = None,
         timeout_s: float = STRUCTURED_MODEL_DEADLINE_S,
         max_concurrency: int = MAX_STRUCTURED_MODEL_CONCURRENCY,
-    ):
+    ) -> None:
         if max_concurrency < 1:
             raise ValueError("max_concurrency must be at least 1")
         self.endpoint = endpoint.rstrip("/")
