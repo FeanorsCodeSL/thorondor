@@ -95,6 +95,9 @@ A person or a pipeline with access to the Docker host uses these entry points. T
 - [First-party images run as a non-root user](../../adr/0809-non-root-images.md)
 - [llama.cpp servers use a context of 8192 and CLS pooling](../../adr/0810-llamacpp-server-values.md)
 - [SearXNG reads its configuration from a mounted folder](../../adr/0811-searxng-configuration-mount.md)
+- [Embedding requests use batches of 64 texts and a timeout of 60 seconds](../../adr/0812-embedding-batch-and-timeout.md)
+- [Security fixes ship only in the next release](../../adr/0813-security-fixes-ship-in-the-next-release.md)
+- [The README starts the llama.cpp stack built from source](../../adr/0814-readme-starts-the-llamacpp-stack-from-source.md)
 
 ## Topics
 

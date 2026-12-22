@@ -75,7 +75,6 @@ This capability has no entry point of its own. The [Agent interface](../agent-in
 
 - [Crawl jobs use SQLite with one process, one worker and one replica](../../adr/0300-crawl-jobs-use-sqlite-in-one-process.md)
 - [Crawl jobs are offered over REST only](../../adr/0301-crawl-jobs-are-rest-only.md)
-- [Crawl jobs have no webhooks and no schedules](../../adr/0302-crawl-jobs-have-no-webhooks-or-schedules.md)
 - [An idempotency key is claimed atomically with a request fingerprint](../../adr/0303-idempotency-keys-are-claimed-atomically.md)
 - [Job retention is absolute](../../adr/0304-job-retention-is-absolute.md)
 - [Crawl jobs and their raw HTML are stored only when the operator opts in](../../adr/0305-job-persistence-is-opt-in.md)

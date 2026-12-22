@@ -65,7 +65,7 @@ Results are read in pages, in the order in which they were stored. A cursor belo
 ## Decision
 
 - [Crawl jobs are offered over REST only](../../adr/0301-crawl-jobs-are-rest-only.md)
-- [Crawl jobs have no webhooks and no schedules](../../adr/0302-crawl-jobs-have-no-webhooks-or-schedules.md)
+- [No schedules, notifications, webhooks or browser actions](../../adr/0623-no-schedules-notifications-webhooks-or-browser-actions.md)
 - [An idempotency key is claimed atomically with a request fingerprint](../../adr/0303-idempotency-keys-are-claimed-atomically.md)
 - [Job retention is absolute](../../adr/0304-job-retention-is-absolute.md)
 - [The job store caps its records and its concurrent operations](../../adr/0306-job-records-and-operations-are-capped.md)

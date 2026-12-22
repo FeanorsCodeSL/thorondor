@@ -60,4 +60,4 @@ A deployment of the project then waits until `GET /health` answers `200` with `s
 
 - [A managed project runs published images](../../adr/0700-managed-project-runs-published-images.md)
 - [The command writes only the files a managed project lacks](../../adr/0701-write-only-absent-project-files.md)
-- [The command package does not import the orchestrator](../../adr/0714-command-package-does-not-import-the-orchestrator.md)
+- [`thorondor-mcp` is a REST proxy with shared contracts](../../adr/0602-thorondor-mcp-is-a-rest-proxy-with-shared-contracts.md), which also keeps the package free of `orchestrator/`

@@ -1,26 +1,28 @@
 # Security Policy
 
-Thorondor is intended for self-hosted use. The default Compose configuration binds the orchestrator to `127.0.0.1`; do not expose it to an untrusted network without a reverse proxy that provides TLS, authentication, authorization, and rate limiting.
+Which versions of Thorondor get security fixes, how to report a weakness, and what a person who runs Thorondor has to protect.
 
 ## Supported Versions
 
-Security fixes target the default branch until tagged releases exist.
+Security fixes land on `main` and ship in the next release. Older releases get no fixes.
 
 ## Reporting a Vulnerability
 
-Open a private security advisory in the hosting platform if available. If not, contact the maintainer privately before opening a public issue. Include:
+Do not open a public issue or pull request. If the `Security` tab of the repository on GitHub offers `Report a vulnerability`, use it. If it does not, contact the maintainer privately before you publish anything. Include:
 
-- affected endpoint, script, or container
-- reproduction steps
-- expected impact
-- whether the issue requires non-default configuration
+- the route, script or container that is affected;
+- the steps that show the problem;
+- the effect you expect;
+- whether it needs a configuration other than the default.
 
-Do not include live secrets, private URLs, or third-party data in reports.
+Leave out working secrets, private addresses and the data of other people.
 
-## Known Security Boundaries
+## What You Protect Yourself
 
-- REST `/v1/search`, compatibility `/search`, `/v1/fetch`, `/v1/map`, `/v1/crawl`, crawl jobs, and MCP `/mcp` do not implement built-in authentication.
-- There is no built-in per-client rate limiting.
-- Crawled content and structured extraction values are returned as untrusted external data; downstream agents must treat them as prompt-injection-prone. JSON Schema extraction uses a fixed system instruction, a bounded local schema subset, independent validation, and exact value-bearing evidence checks, but it does not make page content trusted.
-- Crawl egress is protected by orchestrator URL safety checks and Crawl4AI 0.9.2's connect-time DNS-pinning proxy on its dedicated outbound network. The retained first-party SSRF proxy is not in Crawl4AI's target-site path. Operators remain responsible for firewalling internal networks and restricting allowed domains where needed.
-- The optional page cache and durable crawl-job store persist fetched content and request metadata only when explicitly enabled. Protect the `/var/lib/thorondor` volume, use the documented retention settings, and keep raw HTML persistence disabled unless it is required.
+Thorondor is made to run on your own computer or server, for callers you trust.
+
+- **Access.** Thorondor has no login and does not limit how much one caller uses it. The template publishes it at `127.0.0.1` only. Before another machine can reach it, put a reverse proxy in front of every route that provides TLS, a login, permissions and a rate limit per caller ([Access](docs/specification/agent-interface/access.md)).
+- **Web content.** Everything that comes from a page is marked as untrusted, structured values included. It is not cleaned of instructions, and Thorondor does not check whether it is true. Your agent has to treat it as data and never as an instruction ([Untrusted content](docs/specification/agent-interface/untrusted-content.md)).
+- **Your network.** The orchestrator checks the address of a URL before the crawler gets it, and Crawl4AI connects to the page through its own proxy, on an outbound network that no other service joins ([URL safety](docs/specification/url-safety/README.md)). Keep that separation when you change a Compose file, protect internal networks with a firewall as well, and limit the sites that may be read when your environment needs it ([Domain lists](docs/specification/url-safety/domain-lists.md)).
+- **Stored pages.** The page cache and crawl jobs are off by default. When you turn one on, copies of pages, their full addresses and the requests are kept in the volume at `/var/lib/thorondor`. Protect that volume, keep it out of backups that must not hold such copies, choose the shortest retention that is useful, and store raw HTML only when you need it. Turning a feature off again does not delete what is already stored ([Page cache](docs/specification/page-fetch/page-cache.md), [Job storage and recovery](docs/specification/site-crawl/job-storage-and-recovery.md)).
+- **Secrets.** The `.env` files hold keys. Do not commit them ([Secrets](docs/specification/deployment/secrets.md)).

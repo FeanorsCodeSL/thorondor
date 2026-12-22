@@ -152,7 +152,6 @@ Every entry point runs with the rights of the local user account. The code asks 
 - [Uninstall deletes the Compose volumes](../../adr/0711-uninstall-deletes-the-compose-volumes.md)
 - [The install scripts install the command with uv from the Git repository](../../adr/0712-install-with-uv-from-the-git-repository.md)
 - [Wire MCP preselects the stdio command](../../adr/0713-wire-mcp-preselects-the-stdio-command.md)
-- [The command package does not import the orchestrator](../../adr/0714-command-package-does-not-import-the-orchestrator.md)
 - [A deployment waits for the process and then runs one live search](../../adr/0715-wait-for-the-process-then-run-one-live-search.md)
 
 ## Topics

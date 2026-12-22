@@ -49,4 +49,4 @@ The first observation is `new` and never meets the condition. A met condition is
 - [A watch fires only on the declared transition](../../adr/0232-a-watch-fires-only-on-the-declared-transition.md)
 - [Watch targets are declarative](../../adr/0233-watch-targets-are-declarative.md)
 - [A watch keeps its last found state](../../adr/0234-a-watch-keeps-its-last-found-state.md)
-- [Thorondor schedules no watch](../../adr/0235-thorondor-schedules-no-watch.md)
+- [No schedules, notifications, webhooks or browser actions](../../adr/0623-no-schedules-notifications-webhooks-or-browser-actions.md)

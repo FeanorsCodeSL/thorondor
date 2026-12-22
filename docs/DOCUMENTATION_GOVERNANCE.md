@@ -9,7 +9,7 @@ The rules every page of this repository follows, the documents each kind of chan
 3. **Scope first.** The first lines of a page say what it owns and when to read it.
 4. **Current truth only.** Outside `docs/adr/`, `CHANGELOG.md` and `plans/`, a page describes the system as it is, in the present tense, with no earlier behavior, work status, unbuilt work or dates.
 5. **The code is the authority.** A statement that contradicts the code, configuration or tests is corrected. Code that looks wrong is described as it behaves and reported as a finding; a documentation change never changes code.
-6. **Every decision behind today's behavior has a record** in [docs/adr/](adr/README.md). Work history gets none, and a decision about unbuilt work stays in its plan. A superseded record is deleted once its replacement summarizes what was rejected and every link points to the replacement. Record numbers are never reused.
+6. **Every decision behind today's behavior has a record** in [docs/adr/](adr/README.md). Work history gets none, and a decision about unbuilt work stays in its plan. A superseded record is deleted once its replacement summarizes what was rejected and every link points to the replacement. Each capability numbers its records in the block that [docs/adr/README.md](adr/README.md) gives, and numbers are never reused.
 7. **Weaknesses stay private.** This repository is public. A defect that someone could exploit is reported as the [security policy](../SECURITY.md#reporting-a-vulnerability) says and is described on no page.
 
 ## Review triggers
@@ -23,12 +23,13 @@ Update these documents in the same change as the code. A capability's documents 
 | An MCP tool, its input, its annotations or its results | [Agent interface](specification/agent-interface/README.md), and `.agents/skills/thorondor-web-search/SKILL.md` when an agent calls the tool differently |
 | The MCP protocol revision or the conformance profile | [Agent interface](specification/agent-interface/README.md), and [references.md](specification/references.md) when a linked revision changes |
 | A request limit, a deadline, a health answer or a log field | [Agent interface](specification/agent-interface/README.md) |
-| An environment variable, its default or its validation | `docs/specification/deployment/configuration.md`, and the capability whose behavior the variable changes |
+| The contract of `POST /chunk`, a strategy version or a golden file | [Chunking](specification/chunking/README.md) and its topic |
+| An environment variable, its default or its validation | [configuration.md](specification/deployment/configuration.md), and the capability whose behavior the variable changes |
 | A Compose file, service, port or volume | [Deployment](specification/deployment/README.md) |
 | A network of the crawler, an address rule or a domain rule | [URL safety](specification/url-safety/README.md), and [SECURITY.md](../SECURITY.md) when a boundary it states changes |
 | A SearXNG engine or setting | [Search](specification/search/README.md) |
-| An image pin, a published image or the release workflow | [Deployment](specification/deployment/README.md), and `docs/specification/deployment/upstream-components.md` with a new `Last verified:` line for a third-party image |
-| A third-party component or model added, replaced or removed | [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md), and the capability that uses it |
+| An image pin, a published image or the release workflow | [Deployment](specification/deployment/README.md), and [upstream-components.md](specification/deployment/upstream-components.md) with a new `Last verified:` line for a third-party image |
+| A third-party component or model added, replaced or removed, or a license that changes | [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md), and the capability that uses it |
 | A `thorondor` command, option or dashboard screen | The `Surface` table of [Configurator](specification/configurator/README.md), the feature's product contract, and [stories.md](specification/stories.md) when the feature is new |
 | A deploy or smoke script | [Deployment](specification/deployment/README.md) |
 | An install script | [Configurator](specification/configurator/README.md) |
@@ -38,7 +39,7 @@ Update these documents in the same change as the code. A capability's documents 
 | A new source folder or file outside the mapped paths | A row in [implementation.md](specification/implementation.md) and in [REPO_NAVIGATION_MAP.md](REPO_NAVIGATION_MAP.md) |
 | A new capability | Its folder and `README.md`, a row in the [capability list](specification/README.md#capabilities), and its rows in [implementation.md](specification/implementation.md) and [REPO_NAVIGATION_MAP.md](REPO_NAVIGATION_MAP.md) |
 | A new or changed term | [GLOSSARY.md](../GLOSSARY.md) |
-| A decision that explains today's behavior | A record in `docs/adr/`, listed in [docs/adr/README.md](adr/README.md) and under the capability's `Architectural decisions` |
+| A decision that explains today's behavior | A record in `docs/adr/` with a number of the capability's block, listed in [docs/adr/README.md](adr/README.md) and under the capability's `Architectural decisions` |
 | A kind of change this table does not name | A new row in this table |
 
 ## Ownership
@@ -47,8 +48,9 @@ Update these documents in the same change as the code. A capability's documents 
 |---|---|
 | What Thorondor does for a person, and how a person starts it | [README.md](../README.md) |
 | What a capability owns, how it behaves, its entry points and the outcomes to preserve | The capability's `README.md` and topics under [docs/specification/](specification/README.md) |
-| Status codes, error bodies and field tables of every route and tool | [Agent interface](specification/agent-interface/README.md) |
-| Names, defaults and validation of environment variables | `docs/specification/deployment/configuration.md` |
+| Status codes, error bodies and field tables of every route of the orchestrator and every tool | [Agent interface](specification/agent-interface/README.md) |
+| Status codes, error bodies and field tables of the chunking service | [Chunk request and response](specification/chunking/chunk-request-and-response.md) |
+| Names, defaults and validation of environment variables | [configuration.md](specification/deployment/configuration.md) |
 | Generation, storage and rotation of secrets | [Deployment](specification/deployment/README.md) |
 | Network topology and egress | [URL safety](specification/url-safety/README.md) |
 | Evidence identity | [Search](specification/search/README.md) |
@@ -60,7 +62,7 @@ Update these documents in the same change as the code. A capability's documents 
 | User stories and acceptance criteria | The product contracts that [stories.md](specification/stories.md) indexes; only [Configurator](specification/configurator/README.md) has contracts |
 | Tracker, triage and verification procedure | [domain.md](agents/domain.md), [issue-tracker.md](agents/issue-tracker.md), [triage-labels.md](agents/triage-labels.md) and [verify.md](agents/verify.md) |
 | Names, licenses and origin of third-party components | [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md) |
-| Facts about third-party images and models that this repository cannot check | `docs/specification/deployment/upstream-components.md`, listed under `external_state` in `docs/knowledge-base.json`, with a `Last verified: YYYY-MM-DD` line |
+| Facts about third-party images and models that this repository cannot check | [upstream-components.md](specification/deployment/upstream-components.md), listed under `external_state` in `docs/knowledge-base.json`, with a `Last verified: YYYY-MM-DD` line |
 | Supported versions, and how to report a weakness | [SECURITY.md](../SECURITY.md) |
 | How to contribute, and how contributors treat each other | [CONTRIBUTING.md](../CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](../CODE_OF_CONDUCT.md) |
 | The working documents of an active effort | `plans/<slug>/`, as [issue-tracker.md](agents/issue-tracker.md#plans) describes |

@@ -137,6 +137,7 @@ No entry point authenticates its caller ([Access](access.md)); the column Author
 - [A conformance run is judged from its own manifest](../../adr/0626-a-conformance-run-is-judged-from-its-own-manifest.md)
 - [An unknown conformance check fails the run](../../adr/0627-an-unknown-conformance-check-fails-the-run.md)
 - [The conformance tools are pinned exactly and twice](../../adr/0628-the-conformance-tools-are-pinned-exactly-and-twice.md)
+- [A fetch takes at most four URLs](../../adr/0629-a-fetch-takes-at-most-four-urls.md)
 
 ## Topics
 
