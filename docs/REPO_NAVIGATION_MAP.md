@@ -118,6 +118,7 @@ Capability: [Engineering](specification/engineering/README.md).
 | Change a convention, a pipeline seam or a shared test fake | [Engineering](specification/engineering/README.md) | `orchestrator/interfaces.py`, `orchestrator/types.py`, `orchestrator/fakes.py` | `orchestrator/tests/test_pipeline.py`, `orchestrator/tests/test_mcp.py` |
 | Change a quality check or a workflow | [Quality checks](specification/engineering/quality-checks.md) | `scripts/check-release-guard.sh`, `scripts/check-release-guard.ps1`, `scripts/check_requirement_locks.py`, `scripts/sonar.ps1`, `.github/workflows/release-guard.yml`, `.github/workflows/sonar.yml` | `thorondor_cli/tests/test_requirement_locks.py`, `orchestrator/tests/test_compose_egress.py`, both release guards |
 | Change a dependency | [Dependencies and locks](specification/engineering/README.md#dependencies-and-locks) | `orchestrator/requirements.txt`, `semantic-chunking-service/requirements.txt` and the lock files beside them, `pyproject.toml` | `thorondor_cli/tests/test_requirement_locks.py`, `python scripts/check_requirement_locks.py` |
+| Change what the weekly update proposal raises, lists or publishes | [Update proposals](specification/engineering/quality-checks.md#update-proposals) | `scripts/propose_updates.py`, `.github/workflows/propose-updates.yml` | `thorondor_cli/tests/test_propose_updates.py` |
 
 ## Documentation
 

@@ -8,7 +8,8 @@ How to change this repository: the rules to read for each kind of change, when t
 - The conventions on this page.
 - The seams of the orchestrator pipeline: `orchestrator/interfaces.py`, `orchestrator/types.py`, `orchestrator/fakes.py` and the empty package files `orchestrator/__init__.py` and `orchestrator/clients/__init__.py`.
 - The orchestrator suite `orchestrator/tests`. [Chunking](../chunking/README.md) and [Configurator](../configurator/README.md) own the suites of their packages.
-- The checks and the workflows `.github/workflows/release-guard.yml` and `.github/workflows/sonar.yml`: [Quality checks](quality-checks.md) says what each check verifies and where it runs. [Deployment](../deployment/README.md) owns `.github/workflows/publish-images.yml`.
+- The checks and the workflows `.github/workflows/release-guard.yml` and `.github/workflows/sonar.yml`: [Quality checks](quality-checks.md) says what each check verifies and where it runs.
+- The weekly [update proposals](quality-checks.md#update-proposals): `scripts/propose_updates.py` and `.github/workflows/propose-updates.yml`. [Deployment](../deployment/README.md) owns `.github/workflows/publish-images.yml`.
 
 Rules that every repository of the organization shares are linked, never copied: the [engineering standards](https://github.com/FeanorsCodeSL/feanors-dev-environment/blob/5d1d8010de938ac5260cf751e39528129a5c0a43/docs/engineering/README.md) (organization members only), with their pages on [principles](https://github.com/FeanorsCodeSL/feanors-dev-environment/blob/5d1d8010de938ac5260cf751e39528129a5c0a43/docs/engineering/principles.md), [testing](https://github.com/FeanorsCodeSL/feanors-dev-environment/blob/5d1d8010de938ac5260cf751e39528129a5c0a43/docs/engineering/testing.md) and [Python](https://github.com/FeanorsCodeSL/feanors-dev-environment/blob/5d1d8010de938ac5260cf751e39528129a5c0a43/docs/engineering/languages/python.md) (organization members only). A contributor without access needs only this page and the pages it links in this repository.
 
@@ -25,7 +26,7 @@ The row "Any change" applies to every change, together with the row of its kind.
 | A test, a fixture or a fake | [Tests](#tests) | The test fails when the behavior it names is broken, and the suite passes without a network |
 | An environment variable | [Deployment](../deployment/README.md), [Files copied into the configurator](#files-copied-into-the-configurator) | The settings loader reads it, `REQUIRED` in `orchestrator/tests/test_settings.py` names it when the orchestrator requires it, the environment template and its copy hold it, every Compose file whose service reads it passes it, and both release guards pass |
 | A Python dependency | [Dependencies and locks](#dependencies-and-locks) | `python scripts/check_requirement_locks.py` exits `0`, the suites pass with the locked versions, and [THIRD-PARTY-NOTICES.md](../../../THIRD-PARTY-NOTICES.md) names a component that is new |
-| A Compose file or an image pin | [Deployment](../deployment/README.md), [URL safety](../url-safety/README.md) for a crawler network, [Files copied into the configurator](#files-copied-into-the-configurator) | The three Compose renders of the [Gate 1 commands](../../agents/verify.md#gate-1-deterministic-checks-reference) and both release guards pass |
+| A Compose file or an image pin | [Deployment](../deployment/README.md), [URL safety](../url-safety/README.md) for a crawler network, [Files copied into the configurator](#files-copied-into-the-configurator) | The three Compose renders of the [Gate 1 commands](../../agents/verify.md#gate-1-deterministic-checks-reference) and both release guards pass, and `IMAGES` in `scripts/propose_updates.py` names a third-party image that is new |
 | A file that `thorondor_cli/assets` or `thorondor_cli/templates` copies | [Files copied into the configurator](#files-copied-into-the-configurator) | Source and copy change together, and both release guards pass |
 | A script in `scripts/` | The capability that owns the script in the [implementation map](../implementation.md), [Release guard](quality-checks.md#release-guard) | A script with a Bash and a PowerShell version changes in both, and each version ran |
 | A workflow | [Workflows](quality-checks.md#workflows), and [Deployment](../deployment/README.md) for `publish-images.yml` | The jobs of the `release-guard` workflow pass on the pull request |
@@ -59,13 +60,13 @@ The row "Any change" applies to every change, together with the row of its kind.
 
 ### Tests
 
-Run `python -m pytest` from the repository root: some tests open files by a path relative to it, and `thorondor_cli/tests/test_requirement_locks.py` imports the `scripts` folder. [verify.md](../../agents/verify.md#prerequisites-and-environment-setupteardown) has the environment, and its [Gate 1 commands](../../agents/verify.md#gate-1-deterministic-checks-reference) have the commands.
+Run `python -m pytest` from the repository root: some tests open files by a path relative to it, and `test_requirement_locks.py` and `test_propose_updates.py` in `thorondor_cli/tests/` import the `scripts` folder. [verify.md](../../agents/verify.md#prerequisites-and-environment-setupteardown) has the environment, and its [Gate 1 commands](../../agents/verify.md#gate-1-deterministic-checks-reference) have the commands.
 
 | Suite | Covers |
 |---|---|
 | `orchestrator/tests` | The orchestrator, `ssrf-proxy/proxy.py`, `scripts/check_compose_egress.py` and the MCP conformance profile |
 | `semantic-chunking-service/tests` | The chunking service and its golden files |
-| `thorondor_cli/tests` | The command, the dashboard, `thorondor-mcp`, and `scripts/check_requirement_locks.py` |
+| `thorondor_cli/tests` | The command, the dashboard, `thorondor-mcp`, `scripts/check_requirement_locks.py`, `scripts/propose_updates.py`, and the job `publish` of `propose-updates`, which is skipped where no `sh` exists |
 
 - Put a test in the suite of the code it covers, and name it after the condition and the outcome.
 - Test pure policy with a unit test and no fake, an HTTP contract with the FastAPI `TestClient`, and code that calls another service with a fake or a stubbed HTTP transport.
@@ -103,10 +104,12 @@ Keep these degraded cases covered:
 | `pyproject.toml` | The dependencies of the `thorondor` package and its `dev` extra, which adds `pytest`, `respx` and `ruff` | `pip install -e .` and `uv tool install` |
 | `uv.lock` | The resolved set of the `thorondor` package | No script and no workflow |
 
-To change a dependency of a service:
+`python scripts/propose_updates.py update --proposal <file>` raises every version in these files at once, and the image digests with them ([update proposals](quality-checks.md#update-proposals)). It needs `httpx`, `packaging` and `uv` in its environment.
+
+To change one dependency of a service:
 
 1. Edit the version in `requirements.txt`, or the name in `requirements-dev.txt`.
-2. Resolve the complete set again for Python 3.13 on Linux and write it to `requirements.lock` and `requirements-dev.lock`. No script does this step. Keep the runtime packages at the same version in both files.
+2. Resolve the complete set again for Python 3.13 on Linux and write it to `requirements.lock` and `requirements-dev.lock`, with `uv pip compile` and the options in `COMPILE_OPTIONS` of `scripts/propose_updates.py`. Keep the runtime packages at the same version in both files. After a change to `pyproject.toml`, run `uv lock`.
 3. Keep a package that both services use at one version: the `test` job installs both development locks into one environment.
 4. Run `python scripts/check_requirement_locks.py`. It accepts only the forms that [Lock check](quality-checks.md#lock-check) lists.
 
@@ -154,3 +157,4 @@ Compare the two files by hand after a change to either: `git diff --no-index doc
 - [0909: Environment variables are described on one page](../../adr/0909-environment-variables-are-described-on-one-page.md)
 - [0910: Shared private standards are linked only from the agent and engineering pages](../../adr/0910-private-standards-are-linked-from-two-places.md)
 - [0911: Pages describe what the code does, and weaknesses are reported privately](../../adr/0911-pages-describe-what-the-code-does.md)
+- [0912: Updates arrive as one weekly proposal](../../adr/0912-updates-arrive-as-one-weekly-proposal.md)
