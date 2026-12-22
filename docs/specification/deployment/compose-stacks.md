@@ -22,11 +22,13 @@ The first four name their project `thorondor`. Two of them on one Docker host th
 | `orchestrator` | `orchestrator/Dockerfile` | `8080` | `/health` every 30 s, timeout 5 s, 3 retries |
 | `chunker` | `semantic-chunking-service/Dockerfile` | `8000` | `/health`, the same intervals |
 | `egress-proxy` | `ssrf-proxy/Dockerfile` | `8888` | none |
-| `searxng` | Digest in `docker-compose.yml` | `8080` | `/healthz`, the same intervals |
+| `searxng` | `THORONDOR_SEARXNG_IMAGE`, a digest | `8080` | `/healthz`, the same intervals |
 | `crawl4ai` | Digest in `docker-compose.yml` | `11235` | `/health` every 30 s, timeout 10 s, 3 retries, after 40 s |
 | `embedding`, `reranker` | Digest in `docker-compose.yml`, or `LLAMACPP_IMAGE` | `80`, or `8080` with llama.cpp | none in Compose |
 
 Only the orchestrator publishes a port, at `ORCHESTRATOR_HOST` and `ORCHESTRATOR_PORT`. The images carry the health checks of the first-party services; Compose defines those of `searxng` and `crawl4ai`.
+
+While [SearXNG updates itself](upgrades.md#let-searxng-update-itself), a second container of `searxng` runs for a few minutes with the same networks and limits. It has a name of its own in the network, so the orchestrator keeps asking the first one.
 
 ## Flow
 

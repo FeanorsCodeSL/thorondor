@@ -171,7 +171,7 @@ services:
 
   searxng:
     <<: *internal
-    image: searxng/searxng@sha256:56b2e6d3c3d1ba7dc91d85404a84fadf9138e7ccb88bdd55571f2840390354e6
+    image: "${THORONDOR_SEARXNG_IMAGE}"
     networks: [internal, egress]
     volumes:
       - ./searxng:/etc/searxng

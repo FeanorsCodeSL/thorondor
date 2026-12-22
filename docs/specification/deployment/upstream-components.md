@@ -95,6 +95,8 @@ The SHA-256 of both GGUF files on Hugging Face equals the value in `thorondor_cl
 | Fact | Source |
 |---|---|
 | `gw_priority` in a Compose file needs Compose 2.33.1 and Docker Engine 28 | [Compose v2.33.1 release notes](https://github.com/docker/compose/releases/tag/v2.33.1), [Engine 28 release notes](https://docs.docker.com/engine/release-notes/28/) |
+| `docker compose run` starts a container with the configuration of the service, and publishes no port and takes no network name of the service unless an option asks for it | [`docker compose run`](https://docs.docker.com/reference/cli/docker/compose/run/) |
+| `docker compose run -v <folder>:<target>:ro` mounts the folder writable when the service already mounts something at that target. A Compose file with `read_only: true` keeps it read-only | Observed with Compose 2.38.1 in `HostConfig.Binds` of `docker inspect` |
 | `docker compose restart` does not apply a changed environment | [`docker compose restart`](https://docs.docker.com/reference/cli/docker/compose/restart/) |
 | `${NAME?}` stops Compose when the variable is unset, and `${NAME:?}` also when it is empty | [Compose interpolation](https://docs.docker.com/reference/compose-file/interpolation/) |
 

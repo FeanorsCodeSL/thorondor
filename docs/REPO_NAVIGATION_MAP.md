@@ -111,6 +111,7 @@ Capability: [Deployment](specification/deployment/README.md).
 | Change a deploy or smoke script | [Deploy scripts](specification/deployment/deploy-scripts.md), [smoke check](specification/deployment/smoke-check.md) | `scripts/deploy.ps1`, `scripts/deploy.sh`, `scripts/deploy-llamacpp.ps1`, `scripts/deploy-llamacpp.sh`, `scripts/smoke.ps1`, `scripts/smoke.sh` | The [full stack check](agents/verify.md#full-stack) |
 | Point the stack at other model servers | [Model servers](specification/deployment/model-servers.md) | `.env.example`, `docker-compose.llamacpp.yml` | `orchestrator/tests/test_reranker_client.py`, `semantic-chunking-service/tests/test_embedding_function.py` |
 | Replace a third-party image or model | [Upgrades](specification/deployment/upgrades.md#change-a-third-party-image), [upstream components](specification/deployment/upstream-components.md) | `docker-compose.yml`, `.env.example`, `.env.production.example`, `.env.llamacpp.example`, `thorondor_cli/models.py` | The release guard, `orchestrator/tests/test_compose_egress.py` |
+| Change how SearXNG updates itself, or when a new version is accepted | [Upgrades](specification/deployment/upgrades.md#let-searxng-update-itself) | `scripts/update-searxng.sh`, `orchestrator/discovery_check.py` | `thorondor_cli/tests/test_update_searxng.py`, `orchestrator/tests/test_discovery_check.py` |
 | Publish first-party images | [Images and releases](specification/deployment/images-and-releases.md) | `.github/workflows/publish-images.yml` | The release guard |
 
 ## Engineering

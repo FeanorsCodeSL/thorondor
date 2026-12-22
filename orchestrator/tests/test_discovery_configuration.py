@@ -63,7 +63,6 @@ SUSPENDED_TIMES = {
 PRIVATE_HOST = "intranet.test"
 FOUND_BY_THE_BROWSER = on_topic("browser", QUESTION, 3)
 SEARXNG_IMAGE_COPIES = (
-    "docker-compose.yml",
     ".env.example",
     ".env.production.example",
     "thorondor_cli/templates/env.example",
@@ -127,6 +126,20 @@ def test_every_copy_of_the_searxng_image_names_the_same_digest():
 
     assert all(len(found) == 1 for found in digests.values()), digests
     assert len({found[0] for found in digests.values()}) == 1, digests
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "docker-compose.yml",
+        "docker-compose.production.yml",
+        "thorondor_cli/assets/docker-compose.yml",
+    ],
+)
+def test_every_stack_reads_the_searxng_image_from_the_env_file(path):
+    services = yaml.safe_load(Path(path).read_text(encoding="utf-8"))["services"]
+
+    assert services["searxng"]["image"] == "${THORONDOR_SEARXNG_IMAGE}"
 
 
 @pytest.fixture

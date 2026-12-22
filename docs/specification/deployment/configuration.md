@@ -246,7 +246,7 @@ Compose passes these variables to the `chunker` service. [Chunking](../chunking/
 
 ## Read by Compose only
 
-No process receives these variables. "Base" is `docker-compose.yml`, "production" is `docker-compose.production.yml` and "managed" is `thorondor_cli/assets/docker-compose.yml`. The base file builds the first-party images and holds its own pins, so the `THORONDOR_*` keys do nothing there.
+No process receives these variables. "Base" is `docker-compose.yml`, "production" is `docker-compose.production.yml` and "managed" is `thorondor_cli/assets/docker-compose.yml`. The base file builds the first-party images and holds the pins of Crawl4AI and the model servers, so of the `THORONDOR_*` keys it reads only `THORONDOR_SEARXNG_IMAGE`.
 
 | Variable | Default | Read by stack | Purpose | Blank |
 |---|---|---|---|---|
@@ -260,7 +260,7 @@ No process receives these variables. "Base" is `docker-compose.yml`, "production
 | `THORONDOR_CHUNKER_IMAGE` | `ghcr.io/feanorscodesl/thorondor-chunker:0.1.0` | Production, managed | Chunking service image | Compose stops |
 | `THORONDOR_EGRESS_PROXY_IMAGE` | `ghcr.io/feanorscodesl/thorondor-egress-proxy:0.1.0` | Production, managed | Egress proxy image | Compose stops |
 | `THORONDOR_TEI_IMAGE` | [pinned digest](upstream-components.md) of `ghcr.io/huggingface/text-embeddings-inference` | Managed | Image of both bundled model servers | Compose stops when the profile is on |
-| `THORONDOR_SEARXNG_IMAGE` | [pinned digest](upstream-components.md) of `searxng/searxng` | Production, managed | SearXNG image | Compose stops |
+| `THORONDOR_SEARXNG_IMAGE` | [pinned digest](upstream-components.md) of `searxng/searxng` | All | SearXNG image; [the SearXNG update](upgrades.md#let-searxng-update-itself) changes it in the env file of a deployment | Compose stops |
 | `THORONDOR_CRAWL4AI_IMAGE` | [pinned digest](upstream-components.md) of `unclecode/crawl4ai` | Production, managed | Crawl4AI image | Compose stops |
 | `THORONDOR_SEARXNG_CONFIG_DIR` | `./searxng` | Production, managed | Host folder mounted read-only at `/etc/searxng` | Compose stops |
 
@@ -321,6 +321,9 @@ These variables come from the shell that starts the program, not from an env fil
 | `SKIP_SMOKE` | `scripts/deploy.sh`, `scripts/deploy-llamacpp.sh` | `0` | `1` skips the smoke check |
 | `INVESTIGATION` | `scripts/smoke.sh` | `false` | `true` sends the two investigation searches |
 | `COMPOSE_PROJECT_NAME` | Docker Compose | The `name: thorondor` of the Compose file | Compose project the command acts on |
+| `DOCKER` | `scripts/update-searxng.sh` | `docker` | The Docker command, for a host that needs a prefix such as `sudo -n docker` |
+| `SEARXNG_START_TIMEOUT_S` | `scripts/update-searxng.sh` | `180` | Longest wait in whole seconds until a SearXNG is healthy |
+| `SEARXNG_START_POLL_S` | `scripts/update-searxng.sh` | `3` | Seconds between two looks at a starting candidate, at least 1 |
 | `PYTHON` | `scripts/check-release-guard.sh`, `scripts/check-release-guard.ps1` | `python3` in Bash, `python` in PowerShell | Interpreter of the checks |
 | `SONAR_HOST_URL`, `SONAR_TOKEN` | `scripts/sonar.ps1` | none, required | SonarQube server and token |
 | `SONAR_SCANNER_HOME` | `scripts/sonar.ps1` | none | Folder of the scanner when it is not on `PATH` |

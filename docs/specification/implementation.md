@@ -93,6 +93,8 @@ Source path → owning capability. `KB-MAP` fails when a path that a `source_are
 | `scripts/deploy-llamacpp.ps1` | [Deployment](deployment/README.md) |
 | `scripts/smoke.sh` | [Deployment](deployment/README.md) |
 | `scripts/smoke.ps1` | [Deployment](deployment/README.md) |
+| `orchestrator/discovery_check.py` | [Deployment](deployment/README.md) |
+| `scripts/update-searxng.sh` | [Deployment](deployment/README.md) |
 | `.github/workflows/publish-images.yml` | [Deployment](deployment/README.md) |
 | `orchestrator/__init__.py` | [Engineering](engineering/README.md) |
 | `orchestrator/clients/__init__.py` | [Engineering](engineering/README.md) |

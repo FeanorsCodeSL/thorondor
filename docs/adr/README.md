@@ -243,6 +243,7 @@ Numbers `0800` to `0899`.
 - [Embedding requests use batches of 64 texts, and a text has 30 seconds](0812-embedding-batch-and-timeout.md)
 - [Security fixes ship only in the next release](0813-security-fixes-ship-in-the-next-release.md)
 - [The README starts the llama.cpp stack built from source](0814-readme-starts-the-llamacpp-stack-from-source.md)
+- [A deployment updates SearXNG itself](0815-a-deployment-updates-searxng-itself.md)
 
 ## Engineering
 
