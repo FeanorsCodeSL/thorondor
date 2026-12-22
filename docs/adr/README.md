@@ -255,4 +255,4 @@ Numbers `0900` to `0999`.
 - [Facts that the repository cannot check are on one dated page](0908-uncheckable-facts-are-on-one-dated-page.md)
 - [Environment variables are described on one page](0909-environment-variables-are-described-on-one-page.md)
 - [Shared private standards are linked only from the agent and engineering pages](0910-private-standards-are-linked-from-two-places.md)
-- [Pages describe what the code does, and exploitable defects stay private](0911-pages-describe-what-the-code-does.md)
+- [Pages describe what the code does, and weaknesses are reported privately](0911-pages-describe-what-the-code-does.md)

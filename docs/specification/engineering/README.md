@@ -153,4 +153,4 @@ Compare the two files by hand after a change to either: `git diff --no-index doc
 - [0908: Facts that the repository cannot check are on one dated page](../../adr/0908-uncheckable-facts-are-on-one-dated-page.md)
 - [0909: Environment variables are described on one page](../../adr/0909-environment-variables-are-described-on-one-page.md)
 - [0910: Shared private standards are linked only from the agent and engineering pages](../../adr/0910-private-standards-are-linked-from-two-places.md)
-- [0911: Pages describe what the code does, and exploitable defects stay private](../../adr/0911-pages-describe-what-the-code-does.md)
+- [0911: Pages describe what the code does, and weaknesses are reported privately](../../adr/0911-pages-describe-what-the-code-does.md)
