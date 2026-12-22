@@ -62,7 +62,7 @@ These stories stay in this file: contracts exist only for the configurator ([090
 
 ### Splitting pages into passages
 
-- `ChunkerClient` cuts the text it sends at the last paragraph break before 200,000 characters, the limit of the chunking service; without one at the last white space, and without that at the limit. `stats.pages_shortened` counts these pages.
+- `ChunkerClient` cuts the text it sends at the last paragraph break between 100,000 and 200,000 characters, the limit of the chunking service; without one at the last white space, and without that at the limit. The lower bound keeps a long table that follows a short introduction. `stats.pages_shortened` counts these pages.
 - The page identity, the comparison of duplicate pages and the check of the returned offsets use the complete cleaned text ([0117](../../docs/adr/0117-only-pages-with-equal-full-text-are-duplicates.md), [0134](../../docs/adr/0134-a-document-id-hashes-the-url-and-the-full-text.md)).
 - The chunking service sends embedding batches in parallel, at most `EMBEDDING_CONCURRENCY` at once **for the process**, over one HTTP client that lives as long as the service. The order of the vectors, the model, the request ID on each call and the chunk boundaries do not change.
 - `EMBEDDING_TIMEOUT_S` is the time for all batches of one text, the wait for a free place included. A failed batch or the end of this time gives that text the existing fallback (`embedding_degraded`). It is shorter than `CHUNK_TIMEOUT_S`, so the fallback arrives in time.
