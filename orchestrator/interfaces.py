@@ -1,14 +1,17 @@
 """Protocols for orchestrator pipeline stages."""
+from collections.abc import Sequence
 from typing import Protocol
 
 from .clients.structured_extractor import StructuredModelResult
 from .page_cache import CacheRepositoryStats, PageCacheRecord, StoredTargetSnapshot
+from .source_schedule import Reservation, Source
 from .types import (
     AssembledCitation,
     AssembledPassage,
     Chunk,
     ChunkOutcome,
     CleanedPage,
+    DiscoveryEngineFailure,
     DiscoveryOutcome,
     DiscoveryResult,
     FetchStageOutcome,
@@ -24,7 +27,38 @@ class QueryPlanner(Protocol):
 
 
 class SearchDiscovery(Protocol):
-    async def search(self, subquery: str, freshness: str | None = None) -> DiscoveryOutcome: ...
+    async def known_sources(
+        self,
+        names: Sequence[str],
+        freshness: str | None = None,
+    ) -> Sequence[str]: ...
+
+    async def search(
+        self,
+        subquery: str,
+        sources: Sequence[str],
+        freshness: str | None = None,
+    ) -> DiscoveryOutcome: ...
+
+
+class DiscoverySchedule(Protocol):
+    sources: tuple[Source, ...]
+
+    async def reserve(self, names: Sequence[str], wait_s: float) -> Reservation | None: ...
+
+    async def release(
+        self,
+        reservation: Reservation,
+        failures: Sequence[DiscoveryEngineFailure] | None,
+    ) -> None: ...
+
+    async def resting(self) -> dict[str, float]: ...
+
+
+class DiscoveryBackup(Protocol):
+    source: str
+
+    async def search(self, query: str, freshness: str | None = None) -> DiscoveryOutcome: ...
 
 
 class SelectionPolicy(Protocol):

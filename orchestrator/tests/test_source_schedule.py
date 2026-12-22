@@ -1,8 +1,10 @@
 import asyncio
+import contextlib
 import json
 import logging
 import multiprocessing
 import os
+import sqlite3
 import stat
 import time
 from itertools import pairwise
@@ -105,6 +107,17 @@ def test_sources_that_an_operator_adds_get_the_pause_of_their_group():
     assert (sources["qwant"].group, sources["qwant"].pause_s) == ("engine", 7)
     assert sources["yahoo"].pause_s == 7
     assert "duckduckgo" not in sources and "mwmbl" not in sources
+
+
+def test_source_that_is_configured_twice_keeps_its_first_group():
+    sources = configured_sources(("mwmbl",), ("mwmbl", "wikipedia"), 7)
+
+    assert [(source.name, source.group) for source in sources if source.name != "mwmbl"][0] == (
+        "wikipedia",
+        "engine",
+    )
+    assert [source.name for source in sources].count("wikipedia") == 1
+    assert [source.group for source in sources if source.name == "mwmbl"] == ["open"]
 
 
 def test_reservation_takes_every_free_program_interface_and_two_engines(state_path):
@@ -474,6 +487,37 @@ def test_reservation_of_a_stopped_process_ends_by_itself(state_path):
     assert waited_s <= RESERVATION_S + PAUSE_AFTER_AN_ENGINE_S + WAKE_UP_TOLERANCE_S
 
 
+def test_source_reserved_for_a_cancelled_caller_is_free_after_its_pause(state_path):
+    async def scenario():
+        schedule = make_schedule(state_path)
+        cancelled = asyncio.create_task(schedule.reserve(["yahoo"], 0))
+        await asyncio.sleep(0)
+        cancelled.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await cancelled
+        return await seconds_until_free(schedule, "yahoo")
+
+    waited_s, _ = run_in_virtual_time(scenario)
+
+    assert_waited(waited_s, PAUSE_AFTER_AN_ENGINE_S)
+
+
+def test_request_that_outlasts_its_reservation_keeps_its_pause(state_path):
+    async def scenario():
+        slow, waiting = make_schedule(state_path), make_schedule(state_path)
+        late = await slow.reserve(["yahoo"], 0)
+        next_one = asyncio.create_task(waiting.reserve(["yahoo"], 120))
+        await asyncio.sleep(RESERVATION_S + 1)
+        await slow.release(late, [])
+        ended_at = virtual_now()
+        await next_one
+        return virtual_now() - ended_at
+
+    waited_s, _ = run_in_virtual_time(scenario)
+
+    assert_waited(waited_s, PAUSE_AFTER_AN_ENGINE_S)
+
+
 def test_release_after_the_reservation_expired_does_not_free_the_next_one(state_path):
     async def scenario():
         slow, next_one, third = (make_schedule(state_path) for _ in range(3))
@@ -552,7 +596,26 @@ def damage_the_schema(path):
     path.write_bytes(content[:100] + b"\xff" * (len(content) - 100))
 
 
-@pytest.mark.parametrize("damage", [damage_with_text, damage_the_second_half, damage_the_schema])
+def damage_a_name(path):
+    path.write_bytes(path.read_bytes().replace(b"yahoo", b"\xff" * 5))
+
+
+def keep_an_older_table(path):
+    path.unlink()
+    with contextlib.closing(sqlite3.connect(path)) as connection:
+        connection.execute("CREATE TABLE discovery_sources (name TEXT PRIMARY KEY)")
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        damage_with_text,
+        damage_the_second_half,
+        damage_the_schema,
+        damage_a_name,
+        keep_an_older_table,
+    ],
+)
 def test_unreadable_state_is_replaced_by_an_empty_one_with_a_warning(state_path, caplog, damage):
     async def scenario():
         await ask(make_schedule(state_path), "yahoo", failure=REFUSAL)

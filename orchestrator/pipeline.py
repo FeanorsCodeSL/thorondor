@@ -7,20 +7,20 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 from importlib import import_module
 from importlib.metadata import version
-from inspect import isawaitable
 
 from .assembly import ResultAssemblerImpl, truncate_to_char_count
 from .clients.chunker_client import ChunkerUnavailable
 from .clients.reranker_client import RerankerUnavailable
-from .clients.searxng_client import DiscoveryUnavailable
 from .content_dedup import content_dedup
 from .crawl_job_store import SqliteCrawlJobStore
 from .crawl_jobs import CrawlJobManager, disabled_crawl_jobs
+from .discovery_stage import SearchDependencyUnavailable, discover
 from .evidence_metadata import extract_document_metadata
 from .evidence_quality import filter_evidence_quality
 from .interfaces import (
     CandidatePrefilter,
     ContentExtractor,
+    DiscoverySchedule,
     MarkdownCleaner,
     PageCacheRepository,
     QueryPlanner,
@@ -31,7 +31,6 @@ from .interfaces import (
     SemanticChunker,
     StructuredDataExtractor,
 )
-from .merge import merge_dedup
 from .models import (
     MAX_EVIDENCE_BYTES,
     MAX_EVIDENCE_ITEM_BYTES,
@@ -47,7 +46,6 @@ from .models import (
     MAX_URL_DIAGNOSTICS_BYTES,
     Citation,
     DiagnosticOmission,
-    EngineContribution,
     EvidenceQualityDrop,
     FetchDiagnostic,
     FetchOutcomeCount,
@@ -56,20 +54,17 @@ from .models import (
     SearchRequest,
     SearchResponse,
     SearchStats,
-    SubqueryDiagnostic,
-    UnresponsiveEngine,
     UrlDiagnostic,
 )
-from .normalize import canonical_host, host_for
+from .normalize import canonical_host, host_for, truncate_utf8
 from .observability import query_hash
 from .outcome_codes import FetchOutcomeCode
 from .page_cache import DisabledPageCache, PageRefreshCoordinator, SqlitePageCache
 from .politeness import HostPoliteness
 from .resource_policy import ResourcePolicy, RouteDeadlineExceeded, RuntimeAdmission
 from .robots_policy import RobotsCache
-from .selection import SelectionDecision
+from .selection import SelectionDecision, domain_lists
 from .types import (
-    DiscoveryOutcome,
     DiscoveryResult,
     DocumentMetadata,
     FetchStageOutcome,
@@ -96,25 +91,11 @@ RETRYABLE_FETCH_OUTCOMES = {
 }
 
 
-class SearchDependencyUnavailable(Exception):
-    def __init__(self, dependency: str, reason: str):
-        super().__init__(reason)
-        self.dependency = dependency
-        self.reason = reason
-
-
-@dataclass(frozen=True)
-class _DiscoveryAttempt:
-    query: str
-    outcome: DiscoveryOutcome | None
-    error: str | None
-    elapsed_ms: int
-
-
 @dataclass
 class PipelineDeps:
     planner: QueryPlanner
     discovery: SearchDiscovery
+    source_schedule: DiscoverySchedule
     selector: SelectionPolicy
     extractor: ContentExtractor
     structured_extractor: StructuredDataExtractor
@@ -212,13 +193,6 @@ def _elapsed_ms(started: float) -> int:
     return int((time.perf_counter() - started) * 1000)
 
 
-def _truncate_utf8(value: str, max_bytes: int) -> str:
-    encoded = value.encode("utf-8")
-    if len(encoded) <= max_bytes:
-        return value
-    return encoded[:max_bytes].decode("utf-8", errors="ignore")
-
-
 def _request_limits(req: SearchRequest, deps: PipelineDeps) -> tuple[int, int, int | None]:
     profile_defaults = deps.profile_defaults.get(req.search_profile or "", {})
     token_budget = req.token_budget or profile_defaults.get("token_budget", deps.default_token_budget)
@@ -245,134 +219,6 @@ async def _planned_subqueries(req: SearchRequest, deps: PipelineDeps, stats: Sea
     return subqueries
 
 
-async def _discovery_attempt(
-    query: str,
-    req: SearchRequest,
-    deps: PipelineDeps,
-) -> _DiscoveryAttempt:
-    attempt_started = time.perf_counter()
-    try:
-        async with asyncio.timeout(deps.resource_policy.discovery_stage_deadline_s):
-            outcome = await deps.discovery.search(query, req.freshness)
-        return _DiscoveryAttempt(query, outcome, None, _elapsed_ms(attempt_started))
-    except TimeoutError:
-        return _DiscoveryAttempt(
-            query,
-            None,
-            "timeout",
-            _elapsed_ms(attempt_started),
-        )
-    except DiscoveryUnavailable as exc:
-        supported_reasons = {
-            "timeout",
-            "transport_error",
-            "upstream_status_error",
-            "malformed_response",
-        }
-        failure_reason = exc.reason if exc.reason in supported_reasons else "unavailable"
-        return _DiscoveryAttempt(
-            query,
-            None,
-            failure_reason,
-            _elapsed_ms(attempt_started),
-        )
-
-
-def _engine_contributions(outcomes: list[DiscoveryOutcome]) -> list[EngineContribution]:
-    engine_counts: dict[str, int] = {}
-    for outcome in outcomes:
-        for result in outcome.results:
-            engines = [item.engine for item in result.contributions if item.engine]
-            if not engines and result.engine:
-                engines = [result.engine]
-            for engine in engines:
-                engine_counts[engine] = engine_counts.get(engine, 0) + 1
-    return [
-        EngineContribution(
-            engine=_truncate_utf8(engine, 128),
-            contribution_count=count,
-        )
-        for engine, count in sorted(
-            engine_counts.items(),
-            key=lambda item: (-item[1], item[0]),
-        )[:32]
-    ]
-
-
-async def _discover_results(
-    req: SearchRequest,
-    deps: PipelineDeps,
-    stats: SearchStats,
-    subqueries: list[str],
-    started: float,
-) -> list[DiscoveryResult]:
-    attempts = await asyncio.gather(
-        *(_discovery_attempt(query, req, deps) for query in subqueries)
-    )
-    stats.subquery_diagnostics = [
-        SubqueryDiagnostic(
-            query=item.query,
-            status="ok" if item.outcome is not None else "failed",
-            elapsed_ms=item.elapsed_ms,
-            result_count=len(item.outcome.results) if item.outcome is not None else 0,
-            failure_reason=item.error,
-        )
-        for item in attempts
-    ]
-    successful_attempts = [item for item in attempts if item.outcome is not None]
-    if not successful_attempts:
-        stats.elapsed_ms = _elapsed_ms(started)
-        _log_search_summary(req.query, stats, "searxng_unavailable")
-        raise SearchDependencyUnavailable("searxng", "searxng_unavailable")
-
-    outcomes = [item.outcome for item in successful_attempts if item.outcome is not None]
-    failed_attempts = len(attempts) - len(successful_attempts)
-
-    failures = sorted(
-        {
-            (failure.engine, failure.reason)
-            for outcome in outcomes
-            for failure in outcome.unresponsive_engines
-        }
-    )
-    stats.unresponsive_engines = [
-        UnresponsiveEngine(
-            engine=_truncate_utf8(engine, 128),
-            reason=_truncate_utf8(reason, 256),
-        )
-        for engine, reason in failures[:32]
-    ]
-    if failures or failed_attempts:
-        stats.discovery_status = "degraded"
-
-    stats.engine_contributions = _engine_contributions(outcomes)
-
-    result_sets = [
-        item.outcome.results
-        for item in successful_attempts
-        if item.outcome is not None
-    ]
-    merged = merge_dedup(
-        result_sets,
-        [item.query for item in successful_attempts],
-    )
-    if not merged and (failures or failed_attempts):
-        stats.discovery_status = "unavailable"
-    stats.urls_discovered = len(merged)
-    return merged
-
-
-def _selection_filters(req: SearchRequest, deps: PipelineDeps) -> tuple[set[str], set[str] | None]:
-    blocklist = set(deps.blocklist)
-    if req.exclude_domains:
-        blocklist.update(req.exclude_domains)
-    allowlist = set(req.domains) if req.domains else None
-    if deps.allowlist_only:
-        operator_allowlist = set(deps.domain_allowlist or set())
-        allowlist = operator_allowlist if allowlist is None else allowlist & operator_allowlist
-    return blocklist, allowlist
-
-
 def _operator_domain_allows(url: str, settings) -> bool:
     host = host_for(url)
     if not host:
@@ -386,16 +232,6 @@ def _operator_domain_allows(url: str, settings) -> bool:
     return any(host == value or host.endswith(f".{value}") for value in allowed if value)
 
 
-async def _safe_candidates(deps: PipelineDeps, candidates: list[DiscoveryResult]) -> list[DiscoveryResult]:
-    try:
-        filtered = deps.url_safety(candidates)
-        if isawaitable(filtered):
-            filtered = await filtered
-    except Exception:
-        return []
-    return filtered if isinstance(filtered, list) else []
-
-
 def _select_results(
     req: SearchRequest,
     deps: PipelineDeps,
@@ -403,7 +239,7 @@ def _select_results(
     max_urls: int,
     stats: SearchStats,
 ) -> list[DiscoveryResult]:
-    blocklist, allowlist = _selection_filters(req, deps)
+    blocklist, allowlist = domain_lists(req, deps)
     select_with_diagnostics = getattr(deps.selector, "select_with_diagnostics", None)
     if select_with_diagnostics is None:
         selected = deps.selector.select(candidates, max_urls, blocklist, allowlist, req.query)
@@ -453,12 +289,12 @@ def _wire_url_diagnostic(
         if item.subquery and not item.subquery.startswith("result_set:")
     )
     return UrlDiagnostic(
-        url=_truncate_utf8(result.url, 2048),
-        title=_truncate_utf8(result.title, 512),
-        engine=_truncate_utf8(result.engine, 128),
-        engines=[_truncate_utf8(item, 128) for item in engines[:16]],
+        url=truncate_utf8(result.url, 2048),
+        title=truncate_utf8(result.title, 512),
+        engine=truncate_utf8(result.engine, 128),
+        engines=[truncate_utf8(item, 128) for item in engines[:16]],
         positions=positions[:16],
-        contributing_subqueries=[_truncate_utf8(item, 500) for item in subqueries[:8]],
+        contributing_subqueries=[truncate_utf8(item, 500) for item in subqueries[:8]],
         contribution_count=max(1, len(contributions)),
         independent_subquery_count=len(subqueries),
         best_upstream_score=result.score,
@@ -896,16 +732,20 @@ async def _search_pages(
     max_urls: int,
 ) -> tuple[list[Page], str | None]:
     subqueries = await _planned_subqueries(req, deps, stats)
-    merged = await _discover_results(req, deps, stats, subqueries, started)
-    if not merged:
+    try:
+        candidates = await discover(req, deps, stats, subqueries, max_urls)
+    except SearchDependencyUnavailable as exc:
+        stats.elapsed_ms = _elapsed_ms(started)
+        _log_search_summary(req.query, stats, exc.reason)
+        raise
+    if not stats.urls_discovered:
         reason = (
             "search_provider_unavailable"
             if stats.discovery_status == "unavailable"
             else "no_results_from_discovery"
         )
         return [], reason
-    safe_candidates = await _safe_candidates(deps, merged)
-    selected = _select_results(req, deps, safe_candidates, max_urls, stats)
+    selected = _select_results(req, deps, candidates, max_urls, stats)
     stats.urls_selected = len(selected)
     if not selected:
         return [], "no_urls_after_selection"
@@ -1090,6 +930,7 @@ def build_deps_from_settings(settings) -> PipelineDeps:
     from .prefilter import CandidatePrefilterImpl
     from .selection import SelectionPolicyImpl
     from .site_pipeline import run_crawl_job
+    from .source_schedule import SourceSchedule, configured_sources
 
     if settings.markdown_extractor.lower() != "trafilatura":
         raise RuntimeError("MARKDOWN_EXTRACTOR must be trafilatura")
@@ -1200,6 +1041,16 @@ def build_deps_from_settings(settings) -> PipelineDeps:
             settings.searxng_url,
             api_key=settings.searxng_api_key,
             timeout_s=settings.discovery_timeout_s,
+        ),
+        source_schedule=SourceSchedule(
+            settings.discovery_state_path,
+            configured_sources(
+                settings.discovery_open_sources,
+                settings.discovery_engines,
+                settings.discovery_engine_pause_s,
+            ),
+            rest_s=settings.discovery_rest_s,
+            reservation_s=settings.discovery_timeout_s,
         ),
         selector=SelectionPolicyImpl(),
         extractor=Crawl4aiExtractor(

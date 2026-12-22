@@ -89,6 +89,32 @@ def test_results_of_an_engine_that_was_not_asked_are_dropped():
     }
 
 
+@pytest.mark.parametrize(
+    ("query", "sent"),
+    [
+        ("!ddg python", "ddg python"),
+        ("css !important order", "css important order"),
+        ("bash !! history", "bash  history"),
+        ("!!g python", "g python"),
+        (":es museo", "es museo"),
+        ("why I <3 rust", "why I 3 rust"),
+        ("is a!b or c:d <= e ?", "is a!b or c:d <= e ?"),
+        ("!!", "!!"),
+    ],
+)
+def test_query_cannot_change_which_engines_searxng_asks(query, sent):
+    seen = {}
+
+    def handler(request):
+        seen.update(request.url.params)
+        return results({"url": "https://a.test", "engine": "engine-a"})
+
+    out = search(handler, query=query)
+
+    assert seen["q"] == sent
+    assert out.results[0].contributions[0].subquery == query
+
+
 def test_non_200_raises():
     with pytest.raises(DiscoveryUnavailable):
         search(httpx.Response(500, json={}))

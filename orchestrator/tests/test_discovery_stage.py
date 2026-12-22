@@ -327,6 +327,43 @@ def test_second_step_waits_for_a_free_engine_and_asks_no_other_source(searxng, s
     assert_waited(second.started_at, 1 + PAUSE_AFTER_AN_ENGINE_S)
 
 
+def test_engine_that_got_exactly_the_question_is_not_asked_it_again(searxng, state_path):
+    schedule = make_schedule(state_path, make_sources(("duckduckgo", "yahoo")))
+    give_few_results(searxng, "mwmbl", "duckduckgo", "yahoo")
+
+    async def scenario():
+        return await discover_urls(discovery_deps(searxng, schedule))
+
+    discovered, ended_at = run_in_virtual_time(scenario)
+
+    assert searxng.asked_sources() == [{"mwmbl", "duckduckgo", "yahoo"}]
+    assert ended_at == pytest.approx(1, abs=CLOCK_TOLERANCE_S)
+    assert discovered.stats.discovery_status == "ok"
+    assert [item.status for item in discovered.stats.subquery_diagnostics] == ["ok"]
+
+
+def test_later_steps_follow_the_subqueries_in_the_diagnostics(searxng, deps):
+    give_few_results(searxng, *searxng.engines, count=0)
+    searxng.engines["seznam"].count = 2
+
+    async def scenario():
+        return await discover_urls(
+            deps, OTHER_QUERY, backup=StubbedBackup(error=RuntimeError("browser crashed"))
+        )
+
+    discovered, _ = run_in_virtual_time(scenario)
+
+    assert [
+        (item.query, item.status, item.result_count, item.failure_reason)
+        for item in discovered.stats.subquery_diagnostics
+    ] == [
+        (OTHER_QUERY, "ok", 0, None),
+        (QUESTION, "ok", 2, None),
+        (QUESTION, "failed", 0, "unavailable"),
+    ]
+    assert discovered.stats.discovery_status == "degraded"
+
+
 @pytest.mark.parametrize(
     ("found_urls", "max_urls", "requests"),
     [(5, None, 1), (4, None, 2), (5, 20, 1), (3, 3, 1), (2, 3, 2), (1, 1, 1), (0, 1, 2)],
@@ -463,6 +500,11 @@ def test_subquery_that_never_gets_a_source_costs_only_itself(searxng, state_path
 
     [answered] = searxng.requests
     assert discovered.urls == found(searxng, "yahoo", answered.query)
+    assert {
+        (item.query == answered.query, item.status, item.failure_reason)
+        for item in discovered.stats.subquery_diagnostics
+    } == {(True, "ok", None), (False, "failed", "search_provider_unavailable")}
+    assert discovered.stats.discovery_status == "degraded"
 
 
 @pytest.mark.parametrize(
@@ -698,6 +740,31 @@ def test_source_that_disappears_during_the_wait_for_it_is_not_named(searxng, sta
     assert searxng.asked_sources() == [{"yahoo", "bing"}, {"bing"}]
 
 
+@pytest.mark.parametrize(
+    "config_answer", [None, httpx.Response(500)], ids=["source is missing", "config fails"]
+)
+def test_source_that_was_reserved_but_not_asked_is_free_again(searxng, state_path, config_answer):
+    schedule = make_schedule(state_path, make_sources(("yahoo", "bing"), ()))
+    deps = discovery_deps(searxng, schedule)
+
+    async def scenario():
+        await discover_urls(deps)
+        waiting = asyncio.create_task(discover_urls(deps))
+        await asyncio.sleep(PAUSE_AFTER_AN_ENGINE_S / 2)
+        del searxng.engines["yahoo"]
+        searxng.config_answer = config_answer
+        with contextlib.suppress(SearchDependencyUnavailable):
+            await waiting
+        started_at = time.monotonic()
+        reservation = await schedule.reserve(["yahoo"], RESERVATION_S)
+        return reservation, time.monotonic() - started_at
+
+    (reservation, waited_s), _ = run_in_virtual_time(scenario)
+
+    assert reservation is not None
+    assert waited_s <= PAUSE_AFTER_AN_ENGINE_S + WAKE_UP_TOLERANCE_S
+
+
 def test_nothing_is_searched_when_config_lists_no_configured_source(searxng, deps):
     searxng.engines = {"google": StubbedEngine()}
 
@@ -916,6 +983,41 @@ def test_two_of_five_results_with_a_word_of_the_question_are_on_topic(
     results += off_topic("duckduckgo", 5 - matches)
 
     judgement(judge(searxng, state_path, results), results)
+
+
+def test_off_topic_answer_beside_empty_ones_is_dropped_and_the_question_goes_on(searxng, deps):
+    searxng.engines["duckduckgo"].results = off_topic("duckduckgo", 10)
+    give_few_results(searxng, "mwmbl", "yahoo", count=0)
+
+    async def scenario():
+        return await discover_urls(deps)
+
+    discovered, _ = run_in_virtual_time(scenario)
+
+    assert searxng.asked_sources() == [{"mwmbl", "duckduckgo", "yahoo"}, {"seznam", "bing"}]
+    assert discovered.urls == found(searxng, "seznam") | found(searxng, "bing")
+    assert discovered.unresponsive == {("duckduckgo", "off_topic")}
+    assert discovered.stats.discovery_status == "degraded"
+
+
+def test_url_that_only_off_topic_sources_share_is_dropped(searxng, deps):
+    shared = off_topic("shared", 10)
+    searxng.engines["duckduckgo"].results = searxng.engines["yahoo"].results = shared
+
+    async def scenario():
+        return await discover_urls(deps)
+
+    discovered, _ = run_in_virtual_time(scenario)
+
+    assert discovered.urls == found(searxng, "mwmbl")
+    assert discovered.unresponsive == {("duckduckgo", "off_topic"), ("yahoo", "off_topic")}
+
+
+def test_question_in_a_script_without_word_spaces_judges_no_source(searxng, state_path):
+    question = "京都の紅葉の見頃を教えてください"
+    results = off_topic("duckduckgo", 10)
+
+    assert_kept(judge(searxng, state_path, results, query=question, question=question), results)
 
 
 def test_fewer_than_five_results_are_not_judged(searxng, state_path):

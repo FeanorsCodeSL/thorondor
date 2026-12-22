@@ -1,38 +1,44 @@
 use_default_settings:
   engines:
     keep_only:
+      - arxiv
       - bing
-      - brave
       - duckduckgo
-      - mojeek
-      - qwant
-      - startpage
-      - yep
+      - github
+      - keenable
+      - mdn
+      - mwmbl
+      - seznam
+      - stackoverflow
+      - wikipedia
+      - yahoo
+
+general:
+  contact_url: "https://github.com/FeanorsCodeSL/thorondor"
+
+ui:
+  default_locale: "en"
 
 search:
+  default_lang: "en"
   formats:
     - html
     - json
+  ban_time_on_fail: 0
+  max_ban_time_on_fail: 0
+  suspended_times:
+    SearxEngineAccessDenied: 0
+    SearxEngineCaptcha: 0
+    SearxEngineTooManyRequests: 0
+    cf_SearxEngineCaptcha: 0
+    cf_SearxEngineAccessDenied: 0
+    recaptcha_SearxEngineCaptcha: 0
 
 server:
   bind_address: "0.0.0.0"
   port: 8080
 
 engines:
-  - name: bing
-    disabled: false
-  - name: brave
-    disabled: false
-  - name: duckduckgo
-    disabled: false
-  - name: mojeek
-    disabled: false
-  - name: qwant
-    disabled: false
-  - name: startpage
-    disabled: false
-  - name: yep
-    disabled: false
-
-# For agent-loop reliability, operators can configure API-backed engines here
-# (for example Brave Search with an API key) while keeping SearXNG unmodified.
+  - name: wikipedia
+    engine: mediawiki
+    search_type: text

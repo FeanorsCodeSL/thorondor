@@ -1,5 +1,6 @@
 """Deterministic fakes for orchestrator tests."""
 import asyncio
+from collections.abc import Sequence
 
 from .assembly import ResultAssemblerImpl
 from .clients.chunker_client import ChunkerUnavailable
@@ -16,6 +17,7 @@ from .prefilter import CandidatePrefilterImpl
 from .resource_policy import ResourcePolicy, RuntimeAdmission
 from .robots_policy import RobotsCache
 from .selection import SelectionPolicyImpl
+from .source_schedule import Reservation, Source
 from .types import (
     AssembledCitation,
     AssembledPassage,
@@ -74,11 +76,46 @@ class DownPlanner:
         raise RuntimeError("planner down")
 
 
-class FakeDiscovery:
+class FakeSourceSchedule:
+    def __init__(self):
+        self.sources = (Source("fake", "open", pause_s=0),)
+
+    async def reserve(self, names: Sequence[str], _wait_s: float) -> Reservation | None:
+        await _async_boundary()
+        return Reservation("fake", tuple(names)) if names else None
+
+    async def release(
+        self,
+        _reservation: Reservation,
+        _failures: Sequence[DiscoveryEngineFailure] | None,
+    ) -> None:
+        await _async_boundary()
+
+    async def resting(self) -> dict[str, float]:
+        await _async_boundary()
+        return {}
+
+
+class _DiscoveryThatKnowsEverySource:
+    async def known_sources(
+        self,
+        names: Sequence[str],
+        _freshness: str | None = None,
+    ) -> tuple[str, ...]:
+        await _async_boundary()
+        return tuple(names)
+
+
+class FakeDiscovery(_DiscoveryThatKnowsEverySource):
     def __init__(self):
         self.freshness_seen: list[str | None] = []
 
-    async def search(self, _subquery: str, freshness: str | None = None) -> DiscoveryOutcome:
+    async def search(
+        self,
+        _subquery: str,
+        _sources: Sequence[str],
+        freshness: str | None = None,
+    ) -> DiscoveryOutcome:
         await _async_boundary()
         self.freshness_seen.append(freshness)
         return DiscoveryOutcome(
@@ -90,14 +127,24 @@ class FakeDiscovery:
         )
 
 
-class EmptyDiscovery:
-    async def search(self, _subquery: str, _freshness: str | None = None) -> DiscoveryOutcome:
+class EmptyDiscovery(_DiscoveryThatKnowsEverySource):
+    async def search(
+        self,
+        _subquery: str,
+        _sources: Sequence[str],
+        _freshness: str | None = None,
+    ) -> DiscoveryOutcome:
         await _async_boundary()
         return DiscoveryOutcome([], [])
 
 
-class PartialDiscovery:
-    async def search(self, _subquery: str, _freshness: str | None = None) -> DiscoveryOutcome:
+class PartialDiscovery(_DiscoveryThatKnowsEverySource):
+    async def search(
+        self,
+        _subquery: str,
+        _sources: Sequence[str],
+        _freshness: str | None = None,
+    ) -> DiscoveryOutcome:
         await _async_boundary()
         return DiscoveryOutcome(
             [DiscoveryResult("A", FAKE_ARTICLE_URL, "snip", "fake", 0.9)],
@@ -105,8 +152,13 @@ class PartialDiscovery:
         )
 
 
-class DegradedDiscovery:
-    async def search(self, _subquery: str, _freshness: str | None = None) -> DiscoveryOutcome:
+class DegradedDiscovery(_DiscoveryThatKnowsEverySource):
+    async def search(
+        self,
+        _subquery: str,
+        _sources: Sequence[str],
+        _freshness: str | None = None,
+    ) -> DiscoveryOutcome:
         await _async_boundary()
         return DiscoveryOutcome(
             [DiscoveryResult("A", FAKE_ARTICLE_URL, "snip", "bing", 0.9)],
@@ -114,8 +166,13 @@ class DegradedDiscovery:
         )
 
 
-class UnavailableDiscovery:
-    async def search(self, _subquery: str, _freshness: str | None = None) -> DiscoveryOutcome:
+class UnavailableDiscovery(_DiscoveryThatKnowsEverySource):
+    async def search(
+        self,
+        _subquery: str,
+        _sources: Sequence[str],
+        _freshness: str | None = None,
+    ) -> DiscoveryOutcome:
         await _async_boundary()
         return DiscoveryOutcome(
             [],
@@ -123,8 +180,13 @@ class UnavailableDiscovery:
         )
 
 
-class DownDiscovery:
-    async def search(self, _subquery: str, _freshness: str | None = None) -> DiscoveryOutcome:
+class DownDiscovery(_DiscoveryThatKnowsEverySource):
+    async def search(
+        self,
+        _subquery: str,
+        _sources: Sequence[str],
+        _freshness: str | None = None,
+    ) -> DiscoveryOutcome:
         await _async_boundary()
         raise DiscoveryUnavailable("down")
 
@@ -417,6 +479,7 @@ def deps(**overrides) -> PipelineDeps:
     values = {
         "planner": FakePlanner(),
         "discovery": FakeDiscovery(),
+        "source_schedule": FakeSourceSchedule(),
         "selector": SelectionPolicyImpl(),
         "extractor": FakeExtractor(),
         "structured_extractor": DisabledStructuredExtractor(),

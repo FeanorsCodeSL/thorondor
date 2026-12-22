@@ -89,6 +89,8 @@ class JsonFormatter(logging.Formatter):
             "evidence_items_omitted",
             "raw_markdown_omitted",
             "reason",
+            "sources",
+            "started_at",
             "elapsed_ms",
         ):
             if hasattr(record, key):

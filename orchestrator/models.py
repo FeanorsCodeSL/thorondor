@@ -28,6 +28,7 @@ MAX_TOKEN_BUDGET = 16_000
 MAX_SELECTED_URLS = 20
 MAX_PASSAGES = 50
 MAX_SUBQUERY_COUNT = 8
+MAX_LATER_DISCOVERY_STEPS = 2
 MAX_URL_DIAGNOSTICS = 50
 MAX_URL_DIAGNOSTICS_BYTES = 65_536
 MAX_EVIDENCE_ITEM_BYTES = 65_536
@@ -76,6 +77,7 @@ DiscoveryFailureReason = Literal[
     "upstream_status_error",
     "malformed_response",
     "unavailable",
+    "search_provider_unavailable",
 ]
 MetadataField = Literal[
     "title",
@@ -247,6 +249,11 @@ class UnresponsiveEngine(BaseModel):
     reason: str
 
 
+class RestingEngine(BaseModel):
+    engine: str
+    rest_ends_at: datetime
+
+
 class SubqueryDiagnostic(BaseModel):
     query: str = Field(max_length=MAX_QUERY_CHARS)
     status: Literal["ok", "failed"]
@@ -293,10 +300,11 @@ class SearchStats(BaseModel):
     sub_queries: list[str] = Field(default_factory=list)
     subquery_diagnostics: list[SubqueryDiagnostic] = Field(
         default_factory=list,
-        max_length=MAX_SUBQUERY_COUNT,
+        max_length=MAX_SUBQUERY_COUNT + MAX_LATER_DISCOVERY_STEPS,
     )
     discovery_status: DiscoveryStatus = "ok"
     unresponsive_engines: list[UnresponsiveEngine] = Field(default_factory=list)
+    resting_engines: list[RestingEngine] = Field(default_factory=list)
     engine_contributions: list[EngineContribution] = Field(default_factory=list, max_length=32)
     urls_discovered: int = 0
     urls_selected: int = 0

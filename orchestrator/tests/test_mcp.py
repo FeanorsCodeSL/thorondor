@@ -29,6 +29,11 @@ from orchestrator.app import app
 from orchestrator.resource_policy import ResourcePolicy
 
 
+class _ScheduleWithARest(fakes.FakeSourceSchedule):
+    async def resting(self):
+        return {"bing": 1_800_003_600.5}
+
+
 def test_web_search_advertises_concise_descriptor_with_stable_input_schema():
     async def advertised_tool():
         return next(tool for tool in await mcpmod.mcp.list_tools() if tool.name == "web_search")
@@ -435,6 +440,11 @@ def test_streamable_http_initialize_tools_list_and_call_at_public_mcp(monkeypatc
             "search provider unavailable",
             {"query": "x"},
             fakes.deps(discovery=fakes.UnavailableDiscovery()),
+        ),
+        (
+            "resting engine",
+            {"query": "x"},
+            fakes.deps(source_schedule=_ScheduleWithARest()),
         ),
         (
             "degraded crawl reason",
