@@ -21,7 +21,7 @@ How to prove a change against the running system. `verify` reads this page for G
   | `COMPOSE_PROJECT_NAME` | `thorondor-verify` | The deployable Compose files name their project `thorondor`, so an unset value acts on a real deployment |
   | `PYTHONPATH` | The repository root | `scripts/mcp-conformance-server.py` imports `orchestrator` |
 
-- Teardown: stop the processes you started and delete the temporary directory. For the full stack, run the `down` command of [the full stack check](#full-stack), which names the `thorondor-verify` project.
+- Teardown: stop the processes you started and delete the temporary directory. For the full stack, run the `down` command of [the full stack check](#full-stack) in the shell that started it, because `COMPOSE_PROJECT_NAME` selects the project.
 
 ## Fast per-ticket / per-bug live checks
 
@@ -78,7 +78,7 @@ thorondor
 
 ### Full stack
 
-The stack runs the llama.cpp model servers on the CPU. The first run downloads the images and about 1.3 GB of model files.
+The stack runs the llama.cpp model servers on the CPU. The first run downloads the images and about 1.3 GB of model files. Set the isolation variables of [the prerequisites](#prerequisites-and-environment-setupteardown) first: without `COMPOSE_PROJECT_NAME`, the deploy and `down` commands act on the Compose project `thorondor`.
 
 ```powershell
 Copy-Item .env.example .env

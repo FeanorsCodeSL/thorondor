@@ -18,7 +18,7 @@ Two more features stay off until you turn them on: remembering the pages it fetc
 - **It does not write answers.** It returns evidence, and your agent writes the answer.
 - **It does not keep a copy of the web.** Every search reads the web again.
 - **It does not hide your searches.** Search terms go to public search engines, and the sites it reads see a visit from your network.
-- **It has no login.** It listens only on your own machine. Before you open it to a network, put something in front of it that asks for a login and limits use; the [security policy](SECURITY.md) says more.
+- **It has no login.** It listens only on your own machine unless you change that. Before you open it to a network, put something in front of it that asks for a login and limits use; the [security policy](SECURITY.md) says more.
 - **It does not vouch for what a page says.** Text from the web is marked as untrusted, because a page can be wrong or can try to trick an agent.
 - **It does not act on pages or keep a schedule.** It does not click, sign in or fill in forms, and it sends no alerts.
 
