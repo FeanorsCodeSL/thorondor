@@ -63,18 +63,16 @@ Any failure is partial: the original query becomes the only sub-query. No other 
 
 ## Empty responses
 
-| `stats.reason` | No result left after |
-|---|---|
-| `search_provider_unavailable` | Discovery, with failed engines or sub-queries |
-| `no_results_from_discovery` | Discovery, with no failure |
-| `no_urls_after_selection` | The URL-safety check and URL selection |
-| `all_crawls_failed` | Page reading |
-| `no_chunks_after_dedup` | Chunking or the pre-filter |
-| `no_chunks_after_rerank` | The reranker or the relevance floor |
-| `no_evidence_after_quality_gate` | The evidence-quality gate |
-| `no_evidence_after_output_budget` | The evidence byte limits |
-
-`test_no_discovery_returns_reason`, `test_all_crawls_failed_reason`, `test_empty_reranker_result_returns_reason` and `test_quality_gate_has_a_stage_specific_empty_reason` prove one code each.
+| `stats.reason` | No result left after | Proving test |
+|---|---|---|
+| `search_provider_unavailable` | Discovery, with failed engines or sub-queries | `test_engine_failure_without_results_is_provider_unavailable` |
+| `no_results_from_discovery` | Discovery, with no failure | `test_no_discovery_returns_reason` |
+| `no_urls_after_selection` | The URL-safety check and URL selection | `test_exclude_domains_merge_with_blocklist` |
+| `all_crawls_failed` | Page reading | `test_all_crawls_failed_reason` |
+| `no_chunks_after_dedup` | Chunking or the pre-filter | No test reaches it |
+| `no_chunks_after_rerank` | The reranker or the relevance floor | `test_empty_reranker_result_returns_reason`, `test_relevance_floor_returns_empty_when_all_reranked_chunks_are_below_floor` |
+| `no_evidence_after_quality_gate` | The evidence-quality gate | `test_quality_gate_has_a_stage_specific_empty_reason` |
+| `no_evidence_after_output_budget` | The evidence byte limits | No test reaches it |
 
 ## Limits
 
