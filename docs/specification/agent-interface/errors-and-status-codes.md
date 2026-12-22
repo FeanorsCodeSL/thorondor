@@ -20,8 +20,8 @@ This page owns every status code and error body of the REST routes, and the matc
 | `499` | `reason` `client_disconnected` | None | The caller closed the connection, so it does not receive this answer |
 | `500` | `reason` `response_body_too_large` | `response_body_too_large`; with `max_bytes` when the complete MCP result is too large | The response exceeds `MAX_RESPONSE_BODY_BYTES` |
 | `503`, search only | `reason` `searxng_unavailable`, `dependency` `searxng` | `searxng_unavailable`, `dependency` | Every discovery query failed |
-| `503`, search only | `reason` `chunker_unavailable`, `dependency` `chunker` | `chunker_unavailable`, `dependency` | The chunking service failed |
-| `503`, search only | `reason` `chunker_timeout`, `dependency` `chunker` | `chunker_timeout`, `dependency` | The chunking service exceeded its stage deadline |
+| `503`, search only | `reason` `chunker_unavailable`, `dependency` `chunker` | `chunker_unavailable`, `dependency` | The chunking service failed for every page |
+| `503`, search only | `reason` `chunker_timeout`, `dependency` `chunker` | `chunker_timeout`, `dependency` | The chunking stage reached its deadline before any page had chunks |
 | `504` | `reason` `deadline_cancelled`, `route` | `deadline_cancelled`, `route` | The route deadline expired and the work was cancelled |
 
 ## Crawl jobs

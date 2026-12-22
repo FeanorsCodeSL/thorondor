@@ -45,11 +45,13 @@ Any failure is partial: the original query becomes the only sub-query. No other 
 
 | Failure | Effect | Proving test |
 |---|---|---|
-| No connection, a 5xx answer or a malformed answer | Total: `chunker`, `chunker_unavailable` | `test_chunker_unavailable_raises_dependency_error`; `test_non_200_raises` in `orchestrator/tests/test_chunker_client.py` |
-| The stage passes `CHUNK_TIMEOUT_S` | Total: `chunker`, `chunker_timeout` | `test_chunk_stage_timeout_is_attributed_and_cancels_work` |
-| Some pages are refused with a 4xx status | Partial: the refused pages give no passages; no field shows it | `test_per_page_4xx_skips_page_and_continues` in `orchestrator/tests/test_chunker_client.py` |
-| Every page is refused with a 4xx status | Total: `chunker`, `chunker_unavailable` | `test_all_pages_rejected_by_chunker_is_an_explicit_dependency_failure` in `orchestrator/tests/test_chunker_client.py` |
-| The embedding server is down | Partial: `stats.embedding_degraded` is `true`, because the chunks were formed without embedding vectors; [Chunking](../chunking/README.md) owns the fallback | `test_partial_crawl_and_dedup_counts_are_reported` |
+| The request of a page has no connection, breaks off, is refused with any status other than `200` or gets a malformed answer, and another page has chunks | Partial: the page gives no passages; `stats.pages_unchunked` counts it | `test_page_with_a_broken_answer_costs_only_itself` in `orchestrator/tests/test_chunker_client.py`; `test_search_keeps_the_page_beside_a_slow_a_refused_and_a_malformed_one` in `orchestrator/tests/test_chunk_stage.py` |
+| The stage passes `CHUNK_TIMEOUT_S`, and a page has chunks | Partial: the pages that were split in time stay; `stats.pages_unchunked` counts the others | `test_deadline_keeps_the_pages_that_were_split_in_time` in `orchestrator/tests/test_chunker_client.py`; `test_search_answers_with_the_pages_that_were_split_before_the_deadline` in `orchestrator/tests/test_chunk_stage.py` |
+| No page has chunks, and the stage passes `CHUNK_TIMEOUT_S` | Total: `chunker`, `chunker_timeout`, also when other pages were refused before | `test_chunk_stage_timeout_is_attributed_and_cancels_work`; `test_search_fails_with_the_reason_when_no_page_was_split` in `orchestrator/tests/test_chunk_stage.py` |
+| No page has chunks, and a request failed before the deadline | Total: `chunker`, `chunker_unavailable` | `test_chunker_unavailable_raises_dependency_error`; `test_call_fails_when_every_page_has_a_broken_answer` and `test_all_pages_rejected_by_chunker_is_an_explicit_dependency_failure` in `orchestrator/tests/test_chunker_client.py` |
+| Every page is answered with `200` and no chunks | Empty: `stats.reason` `no_chunks_after_dedup`; `stats.pages_unchunked` counts every page | `test_pages_answered_without_chunks_are_an_empty_success` in `orchestrator/tests/test_chunker_client.py` |
+| A cleaned page has more than 200,000 characters | Partial: its text is [cut](cleaning-and-deduplication.md#flow) before it is sent; `stats.pages_shortened` counts it | `test_longer_text_is_cut_at_the_last_paragraph_break` in `orchestrator/tests/test_chunker_client.py`; `test_rest_answer_counts_shortened_and_unchunked_pages` in `orchestrator/tests/test_chunk_stage.py` |
+| The embedding server is down, or takes longer than `EMBEDDING_TIMEOUT_S` for a page | Partial: `stats.embedding_degraded` is `true`, because the chunks were formed without embedding vectors; [Chunking](../chunking/README.md) owns the fallback | `test_partial_crawl_and_dedup_counts_are_reported` |
 
 ## Reranker
 
@@ -87,3 +89,4 @@ Any failure is partial: the original query becomes the only sub-query. No other 
 - [A page the chunker refuses is skipped](../../adr/0123-a-page-the-chunker-refuses-is-skipped.md)
 - [Search does not retry a failed stage](../../adr/0124-search-does-not-retry-a-failed-stage.md)
 - [An empty search is a successful response with a reason](../../adr/0131-an-empty-search-is-a-successful-response-with-a-reason.md)
+- [A search keeps the pages it split in time](../../adr/0140-a-search-keeps-the-pages-it-split-in-time.md)

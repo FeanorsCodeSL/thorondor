@@ -20,6 +20,7 @@ from .types import (
     AssembledCitation,
     AssembledPassage,
     Chunk,
+    ChunkOutcome,
     DiscoveryEngineFailure,
     DiscoveryOutcome,
     DiscoveryResult,
@@ -243,34 +244,29 @@ def _chunk_page(page: Page, position: int) -> Chunk:
 
 
 class FakeChunker:
-    async def chunk(self, pages: list[Page]) -> list[Chunk]:
+    async def chunk(self, pages: list[Page]) -> ChunkOutcome:
         await _async_boundary()
-        return [
-            _chunk_page(page, index)
-            for page in pages
-            for index in [0]
-        ]
+        return ChunkOutcome([_chunk_page(page, 0) for page in pages])
 
 
 class EmptyChunker:
-    async def chunk(self, _pages: list[Page]) -> list[Chunk]:
+    async def chunk(self, pages: list[Page]) -> ChunkOutcome:
         await _async_boundary()
-        return []
+        return ChunkOutcome([], pages_unchunked=len(pages))
 
 
 class PartialChunker:
-    async def chunk(self, pages: list[Page]) -> list[Chunk]:
+    async def chunk(self, pages: list[Page]) -> ChunkOutcome:
         await _async_boundary()
         kept = pages[: max(1, len(pages) - 1)]
-        return [
-            _chunk_page(page, index)
-            for page in kept
-            for index in [0]
-        ]
+        return ChunkOutcome(
+            [_chunk_page(page, 0) for page in kept],
+            pages_unchunked=len(pages) - len(kept),
+        )
 
 
 class DownChunker:
-    async def chunk(self, _pages: list[Page]) -> list[Chunk]:
+    async def chunk(self, _pages: list[Page]) -> ChunkOutcome:
         await _async_boundary()
         raise ChunkerUnavailable("down")
 

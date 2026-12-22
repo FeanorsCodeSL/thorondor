@@ -110,7 +110,7 @@ The process reads these variables from its environment; the defaults are those o
 | `MAP_ROUTE_DEADLINE_S` | `90` | Deadline of a whole site map | float, above 0 | error |
 | `SITE_CRAWL_ROUTE_DEADLINE_S` | `120` | Deadline of a whole synchronous crawl | float, above 0 | error |
 | `DISCOVERY_TIMEOUT_S` | `20` | Deadline of query planning and of discovery | float, above 0 | error |
-| `CHUNK_TIMEOUT_S` | `45` | Deadline of the chunking stage | float, above 0 | error |
+| `CHUNK_TIMEOUT_S` | `45` | Deadline of the chunking stage; pages that were split before it are kept | float, above 0 | error |
 | `CHUNK_CONCURRENCY` | `4` | Chunk requests at once, in the whole process | int, at least 1 | error |
 | `MAX_INFLIGHT_SEARCHES` | `4` | Searches at once, in the whole process | int, at least 1 | error |
 | `MAX_INFLIGHT_FETCHES` | `8` | Fetches at once | int, at least 1 | error |
@@ -214,7 +214,8 @@ Compose passes these variables to the `chunker` service. [Chunking](../chunking/
 | `EMBEDDING_MODEL` | `BAAI/bge-m3` | Model name in the embedding request; the `bundled-models` profile also loads this Hugging Face model | none | error |
 | `EMBEDDING_API_KEY` | blank | Bearer token sent to the embedding server | none | No `Authorization` header |
 | `EMBEDDING_BATCH_SIZE` | `64` | Texts in one embedding request | int, at least 1 | error |
-| `EMBEDDING_TIMEOUT_S` | `60` | Timeout of one embedding request | float, above 0 | error |
+| `EMBEDDING_CONCURRENCY` | `16` | Embedding requests at once, in the whole process; the [llama.cpp template](#llamacpp-template) sets `1` | int, at least 1 | error |
+| `EMBEDDING_TIMEOUT_S` | `30` | Time for all embedding requests of one text; keep it below `CHUNK_TIMEOUT_S`, so that the [fallback](../chunking/fallbacks.md) arrives in time | float, above 0 | error |
 
 ## Egress proxy
 
@@ -282,7 +283,7 @@ No process receives these variables. "Base" is `docker-compose.yml`, "production
 
 ## llama.cpp template
 
-`docker-compose.llamacpp.yml` reads the keys of `.env.llamacpp.example`; the [deploy scripts](deploy-scripts.md) also read the two `*_MODEL` keys. The overlay sets `EMBEDDING_ENDPOINT`, `RERANKER_ENDPOINT` and `RERANKER_PATH` itself, so their values in `.env` have no effect with it.
+`docker-compose.llamacpp.yml` reads the keys of `.env.llamacpp.example`, except `EMBEDDING_CONCURRENCY`, which the base file passes to the chunking service; the [deploy scripts](deploy-scripts.md) also read the two `*_MODEL` keys. The overlay sets `EMBEDDING_ENDPOINT`, `RERANKER_ENDPOINT` and `RERANKER_PATH` itself, so their values in `.env` have no effect with it.
 
 | Variable | Default | Purpose | Blank |
 |---|---|---|---|
@@ -291,6 +292,7 @@ No process receives these variables. "Base" is `docker-compose.yml`, "production
 | `LLAMACPP_EMBEDDING_ALIAS` | `bge-m3` | Value the chunking service receives as `EMBEDDING_MODEL` | The chunking service stops |
 | `LLAMACPP_EMBEDDING_POOLING` | `cls` | `--pooling` of the embedding server | No check in this repository |
 | `LLAMACPP_EMBEDDING_CONTEXT` | `8192` | `-c` of the embedding server | No check in this repository |
+| `EMBEDDING_CONCURRENCY` | `1` | Replaces the value of `.env`, because this file is loaded after it | The chunking service stops |
 | `LLAMACPP_RERANKER_MODEL` | `/models/bge-reranker-v2-m3.gguf` | Container path of the reranker file | The deploy script stops |
 | `LLAMACPP_RERANKER_ALIAS` | `bge-reranker-v2-m3` | Value the orchestrator receives as `RERANKER_MODEL` | The orchestrator stops |
 | `LLAMACPP_RERANKER_CONTEXT` | `8192` | `-c` of the reranker | No check in this repository |

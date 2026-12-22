@@ -17,7 +17,7 @@ Capability: [Search](specification/search/README.md).
 | Change the pre-filter, the reranker or the relevance floor | [Passage selection and reranking](specification/search/passage-selection-and-reranking.md) | `orchestrator/prefilter.py`, `orchestrator/clients/reranker_client.py`, `orchestrator/evidence_quality.py` | `orchestrator/tests/test_prefilter.py`, `orchestrator/tests/test_reranker_client.py`, `orchestrator/tests/test_evidence_quality.py` |
 | Change the token budget, the citations or a limit of the response | [Response assembly](specification/search/response-assembly.md) | `orchestrator/assembly.py`, `orchestrator/pipeline.py` | `orchestrator/tests/test_assembly.py`, `orchestrator/tests/test_pipeline.py` |
 | Change an evidence ID or the offsets of a passage | [Evidence identity](specification/search/evidence-identity.md) | `orchestrator/clients/chunker_client.py`, `orchestrator/url_identity.py`, `semantic-chunking-service/chunking/app.py` | `orchestrator/tests/test_chunker_client.py`, `orchestrator/tests/test_url_identity.py`, `semantic-chunking-service/tests/test_app.py` |
-| Change what a search does when a service fails | [Degraded modes](specification/search/degraded-modes.md) | `orchestrator/pipeline.py` | `orchestrator/tests/test_pipeline.py` |
+| Change what a search does when a service fails | [Degraded modes](specification/search/degraded-modes.md) | `orchestrator/pipeline.py`, `orchestrator/clients/` | `orchestrator/tests/test_pipeline.py`, `orchestrator/tests/test_chunk_stage.py` |
 
 ## Page fetch
 
