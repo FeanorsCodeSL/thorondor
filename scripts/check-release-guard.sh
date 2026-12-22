@@ -39,6 +39,11 @@ if ! grep -Eq 'image:[[:space:]]+unclecode/crawl4ai@sha256:' docker-compose.yml;
   exit 1
 fi
 
+if ! grep -Eq '^THORONDOR_SEARXNG_IMAGE=.+@sha256:' .env.example; then
+  echo ".env.example: THORONDOR_SEARXNG_IMAGE must be pinned by digest." >&2
+  exit 1
+fi
+
 if grep -nE '^[[:space:]]+build:[[:space:]]*$' docker-compose.production.yml; then
   echo "docker-compose.production.yml must consume published images only." >&2
   exit 1

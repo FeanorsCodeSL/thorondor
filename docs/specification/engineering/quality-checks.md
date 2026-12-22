@@ -25,7 +25,7 @@ The job `prepare` of `propose-updates` also runs the release guard, the three su
 The guard verifies, in this order:
 
 1. No Compose file or environment template of the root uses the tag `:latest` or an interpolation with a fallback value, such as `${NAME:-value}`.
-2. `docker-compose.yml` does not build SearXNG and pins Crawl4AI by digest.
+2. `docker-compose.yml` does not build SearXNG and pins Crawl4AI by digest. `.env.example` pins SearXNG by digest.
 3. `docker-compose.production.yml` builds nothing. `.env.production.example` names the first-party images of this project by tag or digest and pins SearXNG and Crawl4AI by digest.
 4. The Dockerfiles of the orchestrator, the chunking service and `ssrf-proxy` have a `USER` instruction.
 5. The [lock check](#lock-check) passes.
@@ -101,7 +101,7 @@ The `validate` job of `.github/workflows/publish-images.yml` runs the Bash relea
 | Direct Python packages | The newest set that `uv` resolves for both services and the `thorondor` package together, with today's pins as the lower limit and without pre-releases | `requirements.txt` of both services, `==` and `>=` in `pyproject.toml` |
 | Locks | The same set. A lock with equal versions keeps its text | The four service locks, `uv.lock` |
 | Python base image | The digest of the tag `3.13-slim` | Every tracked file that names the image by digest, except Markdown, lock files, `docs/`, `plans/` and `.github/workflows/` |
-| SearXNG | The digest of the tag `latest`, whose image label has the dated version | The same |
+| SearXNG | The digest of the tag `latest`, whose image label has the dated version. It is the default of new deployments; a running one [updates SearXNG itself](../deployment/upgrades.md#let-searxng-update-itself) | The same |
 | Crawl4AI, Text Embeddings Inference | The highest tag `<major>.<minor>.<patch>` | The same |
 | llama.cpp | The highest tag `server-v<major>.<minor>.<patch>` | The same, tag and digest |
 

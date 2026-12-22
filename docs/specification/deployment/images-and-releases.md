@@ -7,12 +7,15 @@ Where each image reference is kept, what `publish-images` publishes and what use
 
 | Image | Reference in | Form |
 |---|---|---|
-| SearXNG, Crawl4AI and Text Embeddings Inference | `docker-compose.yml`, `.env.example`, `.env.production.example` | Digest |
+| SearXNG | `THORONDOR_SEARXNG_IMAGE` in `.env.example` and `.env.production.example`, which every stack reads | Digest |
+| Crawl4AI and Text Embeddings Inference | `docker-compose.yml`, `.env.example`, `.env.production.example` | Digest |
 | llama.cpp | `.env.llamacpp.example` | Tag `server-v<version>` with a digest |
 | Python base image | `orchestrator/Dockerfile`, `semantic-chunking-service/Dockerfile`, `ssrf-proxy/Dockerfile` | Digest |
 | `thorondor-orchestrator`, `thorondor-chunker` and `thorondor-egress-proxy` | `.env.example`, `.env.production.example` | Tag `0.1.0` at `ghcr.io/feanorscodesl` |
 
-`thorondor_cli/templates/` holds a copy of each `.env*.example` file. The release guard rejects `:latest` in the Compose files and templates, a copy that differs, a Crawl4AI image without a digest in `docker-compose.yml`, and a SearXNG or Crawl4AI image without a digest in `.env.production.example`. It does not check the digest of the other references.
+`thorondor_cli/templates/` holds a copy of each `.env*.example` file. The release guard rejects `:latest` in the Compose files and templates, a copy that differs, a Crawl4AI image without a digest in `docker-compose.yml`, a SearXNG image without a digest in `.env.example`, and a SearXNG or Crawl4AI image without a digest in `.env.production.example`. It does not check the digest of the other references.
+
+The SearXNG digest of the templates is the start of a new deployment. The env file of a deployment that [updates SearXNG itself](upgrades.md#let-searxng-update-itself) names a newer one.
 
 ## What the workflow does
 
@@ -34,7 +37,7 @@ A run by hand with an existing `image_tag` moves that tag to the new image. Only
 ## What uses the images
 
 - The [production slice](production-slice.md) and the project the [configurator](../configurator/README.md) manages read the `THORONDOR_*_IMAGE` variables.
-- The base stack builds its own first-party images and ignores those variables.
+- The base stack builds its own first-party images. Of those variables it reads only `THORONDOR_SEARXNG_IMAGE`.
 - `create_release` and the digest file serve people: no file of the repository reads them.
 
 ## Limits
@@ -48,3 +51,4 @@ A run by hand with an existing `image_tag` moves that tag to the new image. Only
 
 - [Third-party images and models are pinned](../../adr/0800-pinned-images-and-models.md)
 - [Production runs first-party images published by one workflow](../../adr/0801-published-first-party-images.md)
+- [A deployment updates SearXNG itself](../../adr/0815-a-deployment-updates-searxng-itself.md)
