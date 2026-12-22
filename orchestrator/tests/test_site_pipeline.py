@@ -12,6 +12,7 @@ from orchestrator.resource_policy import RouteDeadlineExceeded
 from orchestrator.site_pipeline import run_crawl, run_crawl_job, run_map
 from orchestrator.tests.crawl4ai_stub import (
     StubbedCrawl4ai,
+    empty_text_file_answer,
     page_answer,
     short_file_answer,
     stubbed_extractor,
@@ -1165,9 +1166,8 @@ def _crawl_with_robots(answer: dict, **extractor_options):
         ("User-agent: *\nDisallow: /docs/", "robots_refused", 0),
         ("User-agent: *\nDisallow: /deny\n", "completed", 1),
         ("User-agent: *\nDisallow:", "completed", 1),
-        ("", "completed", 1),
     ],
-    ids=("whole-site", "seed-folder", "other-folder", "nothing", "empty-file"),
+    ids=("whole-site", "seed-folder", "other-folder", "nothing"),
 )
 def test_crawl_follows_a_robots_file_that_crawl4ai_marks_as_failed(rules, outcome, pages):
     response = _crawl_with_robots(short_file_answer(ROBOTS_URL, rules))
@@ -1200,6 +1200,13 @@ def test_crawl_treats_an_unread_robots_file_as_a_closed_site(answer, extractor_o
     assert response.stats.robots_state == "unreachable"
     assert response.results == []
     assert "robots_unreachable:https://example.com" in response.warnings
+
+
+def test_crawl_reads_a_site_whose_robots_file_is_empty():
+    response = _crawl_with_robots(empty_text_file_answer(ROBOTS_URL))
+
+    assert response.outcome == "completed"
+    assert response.stats.robots_state == "available"
 
 
 def test_crawl_reads_a_site_whose_missing_robots_file_has_no_text():

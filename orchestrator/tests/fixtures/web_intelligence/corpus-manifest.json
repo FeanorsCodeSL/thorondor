@@ -84,7 +84,7 @@
     },
     {
       "path": "crawl4ai-outcome-answers.json",
-      "sha256": "53e1ca6a7e5ca93117bb9d18473675068ba8878ad796b5e66ef65ee530413a7a",
+      "sha256": "b9567770ba81f01b36d248922b8af1a6645ae0afec4029e2c7371dd0a6587a41",
       "coverage": ["crawl4ai_outcome_answers"]
     },
     {

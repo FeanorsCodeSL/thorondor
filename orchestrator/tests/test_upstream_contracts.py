@@ -63,6 +63,8 @@ CRAWL4AI_OUTCOMES = {
     "blocked-by-the-site": (FetchOutcomeCode.CHALLENGE, 403),
     "missing-page-without-text": (FetchOutcomeCode.UPSTREAM_FAILURE, 404),
     "unavailable-page-without-text": (FetchOutcomeCode.UPSTREAM_FAILURE, 503),
+    "page-with-little-text": (FetchOutcomeCode.UPSTREAM_FAILURE, 200),
+    "short-text-file": (FetchOutcomeCode.CONTENT, 200),
     "short-captcha-page": (FetchOutcomeCode.CHALLENGE, 200),
     "challenge-page-with-status-503": (FetchOutcomeCode.CHALLENGE, 503),
     "page-that-never-answers": (FetchOutcomeCode.UPSTREAM_TIMEOUT, None),

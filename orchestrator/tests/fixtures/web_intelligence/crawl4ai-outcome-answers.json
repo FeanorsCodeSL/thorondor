@@ -234,6 +234,86 @@
       }
     },
     {
+      "name": "page-with-little-text",
+      "requested_url": "https://fixtures.thorondor.test/loading",
+      "payload": {
+        "success": true,
+        "results": [
+          {
+            "url": "https://fixtures.thorondor.test/loading",
+            "html": "<html><head></head><body></body></html>",
+            "fit_html": "<html><body></body></html>",
+            "success": false,
+            "cleaned_html": "<html></html>",
+            "links": {
+              "internal": [],
+              "external": []
+            },
+            "downloaded_files": null,
+            "metadata": {
+              "title": null
+            },
+            "error_message": "Blocked by anti-bot protection: Near-empty content (39 bytes) with HTTP 200",
+            "response_headers": {
+              "content-type": "text/html; charset=utf-8"
+            },
+            "status_code": 200,
+            "redirected_url": "https://fixtures.thorondor.test/loading",
+            "markdown": {
+              "raw_markdown": "\n",
+              "markdown_with_citations": "\n",
+              "references_markdown": "\n\n## References\n\n",
+              "fit_markdown": "",
+              "fit_html": ""
+            }
+          }
+        ],
+        "server_processing_time_s": 0.84,
+        "server_memory_delta_mb": 1.5,
+        "server_peak_memory_mb": 412.3
+      }
+    },
+    {
+      "name": "short-text-file",
+      "requested_url": "https://fixtures.thorondor.test/robots.txt",
+      "payload": {
+        "success": true,
+        "results": [
+          {
+            "url": "https://fixtures.thorondor.test/robots.txt",
+            "html": "<html><head><meta name=\"color-scheme\" content=\"light dark\"></head><body><pre style=\"word-wrap: break-word; white-space: pre-wrap;\">User-agent: *\nDisallow: /deny\n</pre></body></html>",
+            "fit_html": "<html><body><pre>User-agent: *\nDisallow: /deny\n</pre></body></html>",
+            "success": false,
+            "cleaned_html": "<html><body><pre>User-agent: *\nDisallow: /deny\n</pre></body></html>",
+            "links": {
+              "internal": [],
+              "external": []
+            },
+            "downloaded_files": null,
+            "metadata": {
+              "title": null
+            },
+            "error_message": "Blocked by anti-bot protection: Structural: minimal_text on small page (181 bytes, 29 chars visible)",
+            "response_headers": {
+              "content-type": "text/plain"
+            },
+            "status_code": 200,
+            "redirected_url": "https://fixtures.thorondor.test/robots.txt",
+            "markdown": {
+              "raw_markdown": "\n```\nUser-agent: *\nDisallow: /deny\n\n```\n\n",
+              "markdown_with_citations": "\n```\nUser-agent: *\nDisallow: /deny\n\n```\n\n",
+              "references_markdown": "\n\n## References\n\n",
+              "fit_markdown": "",
+              "fit_html": ""
+            }
+          }
+        ],
+        "server_processing_time_s": 0.84,
+        "server_memory_delta_mb": 1.5,
+        "server_peak_memory_mb": 412.3
+      }
+    },
+    {
       "name": "short-captcha-page",
       "requested_url": "https://fixtures.thorondor.test/check",
       "payload": {

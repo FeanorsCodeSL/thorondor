@@ -58,7 +58,7 @@ def short_file_answer(
     )
     return page_answer(
         url,
-        f"```\n{text}\n```\n" if text else "",
+        f"```\n{text}\n```\n",
         html=html,
         cleaned_html=f"<html><body><pre>{text}</pre></body></html>",
         status=status,
@@ -69,6 +69,18 @@ def short_file_answer(
             reason
             or f"Structural: minimal_text on small page ({len(html)} bytes, {len(text)} chars visible)"
         ),
+    )
+
+
+def empty_text_file_answer(url: str) -> dict:
+    return page_answer(
+        url,
+        "\n",
+        html="<html><head></head><body></body></html>",
+        content_type="text/plain; charset=utf-8",
+        success=False,
+        error_message="Blocked by anti-bot protection: "
+        "Near-empty content (39 bytes) with HTTP 200",
     )
 
 
