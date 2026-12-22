@@ -16,7 +16,7 @@ import httpx
 
 from ..observability import redact_url, request_id_headers
 from ..outcome_codes import FetchOutcomeCode
-from ..types import FetchStageOutcome, JsonValue, Page
+from ..types import FetchIdentity, FetchOptions, FetchStageOutcome, JsonValue, Page
 from thorondor_contracts import FETCH_CAPABILITIES
 
 logger = logging.getLogger(__name__)
@@ -199,6 +199,7 @@ def _visible_text(html: str) -> str:
 class _PageRequest:
     url: str
     deadline: float
+    options: FetchOptions
     sent: bool = False
 
 
@@ -267,6 +268,7 @@ class Crawl4aiExtractor:
             urls,
             self.supported_capabilities,
             False,
+            FetchOptions(identity=FetchIdentity.REQUESTED_PAGE),
         )
         return [
             outcome.page
@@ -274,21 +276,25 @@ class Crawl4aiExtractor:
             if outcome.code == FetchOutcomeCode.CONTENT and outcome.page is not None
         ]
 
-    def _crawl_payload(self, url: str, page_timeout_s: float) -> dict:
+    def _crawl_payload(self, url: str, options: FetchOptions, page_timeout_s: float) -> dict:
+        is_site_crawler = options.identity == FetchIdentity.SITE_CRAWLER
+        crawler_params = {
+            "stream": False,
+            "cache_mode": "bypass",
+            "check_robots_txt": is_site_crawler and self.respect_robots_txt,
+            "page_timeout": int(page_timeout_s * 1000),
+        }
+        if options.settle_s is not None:
+            crawler_params["delay_before_return_html"] = options.settle_s
         return {
             "urls": [url],
             "browser_config": {
                 "type": "BrowserConfig",
-                "params": {"user_agent": self.crawler_user_agent},
+                "params": {"user_agent": self.crawler_user_agent} if is_site_crawler else {},
             },
             "crawler_config": {
                 "type": "CrawlerRunConfig",
-                "params": {
-                    "stream": False,
-                    "cache_mode": "bypass",
-                    "check_robots_txt": self.respect_robots_txt,
-                    "page_timeout": int(page_timeout_s * 1000),
-                },
+                "params": crawler_params,
             },
         }
 
@@ -297,6 +303,7 @@ class Crawl4aiExtractor:
         urls: list[str],
         capabilities: frozenset[str],
         include_raw_html: bool,
+        options: FetchOptions,
     ) -> list[FetchStageOutcome]:
         if not urls:
             return []
@@ -311,7 +318,7 @@ class Crawl4aiExtractor:
                     self._guarded_fetch_one_outcome(request, requested_capabilities)
                 ),
             )
-            for request in (_PageRequest(url, deadline) for url in urls)
+            for request in (_PageRequest(url, deadline, options) for url in urls)
         ]
         try:
             done, pending = await asyncio.wait(
@@ -381,8 +388,12 @@ class Crawl4aiExtractor:
         started: float,
     ) -> FetchStageOutcome:
         async with self._host_semaphore(request.url), self._global_semaphore:
-            time_left_s = request.deadline - asyncio.get_running_loop().time()
-            if time_left_s < MIN_TIME_TO_SEND_S:
+            time_to_load_s = (
+                request.deadline
+                - asyncio.get_running_loop().time()
+                - (request.options.settle_s or 0)
+            )
+            if time_to_load_s < MIN_TIME_TO_SEND_S:
                 return self._failure_outcome(
                     request.url,
                     FetchOutcomeCode.CAPACITY_UNAVAILABLE,
@@ -392,7 +403,8 @@ class Crawl4aiExtractor:
             return await self._crawl(
                 request.url,
                 capabilities,
-                min(self.page_timeout_s, time_left_s - TIME_TO_RETURN_S),
+                request.options,
+                min(self.page_timeout_s, time_to_load_s - TIME_TO_RETURN_S),
                 started,
             )
 
@@ -400,6 +412,7 @@ class Crawl4aiExtractor:
         self,
         source_url: str,
         capabilities: frozenset[str],
+        options: FetchOptions,
         page_timeout_s: float,
         started: float,
     ) -> FetchStageOutcome:
@@ -412,7 +425,7 @@ class Crawl4aiExtractor:
             request = self._client.build_request(
                 "POST",
                 f"{self.base_url}/crawl",
-                json=self._crawl_payload(source_url, page_timeout_s),
+                json=self._crawl_payload(source_url, options, page_timeout_s),
                 headers=request_id_headers(headers),
             )
             response = await self._client.send(request, stream=True)

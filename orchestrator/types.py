@@ -1,5 +1,6 @@
 """Internal pipeline data types."""
 from dataclasses import dataclass, field
+from enum import Enum
 
 from .outcome_codes import FetchOutcomeCode
 
@@ -83,6 +84,18 @@ class Page:
     links: dict[str, JsonValue] = field(default_factory=dict)
     discovery_published_at: str | None = None
     evidence_metadata: DocumentMetadata | None = None
+
+
+class FetchIdentity(str, Enum):
+    REQUESTED_PAGE = "requested_page"
+    SITE_CRAWLER = "site_crawler"
+
+
+@dataclass(frozen=True)
+class FetchOptions:
+    identity: FetchIdentity
+    settle_s: float | None = None
+    allow_site_api: bool = False
 
 
 @dataclass

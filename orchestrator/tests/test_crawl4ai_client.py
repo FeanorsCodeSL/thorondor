@@ -3,6 +3,7 @@ import asyncio
 import httpx
 import ipaddress
 import json
+from dataclasses import replace
 from pathlib import Path
 import pytest
 
@@ -1141,6 +1142,65 @@ def test_page_is_not_sent_with_less_than_two_seconds_left():
         FetchOutcomeCode.CAPACITY_UNAVAILABLE,
     ]
     assert list(crawl4ai.sent_at) == [first]
+
+
+@pytest.mark.parametrize(
+    ("waited_s", "settle_s", "expected_ms"),
+    [
+        (0, 2, 15000),
+        (7, 2, 15000),
+        (9, None, 15000),
+        (9, 0.5, 14500),
+        (9, 2, 13000),
+        (21, 2, 1000),
+        (22.5, 0.5, 1000),
+    ],
+)
+def test_settle_time_comes_out_of_the_page_timeout_near_the_batch_deadline(
+    waited_s, settle_s, expected_ms
+):
+    first, second = "https://a.test/first", "https://b.test/second"
+    crawl4ai = StubbedCrawl4ai(seconds={first: waited_s})
+    extractor = stubbed_extractor(crawl4ai, concurrency=1, timeout_s=25, page_timeout_s=15)
+
+    async def fetch_after_another_page():
+        occupied = asyncio.create_task(extractor.fetch([first], MARKDOWN, False, REQUESTED_PAGE))
+        waiting = asyncio.create_task(
+            extractor.fetch(
+                [second], MARKDOWN, False, replace(REQUESTED_PAGE, settle_s=settle_s)
+            )
+        )
+        await occupied
+        return await waiting
+
+    outcomes, _ended_at = run_in_virtual_time(fetch_after_another_page)
+
+    assert outcomes[0].code == FetchOutcomeCode.CONTENT
+    assert crawl4ai.sent_at[second] == waited_s
+    assert crawl4ai.page_timeouts[second] == expected_ms
+
+
+@pytest.mark.parametrize(("waited_s", "settle_s"), [(21.5, 2), (22.75, 0.5), (23.5, None)])
+def test_page_is_not_sent_with_less_than_two_seconds_and_its_settle_time_left(
+    waited_s, settle_s
+):
+    first, second = "https://a.test/first", "https://b.test/second"
+    crawl4ai = StubbedCrawl4ai(seconds={first: waited_s})
+
+    outcomes, ended_at = run_in_virtual_time(
+        stubbed_extractor(crawl4ai, concurrency=1, timeout_s=25).fetch,
+        [first, second],
+        MARKDOWN,
+        False,
+        replace(REQUESTED_PAGE, settle_s=settle_s),
+    )
+
+    assert [outcome.code for outcome in outcomes] == [
+        FetchOutcomeCode.CONTENT,
+        FetchOutcomeCode.CAPACITY_UNAVAILABLE,
+    ]
+    assert list(crawl4ai.sent_at) == [first]
+    assert ended_at == waited_s
 
 
 @pytest.mark.parametrize(

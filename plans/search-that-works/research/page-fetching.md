@@ -92,7 +92,7 @@ Image sizes are compressed amd64 sizes from the registry manifests. "HTTP API" m
 | browserless | 2.67.0, 2026-12-22 [A4] | SSPL-1.0 or commercial | 1,065 MB | Yes, raw HTML | License problem. Smart scraping is a paid feature |
 | Steel | 0.5.7-beta, 2026-12-04 [A5] | Apache-2.0 | 1,060 MB | Yes, `/v1/scrape` | Beta. No authentication on its ports |
 | Lightpanda | 1.0.10, 2026-12-18 [A6] | AGPL-3.0 | 60 MB | No, browser protocol and MCP | Far lighter: vendor figure 123 MB against 2 GB for 100 pages. Own engine with partial web support. Refuses a user agent that contains `Mozilla` |
-| Jina Reader, open source | No releases; last code change 2026-05-22 [A7] | Apache-2.0 | 1,633 MB | Yes | Good output and PDF support. Its HTTP engine imitates Chrome, which contradicts [ADR 0202](../../../docs/adr/0202-one-configured-crawler-identity.md) |
+| Jina Reader, open source | No releases; last code change 2026-05-22 [A7] | Apache-2.0 | 1,633 MB | Yes | Good output and PDF support. Its HTTP engine imitates Chrome, which contradicts ADR 0202, replaced by [0238](../../../docs/adr/0238-a-requested-page-and-a-site-crawler-have-two-identities.md) |
 | Scrapling | 0.5.4, 2026-12-13 [A8] | BSD-3-Clause | 666 MB | No, MCP | Main feature is imitation and challenge bypass, against ADR 0202 and [ADR 0206](../../../docs/adr/0206-challenges-and-empty-shells-are-not-content.md) |
 | Spider | 2.54.10, 2026-12-13 [A9] | MIT | None found | No, Rust library | Good HTTP-or-browser rules to copy |
 | fastCRW | 0.60.1, 2026-12-20 [A10] | AGPL-3.0 | 98 MB | Yes, Firecrawl-compatible | Light, best recall in its own benchmark. First published 2026-03, one vendor. Chrome imitation is on by default and must be disabled |
