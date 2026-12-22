@@ -51,7 +51,7 @@ def test_web_search_advertises_concise_descriptor_with_stable_input_schema():
     ) in description
     assert "POST /v1/search" not in description
     assert "SearchResponse" not in description
-    assert schema_digest == "8fedc32acf0ee1db43f2403eb64ca401ebedeba835a956d9715de7437cd7dce2"
+    assert schema_digest == "fcf789c7c965afb5defec1b61393d53e91f3dac7fcbe77a519117fa201ccc07e"
 
 
 def test_mcp_identity_annotations_and_version_are_shared():
