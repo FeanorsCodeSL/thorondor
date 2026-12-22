@@ -3,9 +3,9 @@ from dataclasses import dataclass, field
 from fnmatch import fnmatchcase
 from pathlib import PurePosixPath
 from typing import Literal
-from urllib.parse import urldefrag, urljoin, urlsplit, urlunsplit
+from urllib.parse import SplitResult, urldefrag, urljoin, urlsplit, urlunsplit
 
-from .models import MAX_SITE_URL_BYTES
+from .models import MAX_SITE_URL_BYTES, QueryPolicy
 from .normalize import canonical_host
 from .url_identity import dedup_key_for
 
@@ -19,7 +19,6 @@ CrawlState = Literal[
     "failed",
     "cancelled",
 ]
-QueryPolicy = Literal["preserve", "strip", "exclude"]
 
 
 def _within_url_limit(value: str) -> bool:
@@ -142,7 +141,7 @@ class CrawlPolicy:
             return "outside_origin"
         return self._path_rejection(candidate)
 
-    def _path_rejection(self, candidate) -> str | None:
+    def _path_rejection(self, candidate: SplitResult) -> str | None:
         path = candidate.path or "/"
         if not self.include_parent_paths:
             prefix = _seed_path_prefix(self.effective_url)
@@ -177,7 +176,7 @@ class FrontierRecord:
 
 
 class CrawlFrontier:
-    def __init__(self, policy: CrawlPolicy):
+    def __init__(self, policy: CrawlPolicy) -> None:
         self.policy = policy
         self.records: list[FrontierRecord] = []
         self.omitted_due_to_limit = 0

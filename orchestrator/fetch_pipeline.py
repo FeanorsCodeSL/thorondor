@@ -1,10 +1,13 @@
+from __future__ import annotations
+
 import asyncio
-import math
 import time
 from collections import Counter
 from dataclasses import replace
 from inspect import isawaitable
-from typing import cast
+from typing import TYPE_CHECKING, cast
+
+from thorondor_contracts import StructuredFormat
 
 from .diffing import bounded_diff
 from .models import (
@@ -15,12 +18,6 @@ from .models import (
     FetchResult,
     FetchStats,
     PageChange,
-    StructuredExtraction,
-    StructuredFormat,
-    StructuredMarkdownReference,
-    StructuredModelUsage,
-    StructuredSchemaField,
-    StructuredValidationFailure,
     TargetWatchResult,
 )
 from .outcome_codes import FetchOutcomeCode
@@ -34,16 +31,14 @@ from .page_cache import (
     watch_fingerprint,
 )
 from .resource_policy import RouteDeadlineExceeded
-from .schema_contract import (
-    MAX_EXTRACTION_FIELDS,
-    MAX_EXTRACTION_PATH_CHARS,
-    MAX_EXTRACTION_VALIDATION_FAILURES,
-    scalar_fields,
-    validate_extracted_value,
-)
+from .schema_extraction import apply_schema_extraction
 from .structured_extraction import extract_structured
+from .structured_models import StructuredExtraction, StructuredValidationFailure
 from .target_watch import evaluate_watch, resolve_target
-from .types import FetchIdentity, FetchOptions, FetchStageOutcome
+from .types import FetchIdentity, FetchOptions, FetchStageOutcome, Page
+
+if TYPE_CHECKING:
+    from .pipeline import PipelineDeps
 
 RETRYABLE_FETCH_OUTCOMES = {
     FetchOutcomeCode.UPSTREAM_TIMEOUT,
@@ -72,7 +67,7 @@ def _fetch_options(request: FetchRequest) -> FetchOptions:
     )
 
 
-async def _is_safe(deps, url: str) -> bool:
+async def _is_safe(deps: PipelineDeps, url: str) -> bool:
     try:
         result = deps.crawl_url_safety(url)
         if isawaitable(result):
@@ -94,7 +89,7 @@ def _returned_bytes(
 def materialize_fetch_result(
     outcome: FetchStageOutcome,
     capabilities: frozenset[str],
-    deps,
+    deps: PipelineDeps,
     structured_formats: tuple[StructuredFormat, ...] = (),
 ) -> tuple[FetchResult, str | None, str | None]:
     page = outcome.page
@@ -146,12 +141,12 @@ def _unsupported_structured(
 
 def _content_payload(
     outcome: FetchStageOutcome,
-    page,
+    page: Page | None,
     code: FetchOutcomeCode,
     final_url: str | None,
     source_html: str | None,
     capabilities: frozenset[str],
-    deps,
+    deps: PipelineDeps,
     structured_formats: tuple[StructuredFormat, ...],
 ) -> tuple[FetchOutcomeCode, str | None, str | None, list[StructuredExtraction]]:
     structured = _unsupported_structured(structured_formats)
@@ -196,7 +191,7 @@ def _response_headers(outcome: FetchStageOutcome) -> dict[str, str]:
 def wire_fetch_result(
     outcome: FetchStageOutcome,
     capabilities: frozenset[str],
-    deps,
+    deps: PipelineDeps,
     structured_formats: tuple[StructuredFormat, ...] = (),
 ) -> FetchResult:
     return materialize_fetch_result(
@@ -205,196 +200,6 @@ def wire_fetch_result(
         deps,
         structured_formats,
     )[0]
-
-
-def _normalized_evidence_text(value: object) -> str:
-    return " ".join(str(value).split()).casefold()
-
-
-def _evidence_supports_value(value: object, excerpt: str) -> bool:
-    if value is None or not isinstance(value, (str, int, float, bool)):
-        return False
-    if isinstance(value, float) and not math.isfinite(value):
-        return False
-    normalized_excerpt = _normalized_evidence_text(excerpt)
-    if isinstance(value, bool):
-        candidates = ("true" if value else "false",)
-    elif isinstance(value, float) and value.is_integer():
-        candidates = (str(value), str(int(value)))
-    else:
-        candidates = (str(value),)
-    return any(
-        normalized and normalized in normalized_excerpt
-        for normalized in (_normalized_evidence_text(candidate) for candidate in candidates)
-    )
-
-
-def _replace_schema_extraction(
-    result: FetchResult, extraction: StructuredExtraction
-) -> FetchResult:
-    result.structured = [
-        extraction if item.format == "json_schema" else item
-        for item in result.structured
-    ]
-    return result
-
-
-def _model_usage(model_result) -> StructuredModelUsage:
-    return StructuredModelUsage(
-        prompt_bytes=model_result.prompt_bytes,
-        output_bytes=model_result.output_bytes,
-        input_tokens=model_result.input_tokens,
-        output_tokens=model_result.output_tokens,
-    )
-
-
-def _model_failure_extraction(
-    document_id: str,
-    reason: str,
-    usage: StructuredModelUsage,
-) -> StructuredExtraction:
-    unavailable = reason == "model_unavailable"
-    return StructuredExtraction(
-        format="json_schema",
-        status="unsupported" if unavailable else "model_failed",
-        document_id=None if unavailable else document_id,
-        validation_failures=[StructuredValidationFailure(path="", code=reason)],
-        model_usage=usage,
-    )
-
-
-def _schema_field(
-    path: str,
-    value: object,
-    evidence: dict[str, str],
-    markdown: str,
-    identity,
-) -> tuple[StructuredSchemaField | None, StructuredValidationFailure | None]:
-    if len(path) > MAX_EXTRACTION_PATH_CHARS:
-        return None, StructuredValidationFailure(
-            path=path[:MAX_EXTRACTION_PATH_CHARS],
-            code="field_limit_exceeded",
-        )
-    if value is None or not isinstance(value, (str, int, float, bool)):
-        return None, None
-    if isinstance(value, float) and not math.isfinite(value):
-        return None, None
-    excerpt = evidence.get(path)
-    if not excerpt:
-        return None, StructuredValidationFailure(path=path, code="evidence_missing")
-    start = markdown.find(excerpt)
-    if start < 0:
-        return None, StructuredValidationFailure(path=path, code="evidence_not_found")
-    if not _evidence_supports_value(value, excerpt):
-        return None, StructuredValidationFailure(path=path, code="evidence_value_mismatch")
-    from .url_identity import evidence_id_for
-
-    end = start + len(excerpt)
-    source = StructuredMarkdownReference(
-        document_id=identity.document_id,
-        cleaned_markdown_sha256=identity.cleaned_markdown_sha256,
-        final_url=str(identity.final_url),
-        start_index=start,
-        end_index=end,
-        evidence_id=evidence_id_for(
-            identity.final_url,
-            identity.cleaned_markdown_sha256,
-            start,
-            end,
-        ),
-    )
-    return StructuredSchemaField(path=path, value=value, source=source), None
-
-
-def _validated_schema_extraction(
-    extraction_schema: dict[str, object],
-    model_result,
-    markdown: str,
-    identity,
-    usage: StructuredModelUsage,
-) -> StructuredExtraction:
-    data = model_result.data or {}
-    failures = [
-        StructuredValidationFailure(path=path[:MAX_EXTRACTION_PATH_CHARS], code=code)
-        for path, code in validate_extracted_value(extraction_schema, data)
-    ]
-    fields = []
-    scalar_values = scalar_fields(data)
-    if len(scalar_values) > MAX_EXTRACTION_FIELDS:
-        failures.insert(
-            0,
-            StructuredValidationFailure(path="", code="field_limit_exceeded")
-        )
-    for path, value in scalar_values[:MAX_EXTRACTION_FIELDS]:
-        field, failure = _schema_field(
-            path,
-            value,
-            model_result.evidence,
-            markdown,
-            identity,
-        )
-        if failure is not None:
-            failures.append(failure)
-        if field is not None:
-            fields.append(field)
-    validation_failed = bool(failures)
-    return StructuredExtraction(
-        format="json_schema",
-        status="validation_failed" if validation_failed else "ok",
-        document_id=identity.document_id,
-        data=None if validation_failed else data,
-        fields=[] if validation_failed else fields,
-        validation_failures=failures[:MAX_EXTRACTION_VALIDATION_FAILURES],
-        model_usage=usage,
-    )
-
-
-async def apply_schema_extraction(
-    result: FetchResult,
-    markdown: str | None,
-    extraction_schema: dict[str, object] | None,
-    deps,
-) -> FetchResult:
-    if extraction_schema is None or not any(
-        item.format == "json_schema" for item in result.structured
-    ):
-        return result
-    if (
-        result.outcome != FetchOutcomeCode.CONTENT.value
-        or not markdown
-    ):
-        return result
-    from .url_identity import build_document_identity
-
-    final_url = result.final_url or result.requested_url
-    identity = build_document_identity(final_url, markdown)
-    try:
-        model_result = await deps.structured_extractor.extract(markdown, extraction_schema)
-    except Exception:
-        return _replace_schema_extraction(
-            result,
-            _model_failure_extraction(
-                identity.document_id,
-                "model_error",
-                StructuredModelUsage(),
-            ),
-        )
-    usage = _model_usage(model_result)
-    if model_result.reason is not None:
-        extraction = _model_failure_extraction(
-            identity.document_id,
-            model_result.reason,
-            usage,
-        )
-    else:
-        extraction = _validated_schema_extraction(
-            extraction_schema,
-            model_result,
-            markdown,
-            identity,
-            usage,
-        )
-    return _replace_schema_extraction(result, extraction)
 
 
 def _trim_structured_extraction(
@@ -545,7 +350,7 @@ def _build_record(
     url_identity: str,
     cleaner_version: str,
     now: float,
-    deps,
+    deps: PipelineDeps,
 ) -> PageCacheRecord:
     return PageCacheRecord(
         cache_key=cache_key,
@@ -628,7 +433,7 @@ def _stored_target_snapshot(
 
 async def _cached_watch_result(
     request: FetchRequest,
-    deps,
+    deps: PipelineDeps,
     cache_key: str,
 ) -> TargetWatchResult | None:
     if request.watch is None:
@@ -645,7 +450,7 @@ async def _fetch_outcome(
     request: FetchRequest,
     url: str,
     capabilities: frozenset[str],
-    deps,
+    deps: PipelineDeps,
 ) -> FetchStageOutcome:
     fetched = await deps.extractor.fetch(
         [url],
@@ -668,7 +473,7 @@ async def _conditionally_revalidate(
     url: str,
     capabilities: frozenset[str],
     previous: PageCacheRecord,
-    deps,
+    deps: PipelineDeps,
 ) -> FetchStageOutcome | None:
     revalidate = getattr(deps.extractor, "revalidate", None)
     if revalidate is None or "javascript" in capabilities:
@@ -691,7 +496,7 @@ def _apply_change(
     previous: PageCacheRecord | None,
     current_hash: str,
     current_markdown: str | None,
-    deps,
+    deps: PipelineDeps,
 ) -> None:
     result.change = _page_change(previous, current_hash, result.status_code)
     if result.change.state == "same":
@@ -707,7 +512,7 @@ def _apply_change(
 
 async def _coalesced_result(
     request: FetchRequest,
-    deps,
+    deps: PipelineDeps,
     latest: PageCacheRecord,
     baseline: PageCacheRecord | None,
     now: float,
@@ -728,7 +533,7 @@ async def _coalesced_result(
 
 async def _not_modified_result(
     request: FetchRequest,
-    deps,
+    deps: PipelineDeps,
     previous: PageCacheRecord,
     now: float,
     url: str,
@@ -760,7 +565,7 @@ def _refreshed_record(
     cache_key: str,
     url_identity: str,
     now: float,
-    deps,
+    deps: PipelineDeps,
 ) -> PageCacheRecord | None:
     if not _cacheable(result):
         return None
@@ -794,7 +599,7 @@ def _watch_snapshot(
 
 async def _persist_refresh(
     request: FetchRequest,
-    deps,
+    deps: PipelineDeps,
     cache_key: str,
     result: FetchResult,
     record: PageCacheRecord | None,
@@ -822,7 +627,7 @@ async def _refresh_one(
     request: FetchRequest,
     url: str,
     capabilities: frozenset[str],
-    deps,
+    deps: PipelineDeps,
     cache_key: str,
     url_identity: str,
     baseline: PageCacheRecord | None,
@@ -893,7 +698,7 @@ async def _cached_fetch_one(
     request: FetchRequest,
     url: str,
     capabilities: frozenset[str],
-    deps,
+    deps: PipelineDeps,
 ) -> FetchResult:
     if has_url_credentials(url):
         results = await _run_uncached(
@@ -981,7 +786,7 @@ async def _background_refresh(
     request: FetchRequest,
     url: str,
     capabilities: frozenset[str],
-    deps,
+    deps: PipelineDeps,
     cache_key: str,
     url_identity: str,
     baseline: PageCacheRecord,
@@ -1003,7 +808,7 @@ async def _run_uncached(
     request: FetchRequest,
     safe_urls: list[str],
     capabilities: frozenset[str],
-    deps,
+    deps: PipelineDeps,
     reason: str,
 ) -> list[FetchStageOutcome | FetchResult]:
     if not safe_urls:
@@ -1059,7 +864,7 @@ async def _run_uncached(
     return results
 
 
-async def _run_fetch(req: FetchRequest, deps) -> FetchResponse:
+async def _run_fetch(req: FetchRequest, deps: PipelineDeps) -> FetchResponse:
     started = time.perf_counter()
     capabilities = frozenset(req.capabilities)
     supported = frozenset(getattr(deps.extractor, "supported_capabilities", ()))
@@ -1146,7 +951,7 @@ async def _run_fetch(req: FetchRequest, deps) -> FetchResponse:
     return response
 
 
-async def run_fetch(req: FetchRequest, deps) -> FetchResponse:
+async def run_fetch(req: FetchRequest, deps: PipelineDeps) -> FetchResponse:
     async with deps.admission.fetch_slot():
         try:
             async with asyncio.timeout(deps.resource_policy.fetch_route_deadline_s):

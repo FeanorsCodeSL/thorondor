@@ -1,4 +1,5 @@
 """Internal pipeline data types."""
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from enum import Enum
 
@@ -181,10 +182,10 @@ class RerankOutcome:
     telemetry: RerankerTelemetry
     strategy: str
 
-    def __getitem__(self, index):
+    def __getitem__(self, index: int) -> ScoredChunk:
         return self.scored[index]
 
-    def __iter__(self):
+    def __iter__(self) -> Iterator[ScoredChunk]:
         return iter(self.scored)
 
     def __len__(self) -> int:

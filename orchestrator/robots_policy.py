@@ -20,12 +20,12 @@ UNREAD_ROBOTS_OUTCOMES = frozenset(
 
 
 class _PreTextParser(HTMLParser):
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.depth = 0
         self.parts: list[str] = []
 
-    def handle_starttag(self, tag: str, _attrs) -> None:
+    def handle_starttag(self, tag: str, _attrs: list[tuple[str, str | None]]) -> None:
         if tag.casefold() == "pre":
             self.depth += 1
         elif self.depth and tag.casefold() == "br":
@@ -227,7 +227,7 @@ class _RobotsGroup:
 
 
 class _RobotsParser:
-    def __init__(self, origin: str):
+    def __init__(self, origin: str) -> None:
         self._origin = origin
         self._groups: list[_RobotsGroup] = []
         self._current: _RobotsGroup | None = None
@@ -320,7 +320,7 @@ def parse_robots(
 
 
 class RobotsCache:
-    def __init__(self, ttl_s: float):
+    def __init__(self, ttl_s: float) -> None:
         if not 0 < ttl_s <= 86400:
             raise ValueError("robots cache ttl must be between 0 and 86400 seconds")
         self.ttl_s = ttl_s
