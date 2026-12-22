@@ -59,7 +59,7 @@ The [verification playbook](../../agents/verify.md) has the live checks. The ser
 | Outcome | How to check it | Proving test |
 |---|---|---|
 | A URL that fails the URL check is never sent to the crawler | Fetch a private address and read `unsafe_target` | `test_fetch_rejects_unsafe_targets_without_dispatch` in `orchestrator/tests/test_fetch_pipeline.py` |
-| A page behind an unsafe redirect is not returned | Redirect a page to a refused address and read `unsafe_redirect` | `test_unsafe_redirect_takes_precedence_over_page_classification` in `orchestrator/tests/test_crawl4ai_client.py` |
+| A page behind an unsafe redirect is not accepted as content | Redirect a page to a refused address and read `unsafe_redirect` | `test_unsafe_redirect_takes_precedence_over_page_classification` in `orchestrator/tests/test_crawl4ai_client.py` |
 | A slow URL does not cost the finished ones | Fetch a fast and a slow page under a short deadline | `test_extract_returns_completed_pages_within_overall_deadline` in `orchestrator/tests/test_crawl4ai_client.py` |
 | A bot check is reported and yields no structured data | Fetch a challenge page with `structured_formats` | `test_failed_fetch_never_extracts_or_addresses_challenge_content` in `orchestrator/tests/test_fetch_pipeline.py` |
 | Model values without exact evidence are refused | Return a value whose excerpt does not contain it | `test_fetch_rejects_evidence_that_does_not_contain_its_value` in `orchestrator/tests/test_fetch_pipeline.py` |
