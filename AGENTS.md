@@ -164,3 +164,10 @@ first-party proxy is not in that target-site path. Verify model-server and
 model-weight licenses before bundling, and never commit secrets. Structured
 profiles are explicit, bounded, source-addressed, and untrusted; `json_schema`
 reuses the configured LLM settings and adds no environment variables.
+
+## Agent workflow
+
+- Issue tracker and plans layout: [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md)
+- Triage classifications: [docs/agents/triage-labels.md](docs/agents/triage-labels.md)
+- Domain vocabulary and decision records: [docs/agents/domain.md](docs/agents/domain.md)
+- Live verification playbook: [docs/agents/verify.md](docs/agents/verify.md)
