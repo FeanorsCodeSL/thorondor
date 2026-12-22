@@ -600,8 +600,16 @@ def damage_a_name(path):
     path.write_bytes(path.read_bytes().replace(b"yahoo", b"\xff" * 5))
 
 
-def damage_a_column(path):
-    path.write_bytes(path.read_bytes().replace(b"refusals", b"\xff" * 8))
+def remove_a_count(path):
+    content = path.read_bytes()
+    assert content.count(b"\x09\x08\x08\x08yahoo") == 1
+    path.write_bytes(
+        content.replace(b"\x09\x08\x08\x08yahoo", b"\x00\x08\x08\x08yahoo")
+    )
+
+
+def damage_the_table_definition(path):
+    path.write_bytes(path.read_bytes().replace(b"STRICT", b"\xff" * 6))
 
 
 def keep_an_older_table(path):
@@ -617,7 +625,8 @@ def keep_an_older_table(path):
         damage_the_second_half,
         damage_the_schema,
         damage_a_name,
-        damage_a_column,
+        damage_the_table_definition,
+        remove_a_count,
         keep_an_older_table,
     ],
 )

@@ -346,6 +346,9 @@ class SourceSchedule:
         with closing(sqlite3.connect(self._path, timeout=10)) as connection, connection:
             connection.execute("BEGIN IMMEDIATE")
             connection.execute(_CREATE_TABLE_SQL)
+            [damage] = connection.execute("PRAGMA quick_check(1)").fetchone()
+            if damage != "ok":
+                raise sqlite3.DatabaseError(damage)
             stored = {
                 row[0]: _SourceState(*row) for row in connection.execute(_READ_SQL).fetchall()
             }
