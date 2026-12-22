@@ -7,6 +7,7 @@ Works with any server that speaks /v1/embeddings (vLLM, text-embeddings-inferenc
 Infinity, Ollama, ...).
 """
 import asyncio
+import builtins
 import logging
 import threading
 import time
@@ -180,7 +181,7 @@ class EmbeddingFunction:
             raise TimeoutError(
                 f"{len(batches)} batches not embedded within {self._timeout_s}s"
             ) from exc
-        except ExceptionGroup as failures:
+        except builtins.ExceptionGroup as failures:
             raise failures.exceptions[0]
         return [embedding for request in requests for embedding in request.result()]
 
