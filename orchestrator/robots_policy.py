@@ -1,9 +1,7 @@
-import asyncio
 from dataclasses import dataclass
 from html.parser import HTMLParser
 from typing import Literal
 from urllib.parse import urljoin, urlsplit
-from weakref import WeakValueDictionary
 
 from .outcome_codes import FetchOutcomeCode
 from .types import FetchStageOutcome
@@ -327,7 +325,6 @@ class RobotsCache:
             raise ValueError("robots cache ttl must be between 0 and 86400 seconds")
         self.ttl_s = ttl_s
         self._values: dict[str, RobotsSnapshot] = {}
-        self._locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
 
     def get(self, origin: str, *, now: float) -> RobotsSnapshot | None:
         snapshot = self._values.get(origin)
@@ -344,10 +341,3 @@ class RobotsCache:
 
     def put(self, snapshot: RobotsSnapshot) -> None:
         self._values[snapshot.origin] = snapshot
-
-    def lock_for(self, origin: str) -> asyncio.Lock:
-        lock = self._locks.get(origin)
-        if lock is None:
-            lock = asyncio.Lock()
-            self._locks[origin] = lock
-        return lock

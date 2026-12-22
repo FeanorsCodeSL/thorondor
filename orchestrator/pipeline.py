@@ -67,6 +67,8 @@ from .selection import SelectionDecision, domain_lists
 from .types import (
     DiscoveryResult,
     DocumentMetadata,
+    FetchIdentity,
+    FetchOptions,
     FetchStageOutcome,
     Page,
     RerankerTelemetry,
@@ -82,6 +84,7 @@ from .url_safety import (
 logger = logging.getLogger(__name__)
 
 SEARCH_FETCH_CAPABILITIES = frozenset({"markdown", "javascript", "links", "metadata"})
+SEARCH_FETCH_OPTIONS = FetchOptions(identity=FetchIdentity.REQUESTED_PAGE)
 RETRYABLE_FETCH_OUTCOMES = {
     FetchOutcomeCode.CAPACITY_UNAVAILABLE,
     FetchOutcomeCode.UPSTREAM_TIMEOUT,
@@ -125,7 +128,6 @@ class PipelineDeps:
     max_sitemap_bytes: int
     max_sitemap_entries: int
     max_sitemap_documents: int
-    crawl_respect_robots_txt: bool
     page_cache: PageCacheRepository
     page_refresh: PageRefreshCoordinator
     page_cache_ttl_s: int
@@ -392,7 +394,7 @@ async def _typed_fetch_outcomes(
     urls: list[str],
     fetch,
 ) -> tuple[list[FetchStageOutcome], list[Page]]:
-    outcomes = await fetch(urls, SEARCH_FETCH_CAPABILITIES, False)
+    outcomes = await fetch(urls, SEARCH_FETCH_CAPABILITIES, False, SEARCH_FETCH_OPTIONS)
     pages = [
         item.page
         for item in outcomes
@@ -1123,7 +1125,6 @@ def build_deps_from_settings(settings) -> PipelineDeps:
         max_sitemap_bytes=settings.max_sitemap_bytes,
         max_sitemap_entries=settings.max_sitemap_entries,
         max_sitemap_documents=settings.max_sitemap_documents,
-        crawl_respect_robots_txt=settings.crawl_respect_robots_txt,
         page_cache=page_cache,
         page_refresh=PageRefreshCoordinator(),
         page_cache_ttl_s=settings.page_cache_ttl_s,

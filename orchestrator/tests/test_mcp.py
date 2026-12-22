@@ -626,7 +626,7 @@ def test_in_process_mcp_caller_cancellation_stops_fetch_and_releases_slot():
             {"markdown", "javascript", "links", "metadata"}
         )
 
-        async def fetch(self, _urls, _capabilities, _include_raw_html):
+        async def fetch(self, *_request):
             started.set()
             try:
                 await asyncio.Event().wait()
@@ -657,7 +657,7 @@ def test_in_process_mcp_caller_cancellation_stops_crawl_and_releases_slot():
             {"markdown", "javascript", "links", "metadata", "raw_html"}
         )
 
-        async def fetch(self, _urls, _capabilities, _include_raw_html):
+        async def fetch(self, *_request):
             started.set()
             try:
                 await asyncio.Event().wait()

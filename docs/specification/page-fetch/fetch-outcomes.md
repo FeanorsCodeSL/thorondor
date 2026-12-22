@@ -14,7 +14,7 @@ What each outcome of a fetched URL means, when it occurs and whether a caller ma
 | `unsafe_redirect` | The final URL differs from the requested one and the URL check refuses it | no |
 | `unsupported_capability` | The extractor lacks a requested [capability](capabilities-and-content-limits.md), or the page is a PDF or a document and the request did not ask for `pdf` or `document` | no |
 | `unsupported_content` | The content type is neither text, XML, JSON, PDF nor one of the four document types | no |
-| `robots_refused` | Crawl4AI refuses the page because of the site's `robots.txt` | no |
+| `robots_refused` | Crawl4AI refuses the page because of the site's `robots.txt`. It checks that file only for the [site crawler](crawl4ai-client.md#identities), so a known-URL fetch and a search do not get this outcome | no |
 | `challenge` | Crawl4AI reports a block, or the page looks like a bot check | no |
 | `empty_shell` | The page has no Markdown, its HTML holds a `<script` tag, and fewer than 32 characters of text remain without scripts, styles and tags | no |
 | `extraction_empty` | The page has no Markdown and is not an empty shell, or cleaning leaves no text | no |

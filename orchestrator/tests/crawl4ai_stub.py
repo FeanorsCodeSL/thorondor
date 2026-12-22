@@ -1,12 +1,49 @@
 import asyncio
 import json
-from collections.abc import Mapping
+from collections import defaultdict
+from collections.abc import Collection, Iterator, Mapping
+from dataclasses import dataclass
 
 import httpx
 
 from orchestrator.clients.crawl4ai_client import Crawl4aiExtractor
 
 NEVER = float("inf")
+CRAWLER_USER_AGENT = "ThorondorBot/1.0 (+https://example.test/contact)"
+
+
+@dataclass(frozen=True)
+class SentIdentity:
+    user_agents: tuple[object, ...]
+    check_robots_txt: object
+
+
+BROWSER = SentIdentity((), False)
+
+
+def crawler(
+    respects_robots: bool = True, user_agent: str = CRAWLER_USER_AGENT
+) -> SentIdentity:
+    return SentIdentity((user_agent,), respects_robots)
+
+
+def _named_user_agents(part: object) -> Iterator[object]:
+    if isinstance(part, dict):
+        for name, value in part.items():
+            if name.casefold().replace("-", "_").startswith("user_agent"):
+                yield value
+            else:
+                yield from _named_user_agents(value)
+    elif isinstance(part, list):
+        for item in part:
+            yield from _named_user_agents(item)
+
+
+def _sent_identity(payload: dict) -> SentIdentity:
+    return SentIdentity(
+        tuple(_named_user_agents(payload)),
+        payload["crawler_config"]["params"].get("check_robots_txt"),
+    )
 
 
 def page_answer(
@@ -84,21 +121,42 @@ def empty_text_file_answer(url: str) -> dict:
     )
 
 
+def robots_refusal(url: str) -> dict:
+    return page_answer(
+        url,
+        "",
+        html="",
+        status=403,
+        success=False,
+        error_message="Access denied by robots.txt",
+    )
+
+
 class StubbedCrawl4ai:
     def __init__(
         self,
         answers: Mapping[str, dict] | None = None,
         seconds: Mapping[str, float] | None = None,
+        closed_to_robots: Collection[str] = (),
     ) -> None:
         self.answers = answers or {}
         self.seconds = seconds or {}
+        self.closed_to_robots = closed_to_robots
+        self.payloads: list[dict] = []
         self.sent_at: dict[str, float] = {}
         self.page_timeouts: dict[str, object] = {}
         self.open_requests = 0
         self.most_open_requests = 0
 
+    def urls_by_identity(self) -> dict[SentIdentity, list[str]]:
+        urls = defaultdict(list)
+        for payload in self.payloads:
+            urls[_sent_identity(payload)].extend(payload["urls"])
+        return {identity: sorted(sent) for identity, sent in urls.items()}
+
     async def __call__(self, request: httpx.Request) -> httpx.Response:
         payload = json.loads(request.content)
+        self.payloads.append(payload)
         url = payload["urls"][0]
         self.sent_at[url] = asyncio.get_running_loop().time()
         self.page_timeouts[url] = payload["crawler_config"]["params"].get("page_timeout")
@@ -111,6 +169,8 @@ class StubbedCrawl4ai:
             await asyncio.sleep(seconds)
         finally:
             self.open_requests -= 1
+        if url in self.closed_to_robots and _sent_identity(payload).check_robots_txt:
+            return httpx.Response(200, json=robots_refusal(url))
         answer = self.answers.get(url) or page_answer(url, f"Text of {url}")
         return httpx.Response(200, json=answer)
 
@@ -122,7 +182,7 @@ def stubbed_extractor(crawl4ai: StubbedCrawl4ai, **overrides: object) -> Crawl4a
         "timeout_s": 25,
         "respect_robots_txt": True,
         "per_host_concurrency": 1,
-        "crawler_user_agent": "ThorondorBot/1.0 (+https://example.test/contact)",
+        "crawler_user_agent": CRAWLER_USER_AGENT,
         "url_safety": lambda _url: True,
         "client": httpx.AsyncClient(transport=httpx.MockTransport(crawl4ai)),
     }

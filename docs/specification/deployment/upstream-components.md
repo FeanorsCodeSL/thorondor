@@ -45,6 +45,7 @@ An image fact comes from `docker buildx imagetools inspect <image>@<digest>`, wh
 | The upstream Compose file sets the same user, read-only filesystem, `tmpfs` mounts, dropped capabilities and process limit | [`docker-compose.yml`](https://github.com/unclecode/crawl4ai/blob/v0.9.6/docker-compose.yml) |
 | The server opens no new browser while the memory use is at 95 % or more of the memory limit of the container, or of the memory of the host when the container has no limit | [`deploy/docker/utils.py`](https://github.com/unclecode/crawl4ai/blob/v0.9.6/deploy/docker/utils.py), [`deploy/docker/crawler_pool.py`](https://github.com/unclecode/crawl4ai/blob/v0.9.6/deploy/docker/crawler_pool.py), [`deploy/docker/config.yml`](https://github.com/unclecode/crawl4ai/blob/v0.9.6/deploy/docker/config.yml) |
 | A `page_timeout` above 60,000 milliseconds is lowered to that value | `crawl4ai/async_configs.py` |
+| A request whose browser configuration names no `user_agent` gets `DEFAULT_USER_AGENT`, which names Chrome 158 on Linux. The browser of the image is Chromium 159.0.8154.6 | [`crawl4ai/user_agent_generator.py`](https://github.com/unclecode/crawl4ai/blob/v0.9.6/crawl4ai/user_agent_generator.py), `crawl4ai/async_configs.py` |
 | A page with a block pattern, almost no text or no content elements gets `success` `false` and an `error_message` that starts with `Blocked by anti-bot protection` | [`crawl4ai/antibot_detector.py`](https://github.com/unclecode/crawl4ai/blob/v0.9.6/crawl4ai/antibot_detector.py) |
 
 ## Text Embeddings Inference

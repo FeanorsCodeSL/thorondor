@@ -5,7 +5,6 @@ from collections import Counter
 from dataclasses import replace
 from inspect import isawaitable
 from typing import cast
-from urllib.parse import urlsplit, urlunsplit
 
 from .diffing import bounded_diff
 from .models import (
@@ -35,7 +34,6 @@ from .page_cache import (
     watch_fingerprint,
 )
 from .resource_policy import RouteDeadlineExceeded
-from .robots_policy import RobotsSnapshot, robots_text
 from .schema_contract import (
     MAX_EXTRACTION_FIELDS,
     MAX_EXTRACTION_PATH_CHARS,
@@ -45,7 +43,7 @@ from .schema_contract import (
 )
 from .structured_extraction import extract_structured
 from .target_watch import evaluate_watch, resolve_target
-from .types import FetchStageOutcome
+from .types import FetchIdentity, FetchOptions, FetchStageOutcome
 
 RETRYABLE_FETCH_OUTCOMES = {
     FetchOutcomeCode.UPSTREAM_TIMEOUT,
@@ -56,6 +54,7 @@ RETRYABLE_FETCH_OUTCOMES = {
 }
 REMOVED_STATUSES = {404, 410}
 FETCH_RESPONSE_ENVELOPE_RESERVE_BYTES = 65_536
+FETCH_OPTIONS = FetchOptions(identity=FetchIdentity.REQUESTED_PAGE)
 
 
 def _elapsed_ms(started: float) -> int:
@@ -70,69 +69,6 @@ async def _is_safe(deps, url: str) -> bool:
         return result is True
     except Exception:
         return False
-
-
-def _origin(url: str) -> str | None:
-    try:
-        parsed = urlsplit(url)
-        host = parsed.hostname
-        if parsed.scheme not in {"http", "https"} or not host:
-            return None
-        if ":" in host and not host.startswith("["):
-            host = f"[{host}]"
-        port = parsed.port
-        if port is not None and not (
-            (parsed.scheme == "http" and port == 80)
-            or (parsed.scheme == "https" and port == 443)
-        ):
-            host = f"{host}:{port}"
-        return urlunsplit((parsed.scheme, host, "", "", ""))
-    except (TypeError, ValueError):
-        return None
-
-
-async def _cache_policy_allows(deps, url: str) -> bool:
-    if not deps.crawl_respect_robots_txt:
-        return True
-    origin = _origin(url)
-    if origin is None:
-        return False
-    now = time.time()
-    snapshot = deps.robots_cache.get(origin, now=now)
-    if snapshot is None:
-        async with deps.robots_cache.lock_for(origin):
-            now = time.time()
-            snapshot = deps.robots_cache.get(origin, now=now)
-            if snapshot is None:
-                snapshot = await _fetch_robots_snapshot(deps, origin, now)
-    if snapshot is None:
-        return False
-    return snapshot.allows(url)
-
-
-async def _fetch_robots_snapshot(deps, origin: str, now: float) -> RobotsSnapshot | None:
-    robots_url = f"{origin}/robots.txt"
-    if not await _is_safe(deps, robots_url):
-        return None
-    fetched = await deps.extractor.fetch(
-        [robots_url],
-        frozenset({"markdown"}),
-        False,
-    )
-    outcome = fetched[0] if fetched else None
-    status_code = outcome.status_code if outcome is not None else None
-    if outcome is not None and outcome.code == FetchOutcomeCode.CONTENT:
-        status_code = status_code or 200
-    snapshot = RobotsSnapshot.from_http(
-        origin=origin,
-        user_agent=deps.crawler_robots_user_agent,
-        status_code=status_code,
-        body=robots_text(outcome) if outcome is not None else None,
-        fetched_at=now,
-        max_bytes=deps.max_robots_bytes,
-    )
-    deps.robots_cache.put(snapshot)
-    return snapshot
 
 
 def _returned_bytes(
@@ -699,6 +635,7 @@ async def _fetch_outcome(url: str, capabilities: frozenset[str], deps) -> FetchS
         [url],
         capabilities,
         "raw_html" in capabilities,
+        FETCH_OPTIONS,
     )
     if fetched:
         return fetched[0]
@@ -951,15 +888,6 @@ async def _cached_fetch_one(
             "url_credentials",
         )
         return results[0]
-    if not await _cache_policy_allows(deps, url):
-        results = await _run_uncached(
-            request,
-            [url],
-            capabilities,
-            deps,
-            "robots_policy",
-        )
-        return results[0]
     cleaner_version = getattr(deps.markdown_cleaner, "cleaner_version", "unknown")
     cache_key, url_identity = build_cache_key(
         url,
@@ -976,7 +904,6 @@ async def _cached_fetch_one(
         and (
             has_url_credentials(record.final_url)
             or not await _is_safe(deps, record.final_url)
-            or not await _cache_policy_allows(deps, record.final_url)
         )
     ):
         await deps.page_cache.delete(cache_key)
@@ -1070,6 +997,7 @@ async def _run_uncached(
         capabilities,
         "raw_html" in capabilities
         or any(format_name != "json_schema" for format_name in request.structured_formats),
+        FETCH_OPTIONS,
     )
     by_url = {item.requested_url: item for item in fetched}
     results: list[FetchResult] = []

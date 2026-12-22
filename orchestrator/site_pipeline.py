@@ -27,10 +27,11 @@ from .politeness import parse_retry_after
 from .resource_policy import RouteDeadlineExceeded
 from .robots_policy import RobotsSnapshot, robots_body, robots_text
 from .sitemap_policy import SitemapDocument, parse_sitemap
-from .types import FetchStageOutcome
+from .types import FetchIdentity, FetchOptions, FetchStageOutcome
 
 MAX_SITEMAP_DEPTH = 3
 MAP_CAPABILITIES = frozenset({"markdown", "javascript", "links", "metadata", "raw_html"})
+SITE_FETCH_OPTIONS = FetchOptions(identity=FetchIdentity.SITE_CRAWLER)
 
 
 class CrawlOperationCancelled(Exception):
@@ -193,6 +194,7 @@ class _SiteOperation:
                     format_name != "json_schema"
                     for format_name in getattr(self.request, "structured_formats", ())
                 ),
+                SITE_FETCH_OPTIONS,
             )
         except asyncio.CancelledError:
             raise

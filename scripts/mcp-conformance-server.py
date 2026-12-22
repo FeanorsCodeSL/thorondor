@@ -24,7 +24,7 @@ class BlockingOnceExtractor:
     async def extract(self, urls):
         return await fakes.FakeExtractor().extract(urls)
 
-    async def fetch(self, urls, capabilities, include_raw_html):
+    async def fetch(self, urls, capabilities, include_raw_html, options):
         if self._first:
             self._first = False
             self.started = True
@@ -32,7 +32,9 @@ class BlockingOnceExtractor:
                 await self.release_requested.wait()
             finally:
                 self.cancelled = True
-        return await fakes.FakeExtractor().fetch(urls, capabilities, include_raw_html)
+        return await fakes.FakeExtractor().fetch(
+            urls, capabilities, include_raw_html, options
+        )
 
 
 def parse_args() -> argparse.Namespace:

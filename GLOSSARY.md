@@ -102,6 +102,10 @@ _Avoid_: citation ID (a number inside one response)
 
 ### Page fetch
 
+**Requested page**:
+A page that a caller asks for by its URL or that a search found. Thorondor opens it as a normal browser would and without the robots rules of the site.
+_Avoid_: known URL (only the URL a caller gives), user-triggered fetch
+
 **Fetch outcome**:
 The one word that says how the fetch of a URL ended, such as `content`, `challenge` or `upstream_timeout`. Each URL of a request has its own.
 _Avoid_: terminal outcome, error, status (the HTTP status code of the page)
@@ -151,6 +155,10 @@ The last state in which the target of a watch was found, and with which the next
 _Avoid_: snapshot (the robots rules kept for a site), history
 
 ### Site map and crawl
+
+**Site crawler**:
+Thorondor while it maps or crawls a site, crawl jobs included. It says who it is and obeys the robots rules of the site.
+_Avoid_: bot, crawler alone (Crawl4AI, the service that opens every page)
 
 **Site map**:
 The list of URLs that Thorondor finds on one site, each with its sources, its states and the reason when it was left out.

@@ -9,11 +9,13 @@ import pytest
 
 from orchestrator.outcome_codes import FetchOutcomeCode
 from orchestrator.tests.crawl4ai_stub import StubbedCrawl4ai, stubbed_extractor
+from orchestrator.types import FetchIdentity, FetchOptions
 
 
 FIXTURE_ROOT = Path(__file__).parent / "fixtures" / "web_intelligence"
 SUPPORTED_METADATA = "supported"
 UNSUPPORTED_METADATA = "unsupported_metadata"
+REQUESTED_PAGE = FetchOptions(identity=FetchIdentity.REQUESTED_PAGE)
 
 
 def _load_json(name: str):
@@ -263,7 +265,7 @@ def test_stored_crawl4ai_answer_becomes_its_outcome(answer: dict):
         == "fixtures.thorondor.test",
     )
 
-    outcomes = anyio.run(extractor.fetch, [url], frozenset({"markdown"}), False)
+    outcomes = anyio.run(extractor.fetch, [url], frozenset({"markdown"}), False, REQUESTED_PAGE)
 
     assert outcomes[0].code == expected_code
     assert outcomes[0].status_code == expected_status

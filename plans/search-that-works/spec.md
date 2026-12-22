@@ -116,7 +116,7 @@ Sources are SearXNG engines, asked by name:
 ### Identity
 
 - `ContentExtractor.fetch` takes `FetchOptions` from `orchestrator/types.py` with `identity`, `settle_s` and `allow_site_api`. `identity` is required and is `REQUESTED_PAGE` or `SITE_CRAWLER`.
-- `REQUESTED_PAGE`: pages of a search and of a known-URL fetch, and the browser backup. The request names no user agent, so Crawl4AI sends its default, which is the name of an ordinary Chrome in the version of the Chromium it contains, and `check_robots_txt` is `false`.
+- `REQUESTED_PAGE`: pages of a search and of a known-URL fetch, and the browser backup. The request names no user agent, so Crawl4AI sends its default, which is the name of an ordinary Chrome, and `check_robots_txt` is `false`.
 - `SITE_CRAWLER`: site map, site crawl, crawl jobs, and the `robots.txt` and sitemap files they read. The request keeps `CRAWLER_USER_AGENT`, and `check_robots_txt` follows `CRAWL_RESPECT_ROBOTS_TXT`. With `true`, the default, Crawl4AI refuses a forbidden page, the first one included, before it opens it. The robots policy of the site crawl stays as it is.
 - `CRAWL_RESPECT_ROBOTS_TXT` no longer affects a requested page, and the page cache reads no robots rules for one. Its URL check stays.
 - This is the owner's access policy for single pages. It is not what ended the refusals of the search engines.
@@ -134,10 +134,11 @@ Sources are SearXNG engines, asked by name:
 | `/questions/<id>`, `/q/<id>`, `/a/<id>` on Stack Overflow, Super User, Server Fault, Ask Ubuntu, MathOverflow or a `*.stackexchange.com` site | Stack Exchange API `2.3`: `/questions/<id>` with its answers; for `/a/<id>` first `/answers/<id>`, which names the question | The question, then up to five answers: the one the address names, the accepted one, then by votes |
 | `https://github.com/<owner>/<repository>` | GitHub API `repos/<owner>/<repository>/readme` | The README |
 
-- At most two such requests are made for one page. The site parameter comes from a fixed table of hosts; another host is not mapped.
+- At most two such requests are made for one page, one attempt each, inside the slots and the deadline of the page. They get at most half of the time the page has left, so the normal page can still be read.
+- The site parameter comes from a fixed table of hosts, each also with `www.`; another host, another port and an address with credentials are not mapped. `/questions/<id>/<slug>/<answer id>` and a question address with a numeric fragment name an answer too. The second number of `/q/<id>/<n>` and `/a/<id>/<n>` names a user and is ignored.
 - The address is used only for `REQUESTED_PAGE`, and only when the caller asks for the text: no `raw_html`, no structured format and no target watch.
 - **URL rules.** The requested URL, the address read instead and the final URL each pass the URL check and the operator's domain lists. When the lists refuse the address, the normal page is read.
-- The page has the Markdown built from the answer and no HTML, so the page cleaner leaves it as it is. `requested_url`, `final_url` and the citation are the address of the normal page. `retrieval_method` is `site_api`.
+- The page has the Markdown built from the answer and no HTML, so the page cleaner leaves it as it is. `requested_url`, `final_url` and the citation are the requested address, unchanged. `retrieval_method` is `site_api`.
 - When the address fails or its free allowance is used up, the normal page is read as usual.
 - New: `0239`, some sites are read at their machine-readable address.
 

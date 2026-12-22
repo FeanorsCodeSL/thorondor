@@ -45,7 +45,7 @@ The runtime wires these parts in `build_deps_from_settings` of `orchestrator/pip
 | [Site map](site-map.md) | `orchestrator/site_pipeline.py` | `orchestrator/tests/test_site_pipeline.py`, `orchestrator/tests/test_site_search.py` |
 | [Crawl scope](crawl-scope.md) | `orchestrator/crawl_policy.py` | `orchestrator/tests/test_crawl_policy.py` |
 | [Bounded crawl](bounded-crawl.md) | `orchestrator/site_pipeline.py` | `orchestrator/tests/test_site_pipeline.py` |
-| [Robots policy](robots-policy.md) | `orchestrator/robots_policy.py`, `orchestrator/site_pipeline.py` | `orchestrator/tests/test_robots_policy.py`, `orchestrator/tests/test_site_pipeline.py` |
+| [Robots policy](robots-policy.md) | `orchestrator/robots_policy.py`, `orchestrator/site_pipeline.py` | `orchestrator/tests/test_robots_policy.py`, `orchestrator/tests/test_site_pipeline.py`, `orchestrator/tests/test_request_identity.py` |
 | [Sitemaps](sitemaps.md) | `orchestrator/sitemap_policy.py`, `orchestrator/site_pipeline.py` | `orchestrator/tests/test_sitemap_policy.py`, `orchestrator/tests/test_site_pipeline.py` |
 | [Politeness](politeness.md) | `orchestrator/politeness.py` | `orchestrator/tests/test_politeness.py` |
 | [Crawl jobs](crawl-jobs.md) | `orchestrator/crawl_jobs.py`, `orchestrator/crawl_job_store.py` | `orchestrator/tests/test_crawl_jobs.py`, `orchestrator/tests/test_crawl_job_api.py` |
