@@ -28,9 +28,9 @@ def test_profile_has_frozen_scenario_sets_and_runner_pins():
     assert len(profile["not_scored_scenarios"]) == 13
     assert {entry["id"] for entry in profile["required_scenarios"]} == REQUIRED_SCENARIOS
     assert {entry["id"] for entry in profile["not_scored_scenarios"]} == NOT_SCORED_SCENARIOS
-    assert profile["runner"]["version"] == "0.2.0-alpha.10"
+    assert profile["runner"]["version"] == "0.2.0"
     assert profile["runner"]["integrity"].startswith("sha512-")
-    assert profile["runner"]["node_version"] == "24.19.0"
+    assert profile["runner"]["node_version"] == "26.15.1"
 
     lock = json.loads(
         (PROFILE_PATH.parent / "package-lock.json").read_text(encoding="utf-8")
@@ -40,7 +40,7 @@ def test_profile_has_frozen_scenario_sets_and_runner_pins():
     assert package["integrity"] == profile["runner"]["integrity"]
     workflow = Path(".github/workflows/release-guard.yml").read_text(encoding="utf-8")
     assert f"actions/setup-node@{profile['runner']['setup_node_action'].split('@')[-1]}" in workflow
-    assert "actions/upload-artifact@v7.0.1" in workflow
+    assert "actions/upload-artifact@v7.0.2" in workflow
 
 
 def test_tooling_files_match_profile_pins(tmp_path):
@@ -169,6 +169,7 @@ def test_mixed_scenario_check_ids_have_explicit_dispositions():
             "sep-2549-resources-read-caching-hints",
             "sep-2549-ttl-non-negative",
             "sep-2549-cache-scope-valid",
+            "wire-schema-valid",
         ],
     }
 
@@ -179,6 +180,21 @@ def test_mixed_scenario_check_ids_have_explicit_dispositions():
             [{"id": check_id, "status": "SUCCESS"} for check_id in check_ids],
         )
         assert all(item.disposition in {"gate", "informational"} for item in evaluated)
+
+
+def test_message_outside_the_protocol_schema_fails_the_caching_gate():
+    profile = load_profile()
+
+    evaluated = evaluate_checks(
+        profile,
+        "caching",
+        [{"id": "wire-schema-valid", "status": "FAILURE"}],
+    )
+    result = _build_evaluation(profile, ("caching",), (), evaluated)
+
+    assert "wire-schema-valid" in {item.check_id for item in result.gate_failures}
+    assert result.unclassified_checks == ()
+    assert result.clean is False
 
 
 def test_unclassified_mixed_check_fails_closed():
