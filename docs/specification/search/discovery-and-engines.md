@@ -35,7 +35,7 @@ A source is one SearXNG engine that Thorondor asks by name. `configured_sources`
 - `bing` is off, because it answers this client with results for the first word of the question ([0141](../../adr/0141-search-asks-program-interfaces-and-three-engines.md)). To use it, add it to `DISCOVERY_ENGINES`.
 - To add another engine, add it to `keep_only`, or define it under `engines` with its key, in `searxng/settings.yml` and its copy, and name it in `DISCOVERY_OPEN_SOURCES` or `DISCOVERY_ENGINES`. No code changes.
 - A name in both lists belongs to the first group of the table that has it.
-- `discover` takes the topic as an argument, `general` by default. No entry point passes another one.
+- The topic is the field `topic` of a [search request](../agent-interface/request-fields.md#searchrequest), `general` by default. `general` adds no source.
 
 ## Schedule
 

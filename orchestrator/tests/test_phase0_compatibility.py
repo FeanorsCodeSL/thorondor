@@ -57,6 +57,7 @@ EXPECTED_COVERAGE = {
 EXPECTED_REQUEST_ENUM_VALUES = {
     "search_profile": ["quick", "research", "deep"],
     "freshness": ["day", "week", "month", "year"],
+    "topic": ["general", "code", "science"],
 }
 
 EXPECTED_REQUIRED_RESPONSE_FIELDS = {

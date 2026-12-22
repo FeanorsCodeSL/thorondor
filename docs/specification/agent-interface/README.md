@@ -48,7 +48,7 @@ A change to a route or a tool updates the field table, the error table and the `
 | Behavior | Implementation | Tests |
 |---|---|---|
 | [REST routes](rest-routes.md), [Errors and status codes](errors-and-status-codes.md) | `orchestrator/app.py` | `orchestrator/tests/test_app_rest.py`, `orchestrator/tests/test_crawl_job_api.py` |
-| [Request fields](request-fields.md) and the response pages | `orchestrator/models.py`, `thorondor_contracts.py` | `orchestrator/tests/test_models.py`, `orchestrator/tests/test_phase0_compatibility.py` |
+| [Request fields](request-fields.md) and the response pages | `orchestrator/models.py`, `thorondor_contracts.py` | `orchestrator/tests/test_models.py`, `orchestrator/tests/test_phase0_compatibility.py`, `orchestrator/tests/test_search_topics.py` |
 | [Outcome codes](outcome-codes.md) | `orchestrator/outcome_codes.py`, `orchestrator/models.py` | `orchestrator/tests/test_outcome_codes.py` |
 | [MCP tools](mcp-tools.md) | `orchestrator/mcp_server.py`, `thorondor_mcp.py` | `orchestrator/tests/test_mcp.py` |
 | [MCP protocol](mcp-protocol.md) | `orchestrator/app.py`, `orchestrator/mcp_server.py` | `orchestrator/tests/test_mcp_wire.py` |
@@ -72,6 +72,8 @@ A change to a route or a tool updates the field table, the error table and the `
 | The proxy still accepts an answer that arrives after the admission wait and the full route time | Delay the answer of a stubbed service | `test_relay_accepts_an_answer_after_the_admission_wait_and_the_full_route_time` in `thorondor_cli/tests/test_mcp_proxy.py` |
 | A version 1 search request and response stay valid | Validate the stored contract with the current models | `test_v1_compatibility_contract_pins_the_complete_monotonic_floor` and `test_v1_request_examples_remain_valid` in `orchestrator/tests/test_phase0_compatibility.py` |
 | Outcome codes are closed | Compare the enums with the expected lists | `test_outcome_codes_are_closed_machine_readable_and_have_no_aliases` in `orchestrator/tests/test_outcome_codes.py` |
+| A search asks the sources of a topic only when the caller names it | Search with `topic` `code` and read `stats.engine_contributions` | `test_search_asks_the_sources_of_its_topic_beside_the_general_ones` in `orchestrator/tests/test_search_topics.py` |
+| A topic that does not exist is refused before any source is asked | Send `topic` `finance`; expect `422`, and over MCP the argument error | `test_rest_refuses_a_topic_it_does_not_know` and `test_mcp_refuses_a_topic_it_does_not_know_with_its_argument_error` in `orchestrator/tests/test_search_topics.py` |
 | A value outside a limit is refused before any work | Send `max_urls` `999`; expect `422` | `test_invalid_bounds_are_422_before_fanout` in `orchestrator/tests/test_app_rest.py` |
 | A large body is refused before validation | Send more than `MAX_REQUEST_BODY_BYTES`; expect `413` | `test_oversized_request_body_returns_413_before_validation` in `orchestrator/tests/test_app_rest.py` |
 | A request over the limit of its route waits for a slot and then runs | Fill the slots, send one more request and free a slot | `test_request_over_the_limit_waits_for_a_free_slot_and_then_runs` and `test_fifth_search_runs_after_one_of_four_running_searches_ends` in `orchestrator/tests/test_admission_wait.py` |

@@ -20,6 +20,7 @@ from thorondor_contracts import (
     SEARCH_TOOL_DESCRIPTION,
     THORONDOR_VERSION,
     FetchCapability,
+    SearchTopic,
     StructuredFormat,
     TargetWatch,
 )
@@ -136,13 +137,16 @@ async def web_search(
     decompose: bool | None = None,
     max_passages: int | None = None,
     include_raw_markdown: bool | None = None,
+    topic: SearchTopic | None = None,
 ) -> dict:
     """Search the live web and return source-cited evidence passages.
 
     Use for current or external information that requires verification.
     search_profile selects quick, research, or deep bounded search. decompose
-    controls query expansion. include_raw_markdown adds source Markdown when
-    exact source context is needed.
+    controls query expansion. topic adds the sources of one field: code for
+    programming questions, science for scientific or encyclopedic ones; keep
+    the default general for everything else. include_raw_markdown adds source
+    Markdown when exact source context is needed.
     """
     request_data = {
         "query": query,
@@ -155,6 +159,7 @@ async def web_search(
         "decompose": decompose,
         "max_passages": max_passages,
         "include_raw_markdown": include_raw_markdown,
+        "topic": topic,
     }
     payload = {key: value for key, value in request_data.items() if value is not None}
     return await _post("search", payload)

@@ -17,6 +17,7 @@ This page owns the fields, limits and defaults of every request. The REST routes
 | `domains` | list of strings, or `null` | `null` | Keeps only results on these hosts and their subdomains. It narrows an operator allowlist and never widens it. An empty list applies no filter |
 | `exclude_domains` | list of strings, or `null` | `null` | Drops results on these hosts and their subdomains, in addition to the operator's blocklist |
 | `include_raw_markdown` | boolean | `false` | `true` adds `raw_markdown` to the response |
+| `topic` | `general`, `code` or `science` | `general` | `code` and `science` ask the [sources of that topic](../search/discovery-and-engines.md#sources) beside the general ones. `null` is refused; leave the field out instead |
 
 The operator's defaults and the values of each profile are environment variables ([Deployment](../deployment/README.md)).
 

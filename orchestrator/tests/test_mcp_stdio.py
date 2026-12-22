@@ -58,6 +58,7 @@ TOOL_CALLS = {
         "decompose": False,
         "max_passages": 4,
         "include_raw_markdown": True,
+        "topic": "science",
     },
     "web_fetch": {
         "urls": [PAGE_URL, "https://b.test/é"],
@@ -83,6 +84,7 @@ INVALID_CALLS = [
     ("web_search", {"query": "x", "max_urls": "many"}),
     ("web_search", {"query": "x", "max_urls": 999}),
     ("web_search", {"query": "x", "freshness": "century"}),
+    ("web_search", {"query": "x", "topic": "finance"}),
     ("web_fetch", {"urls": []}),
     ("web_fetch", {"urls": [PAGE_URL], "structured_formats": ["json_schema"]}),
     ("web_map", {"url": PAGE_URL, "max_depth": -1}),
