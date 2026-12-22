@@ -74,7 +74,7 @@ class EmbeddingFunction:
         timeout_s: float,
         concurrency: int,
         api_key: Optional[str] = None,
-    ):
+    ) -> None:
         self._model = model
         self._batch_size = batch_size
         self._timeout_s = timeout_s

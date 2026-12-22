@@ -72,7 +72,7 @@ class ClusterSemanticChunker:
         min_chunk_size: int = 50,
         initial_segment_size: int = 50,
         length_function: Optional[Callable[[str], int]] = None
-    ):
+    ) -> None:
         """
         Initialize the ClusterSemanticChunker.
 
@@ -363,7 +363,9 @@ class ClusterSemanticChunker:
                 f"segments/chunk avg={len(segments)/len(results):.1f}"
             )
 
-    def _generate_embeddings_for_segments(self, segments: list[str], log: Any):
+    def _generate_embeddings_for_segments(
+        self, segments: list[str], log: Any
+    ) -> tuple[Optional[list[list[float]]], float]:
         """
         Call embedding function and return (embeddings, elapsed_seconds).
 

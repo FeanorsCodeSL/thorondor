@@ -43,7 +43,7 @@ class RecursiveCharacterTextSplitter:
         chunk_overlap: int = 0,
         separators: Optional[list[str]] = None,
         length_function: Optional[Callable[[str], int]] = None
-    ):
+    ) -> None:
         self.chunk_size = chunk_size
         self.chunk_overlap = chunk_overlap
         self.separators = separators or self.DEFAULT_SEPARATORS.copy()
