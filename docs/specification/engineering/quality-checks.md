@@ -78,7 +78,7 @@ It reads `name` and `name[extra]`, each with an optional `==version` and an opti
 |---|---|---|
 | `release-guard` | The `thorondor` package | `scripts/check-release-guard.sh` |
 | `test` | The package with its `dev` extra and both development locks | `compileall`, the three suites, and the Compose renders of the bundled-models, llama.cpp and production stacks |
-| `mcp-conformance` | The same as `test`, and the runner that `tools/mcp-conformance/package-lock.json` pins | `scripts/run-mcp-conformance.py`; the job uploads the evidence even when the run fails |
+| `mcp-conformance` | The same as `test`, and the runner that `tools/mcp-conformance/package-lock.json` pins | `scripts/run_mcp_conformance.py`; the job uploads the evidence even when the run fails |
 
 The `validate` job of `.github/workflows/publish-images.yml` runs the Bash release guard, `compileall`, the three suites and the production render before any image is built. [Deployment](../deployment/README.md) owns the rest of that workflow.
 
@@ -136,7 +136,7 @@ The workflow and `scripts/sonar.ps1` do the same analysis:
 1. Run `semantic-chunking-service/tests` and `orchestrator/tests` under `coverage` and write `coverage.xml`.
 2. Run the SonarScanner CLI with `sonar-project.properties` and wait for the quality gate. A failed gate fails the run.
 
-- `sonar-project.properties` analyzes `orchestrator`, `semantic-chunking-service/chunking`, `ssrf-proxy` and `scripts`. It leaves `thorondor_cli` out, and `scripts` does not count for coverage.
+- `sonar-project.properties` analyzes `orchestrator`, `semantic-chunking-service/chunking`, `ssrf-proxy` and `scripts`. It leaves `thorondor_cli` out, and `scripts/docs/check_knowledge_base.py`, because that file is a byte-identical copy whose original belongs to another repository. `scripts` does not count for coverage.
 - Both read the server and the token from `SONAR_HOST_URL` and `SONAR_TOKEN` and stop when one is missing. The script reads the process environment first and then the user environment.
 - The workflow downloads the scanner. The script needs `sonar-scanner` on `PATH` or in the folder that `SONAR_SCANNER_HOME` names.
 - `scripts/sonar.ps1 -SkipTests` skips step 1 and sends the `coverage.xml` that is already there.

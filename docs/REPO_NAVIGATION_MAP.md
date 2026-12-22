@@ -82,7 +82,7 @@ Capability: [Agent interface](specification/agent-interface/README.md).
 | Change how `/mcp` or a stdio route speaks the protocol | [MCP protocol](specification/agent-interface/mcp-protocol.md), [Stdio routes](specification/agent-interface/stdio-routes.md) | `orchestrator/app.py`, `orchestrator/mcp_server.py`, `thorondor_cli/mcp_proxy.py` | `orchestrator/tests/test_mcp_wire.py`, `orchestrator/tests/test_mcp_stdio.py`, `thorondor_cli/tests/test_mcp_proxy_wire.py` |
 | Change a byte limit, the slots, a deadline or cancellation | [Request limits](specification/agent-interface/request-limits.md) | `orchestrator/resource_policy.py`, `orchestrator/app.py`, `thorondor_cli/mcp_proxy.py` | `orchestrator/tests/test_resource_policy.py`, `orchestrator/tests/test_admission_wait.py`, `orchestrator/tests/test_app_rest.py`, `thorondor_cli/tests/test_mcp_proxy.py` |
 | Change a log line or the request ID | [Logging and request IDs](specification/agent-interface/logging-and-request-ids.md) | `orchestrator/observability.py` | `orchestrator/tests/test_observability.py` |
-| Run or change the MCP conformance check | [MCP conformance](specification/agent-interface/mcp-conformance.md) | `tools/mcp-conformance/`, `scripts/run-mcp-conformance.py`, `scripts/evaluate-mcp-conformance.py`, `orchestrator/mcp_conformance_profile.py` | `orchestrator/tests/test_mcp_conformance_profile.py` |
+| Run or change the MCP conformance check | [MCP conformance](specification/agent-interface/mcp-conformance.md) | `tools/mcp-conformance/`, `scripts/run_mcp_conformance.py`, `scripts/evaluate_mcp_conformance.py`, `orchestrator/mcp_conformance_profile.py` | `orchestrator/tests/test_mcp_conformance_profile.py` |
 
 ## Configurator
 

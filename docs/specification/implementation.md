@@ -61,9 +61,9 @@ Source path → owning capability. `KB-MAP` fails when a path that a `source_are
 | `thorondor_mcp.py` | [Agent interface](agent-interface/README.md) |
 | `thorondor_cli/mcp_proxy.py` | [Agent interface](agent-interface/README.md) |
 | `tools/mcp-conformance` | [Agent interface](agent-interface/README.md) |
-| `scripts/evaluate-mcp-conformance.py` | [Agent interface](agent-interface/README.md) |
-| `scripts/mcp-conformance-server.py` | [Agent interface](agent-interface/README.md) |
-| `scripts/run-mcp-conformance.py` | [Agent interface](agent-interface/README.md) |
+| `scripts/evaluate_mcp_conformance.py` | [Agent interface](agent-interface/README.md) |
+| `scripts/mcp_conformance_server.py` | [Agent interface](agent-interface/README.md) |
+| `scripts/run_mcp_conformance.py` | [Agent interface](agent-interface/README.md) |
 | `thorondor_cli/__init__.py` | [Configurator](configurator/README.md) |
 | `thorondor_cli/app.py` | [Configurator](configurator/README.md) |
 | `thorondor_cli/catalog.py` | [Configurator](configurator/README.md) |
