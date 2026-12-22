@@ -3,7 +3,6 @@ import json
 import os
 from typing import Literal
 
-import anyio
 from mcp.server.caching import CACHEABLE_METHODS, CacheHint
 from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
@@ -346,14 +345,7 @@ mcp_http_app = mcp.streamable_http_app(
 )
 
 
-async def _run_stdio() -> None:
-    deps = _get_deps()
-    await deps.start()
-    try:
-        await mcp.run_stdio_async()
-    finally:
-        await deps.aclose()
-
-
 def main() -> None:
-    anyio.run(_run_stdio)
+    from thorondor_cli.mcp_proxy import main as run_relay
+
+    run_relay()

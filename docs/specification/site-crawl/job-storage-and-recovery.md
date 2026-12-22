@@ -9,7 +9,7 @@ The start of a runtime returns every `running` job to the queue, because it take
 
 - one orchestrator replica;
 - one Uvicorn worker, as the command of `orchestrator/Dockerfile` starts it;
-- no other runtime on the same file, such as the stdio entry point named in [Site crawl](README.md#how-it-behaves).
+- no other runtime on the same file. A [stdio session](../agent-interface/stdio-routes.md) in the orchestrator container is none: it only calls the running service.
 
 Inside the process, one worker task runs one job at a time.
 
