@@ -679,16 +679,15 @@ async def _chunk_pages(
     started: float,
 ) -> list:
     try:
-        async with asyncio.timeout(deps.resource_policy.chunk_stage_deadline_s):
-            chunks = await deps.chunker.chunk(pages)
-    except TimeoutError as exc:
-        stats.elapsed_ms = _elapsed_ms(started)
-        _log_search_summary(req.query, stats, "chunker_timeout")
-        raise SearchDependencyUnavailable("chunker", "chunker_timeout") from exc
+        outcome = await deps.chunker.chunk(pages)
     except ChunkerUnavailable as exc:
+        reason = "chunker_timeout" if exc.reason == "timeout" else "chunker_unavailable"
         stats.elapsed_ms = _elapsed_ms(started)
-        _log_search_summary(req.query, stats, "chunker_unavailable")
-        raise SearchDependencyUnavailable("chunker", "chunker_unavailable") from exc
+        _log_search_summary(req.query, stats, reason)
+        raise SearchDependencyUnavailable("chunker", reason) from exc
+    stats.pages_shortened = outcome.pages_shortened
+    stats.pages_unchunked = outcome.pages_unchunked
+    chunks = outcome.chunks
     stats.chunks_produced = len(chunks)
     if chunks:
         stats.chunk_strategy = chunks[0].chunk_strategy

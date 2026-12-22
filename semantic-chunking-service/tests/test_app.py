@@ -258,6 +258,25 @@ def test_all_requests_use_one_http_client(embedding_upstream):
     assert all(transport is first for transport in others)
 
 
+def test_closing_the_service_closes_its_http_client(monkeypatch, embedding_upstream):
+    closed = []
+
+    async def aclose(transport):
+        closed.append(transport)
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "aclose", aclose)
+    embedder = EmbeddingFunction(
+        endpoint="http://h:1", model="m", batch_size=64, timeout_s=60, concurrency=4
+    )
+    monkeypatch.setattr(appmod, "_embedder", embedder)
+
+    with TestClient(appmod.app) as client:
+        client.post("/chunk", json={"text": _text_of_segments("alpha", 130)})
+        assert closed == []
+
+    assert embedding_upstream.calls[0].transport in closed
+
+
 def _refused(_texts):
     return httpx.Response(500)
 

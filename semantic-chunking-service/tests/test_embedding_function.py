@@ -132,6 +132,31 @@ def test_failed_text_stops_sending_its_batches(embedding_upstream):
     assert len(embedding_upstream.calls) <= 2
 
 
+def test_no_batch_of_a_text_is_sent_after_its_first_failed_one(embedding_upstream):
+    embedding_upstream.answer = lambda _call: httpx.Response(500)
+
+    with pytest.raises(RuntimeError):
+        _embedding_function(batch_size=1, concurrency=1)(["first", "second", "third"])
+
+    embedding_upstream.settle()
+    assert [call.texts for call in embedding_upstream.calls] == [["first"]]
+
+
+def test_text_at_its_deadline_gives_its_places_back(embedding_upstream):
+    def answer(call):
+        if call.texts == ["stuck"]:
+            return embedding_upstream.never_answer(call)
+        return embedding_response(call.texts)
+
+    embedding_upstream.answer = answer
+    embed = _embedding_function(batch_size=1, concurrency=1, timeout_s=0.25)
+
+    with pytest.raises(TimeoutError):
+        embed(["stuck"])
+
+    assert embed(["next"]) == fake_embed(["next"])
+
+
 def test_non_200_raises(embedding_upstream):
     embedding_upstream.answer = lambda _call: httpx.Response(500, text="boom")
 

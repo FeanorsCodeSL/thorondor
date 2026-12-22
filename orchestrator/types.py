@@ -133,6 +133,13 @@ class Chunk:
     evidence_metadata: DocumentMetadata | None = None
 
 
+@dataclass
+class ChunkOutcome:
+    chunks: list[Chunk]
+    pages_unchunked: int = 0
+    pages_shortened: int = 0
+
+
 @dataclass(frozen=True)
 class ScoreComponent:
     name: str

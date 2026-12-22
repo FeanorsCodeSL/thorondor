@@ -524,6 +524,27 @@ def test_answered_page_without_chunks_counts_as_unchunked():
     assert outcome.pages_unchunked == 1
 
 
+def test_pages_answered_without_chunks_are_an_empty_success():
+    outcome = anyio.run(
+        _client(lambda _request: httpx.Response(200, json={"chunks": []})).chunk,
+        [_page("first"), _page("last")],
+    )
+
+    assert outcome.chunks == []
+    assert outcome.pages_unchunked == 2
+
+
+def test_call_fails_when_the_only_answered_page_has_no_chunks():
+    def handler(request):
+        text = json.loads(request.content)["text"]
+        return httpx.Response(200, json={"chunks": []}) if text == "blank" else httpx.Response(500)
+
+    with pytest.raises(ChunkerUnavailable) as exc_info:
+        anyio.run(_client(handler).chunk, [_page("blank"), _page("refused")])
+
+    assert exc_info.value.reason != "timeout"
+
+
 def test_cancelled_call_stops_its_open_requests():
     open_requests = []
     cancelled = []

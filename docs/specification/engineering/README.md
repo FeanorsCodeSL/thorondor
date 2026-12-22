@@ -79,6 +79,7 @@ Keep these degraded cases covered:
 |---|---|
 | Discovery fails | `test_discovery_unavailable_raises_dependency_error` and `test_engine_failure_without_results_is_provider_unavailable` in `orchestrator/tests/test_pipeline.py` |
 | Some pages fail to load | `test_partial_failures_do_not_sink_batch` in `orchestrator/tests/test_crawl4ai_client.py`, `test_partial_crawl_and_dedup_counts_are_reported` in `orchestrator/tests/test_pipeline.py` |
+| The chunking service fails for some pages | `test_search_keeps_the_page_beside_a_slow_a_refused_and_a_malformed_one` in `orchestrator/tests/test_chunk_stage.py` |
 | The embedding server fails | `test_embedding_failure_surfaces_fallback_marker` in `semantic-chunking-service/tests/test_app.py`, `test_embedding_failure_falls_back_to_token_chunking` in `semantic-chunking-service/tests/test_cluster_semantic.py` |
 | The reranker fails | `test_reranker_down_degrades_not_fails` and `test_partial_reranker_batch_failure_reports_stats_and_keeps_results` in `orchestrator/tests/test_pipeline.py` |
 | A required setting is missing or blank | `test_missing_required_var_raises` and `test_blank_required_var_raises` in `orchestrator/tests/test_settings.py` |
