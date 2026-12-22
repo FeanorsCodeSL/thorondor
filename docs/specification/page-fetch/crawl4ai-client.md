@@ -11,7 +11,7 @@ The caller of `fetch` passes `FetchOptions` from `orchestrator/types.py`. Its fi
 
 | `FetchIdentity` | Used for | User agent | `check_robots_txt` |
 |---|---|---|---|
-| `REQUESTED_PAGE` | The pages of a search and of a known-URL fetch, and every page of `extract` | None is named. Crawl4AI sends its default, the name of an ordinary Chrome in the version of [its Chromium](../deployment/upstream-components.md#crawl4ai) | `false` |
+| `REQUESTED_PAGE` | The pages of a search and of a known-URL fetch, and every page of `extract` | None is named. Crawl4AI sends its [default](../deployment/upstream-components.md#crawl4ai), the name of an ordinary Chrome | `false` |
 | `SITE_CRAWLER` | The pages of a site map, a site crawl and a crawl job, and the `robots.txt` and sitemap files they read | `CRAWLER_USER_AGENT` | The value of `CRAWL_RESPECT_ROBOTS_TXT` |
 
 - With `check_robots_txt` `true`, Crawl4AI refuses a page that `robots.txt` forbids before it opens it, and the outcome is `robots_refused`. Site map and site crawl also apply the robots rules themselves, as [Robots policy](../site-crawl/robots-policy.md) describes.
