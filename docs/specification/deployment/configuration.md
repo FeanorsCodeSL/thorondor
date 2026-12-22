@@ -56,7 +56,7 @@ The process reads these variables from its environment; the defaults are those o
 | Variable | Default | Purpose | Validation | Blank |
 |---|---|---|---|---|
 | `DISCOVERY_OPEN_SOURCES` | `mwmbl` | Program interfaces that every sub-query asks, by their SearXNG engine name; [Sources](../search/discovery-and-engines.md#sources) | list, lower-cased | None is asked |
-| `DISCOVERY_ENGINES` | `duckduckgo,yahoo,seznam,bing` | Search engines of which every sub-query asks at most two, by their SearXNG engine name | list, lower-cased | None is asked |
+| `DISCOVERY_ENGINES` | `duckduckgo,yahoo,seznam` | Search engines of which every sub-query asks at most two, by their SearXNG engine name | list, lower-cased | None is asked |
 | `DISCOVERY_ENGINE_PAUSE_S` | `10` | Shortest pause between two requests to one engine of `DISCOVERY_ENGINES`; up to 4 seconds are added at random | float, at least 0 | error |
 | `DISCOVERY_REST_S` | `3600,21600,86400` | Seconds that a source rests after its first, second and every further refusal in a row; the last value repeats | list of floats, each above 0 | error |
 | `DISCOVERY_STATE_PATH` | `/var/lib/thorondor/discovery-state.sqlite3` | SQLite file with the pauses and rests of the sources, in the `thorondor-page-cache` volume; its folder is created | none | error |

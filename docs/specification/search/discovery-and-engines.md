@@ -14,7 +14,7 @@ SearXNG runs as an unmodified upstream image under the AGPL-3.0 license. Thorond
 
 `thorondor_cli/assets/searxng/` holds a copy of both files for managed projects. Both release guards fail when a copy differs.
 
-- `use_default_settings.engines.keep_only` lists the [sources](#sources) and `keenable`, and leaves out every other engine. An engine that is `disabled` in the stock settings stays so: SearXNG asks it when a request names it.
+- `use_default_settings.engines.keep_only` lists the [sources](#sources), `keenable` and `bing`, and leaves out every other engine. An engine that is `disabled` in the stock settings stays so: SearXNG asks it when a request names it.
 - `wikipedia` runs the engine `mediawiki` with `search_type: text`, a full-text search. `language_support: true` belongs to it: SearXNG does not start without that value, because it knows languages for the name `wikipedia`.
 - `search.default_lang` and `ui.default_locale` are `en`. SearXNG translates the reasons of a failure, and the [refusal rule](#rests) reads them in English.
 - `search.suspended_times`, `search.ban_time_on_fail` and `search.max_ban_time_on_fail` are `0`, so only Thorondor decides how long a source rests.
@@ -27,11 +27,12 @@ A source is one SearXNG engine that Thorondor asks by name. `configured_sources`
 | Group | Sources | Asked for | Pause | Allowance |
 |---|---|---|---|---|
 | `open`, a program interface | `DISCOVERY_OPEN_SOURCES`: `mwmbl` | Every sub-query | 1 s | `mwmbl` 1,000 requests in 30 days, `keenable` 1,000 in an hour |
-| `engine` | `DISCOVERY_ENGINES`: `duckduckgo`, `yahoo`, `seznam`, `bing` | Every sub-query: at most two, those that were asked least recently first | `DISCOVERY_ENGINE_PAUSE_S`, plus up to 4 s at random | None |
+| `engine` | `DISCOVERY_ENGINES`: `duckduckgo`, `yahoo`, `seznam` | Every sub-query: at most two, those that were asked least recently first | `DISCOVERY_ENGINE_PAUSE_S`, plus up to 4 s at random | None |
 | `code` | `stackoverflow`, `github`, `mdn` | The topic `code` | 6 s | `stackoverflow` 300 requests in a day |
 | `science` | `arxiv`, `wikipedia` | The topic `science` | 3 s | None |
 
 - No source needs a key. `keenable` works without one and is off, because its terms are the operator's decision ([0103](../../adr/0103-api-backed-engines-are-the-operators-choice.md)). To use it, add it to `DISCOVERY_OPEN_SOURCES`.
+- `bing` is off, because it answers this client with results for the first word of the question ([0141](../../adr/0141-search-asks-program-interfaces-and-three-engines.md)). To use it, add it to `DISCOVERY_ENGINES`.
 - To add another engine, add it to `keep_only`, or define it under `engines` with its key, in `searxng/settings.yml` and its copy, and name it in `DISCOVERY_OPEN_SOURCES` or `DISCOVERY_ENGINES`. No code changes.
 - A name in both lists belongs to the first group of the table that has it.
 - `discover` takes the topic as an argument, `general` by default. No entry point passes another one.
@@ -125,7 +126,7 @@ An answer about a single word of the question matches, so it is not off topic.
 - [The SearXNG limiter passes the container address range](../../adr/0107-the-searxng-limiter-passes-the-container-range.md)
 - [A missing score becomes a rank score](../../adr/0111-a-missing-score-becomes-a-rank-score.md)
 - [The merge keeps the best upstream score](../../adr/0112-the-merge-keeps-the-best-upstream-score.md)
-- [Search asks program interfaces and four engines without a key](../../adr/0141-search-asks-program-interfaces-and-four-engines.md)
+- [Search asks program interfaces and three engines without a key](../../adr/0141-search-asks-program-interfaces-and-three-engines.md)
 - [Requests to a source are spaced, and a refusal starts a growing rest](../../adr/0142-requests-are-spaced-and-refusals-start-growing-rests.md)
 - [Off-topic answers are dropped](../../adr/0143-off-topic-answers-are-dropped.md)
 - [The caller names the topic](../../adr/0145-the-caller-names-the-topic.md)

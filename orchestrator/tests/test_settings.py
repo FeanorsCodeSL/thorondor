@@ -383,7 +383,7 @@ def test_shipped_discovery_settings_are_the_designed_ones(monkeypatch, paths):
 
     assert settings.discovery_timeout_s == 30
     assert settings.discovery_open_sources == ("mwmbl",)
-    assert settings.discovery_engines == ("duckduckgo", "yahoo", "seznam", "bing")
+    assert settings.discovery_engines == ("duckduckgo", "yahoo", "seznam")
     assert settings.discovery_engine_pause_s == 10
     assert settings.discovery_rest_s == (3600, 21600, 86400)
     assert settings.discovery_state_path == "/var/lib/thorondor/discovery-state.sqlite3"
