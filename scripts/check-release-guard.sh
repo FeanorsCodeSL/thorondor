@@ -75,6 +75,8 @@ done
 
 "$PYTHON_BIN" scripts/check_requirement_locks.py
 
+"$PYTHON_BIN" scripts/docs/check_knowledge_base.py
+
 if ! grep -q '\$health.status -eq "ok"' scripts/deploy.ps1; then
   echo "scripts/deploy.ps1: deploy health polling must require local status ok." >&2
   exit 1
