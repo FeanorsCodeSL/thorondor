@@ -120,7 +120,6 @@ The [verification playbook](../../agents/verify.md) has the live checks. The ser
 - [A watch fires only on the declared transition](../../adr/0232-a-watch-fires-only-on-the-declared-transition.md)
 - [Watch targets are declarative](../../adr/0233-watch-targets-are-declarative.md)
 - [A watch keeps its last found state](../../adr/0234-a-watch-keeps-its-last-found-state.md)
-- [Thorondor schedules no watch](../../adr/0235-thorondor-schedules-no-watch.md)
 
 ## Topics
 
