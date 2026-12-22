@@ -17,7 +17,7 @@ from mcp_types import HEADER_MISMATCH
 from thorondor_contracts import THORONDOR_VERSION
 
 ROOT = Path(__file__).parents[2]
-SERVER_SCRIPT = ROOT / "scripts" / "mcp-conformance-server.py"
+SERVER_SCRIPT = ROOT / "scripts" / "mcp_conformance_server.py"
 SERVER_INFO_KEY = "io.modelcontextprotocol/serverInfo"
 PROTOCOL_VERSION_KEY = "io.modelcontextprotocol/protocolVersion"
 CLIENT_INFO_KEY = "io.modelcontextprotocol/clientInfo"

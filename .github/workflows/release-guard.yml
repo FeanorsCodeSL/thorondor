@@ -92,7 +92,7 @@ jobs:
       - name: Install pinned conformance runner
         run: npm ci --prefix tools/mcp-conformance --ignore-scripts
       - name: Run selected MCP conformance profile
-        run: python scripts/run-mcp-conformance.py --output-dir "$RUNNER_TEMP/thorondor-mcp-conformance"
+        run: python scripts/run_mcp_conformance.py --output-dir "$RUNNER_TEMP/thorondor-mcp-conformance"
       - name: Upload MCP conformance evidence
         if: always()
         uses: actions/upload-artifact@v7.0.2

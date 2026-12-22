@@ -78,7 +78,7 @@ It reads `name` and `name[extra]`, each with an optional `==version` and an opti
 |---|---|---|
 | `release-guard` | The `thorondor` package | `scripts/check-release-guard.sh` |
 | `test` | The package with its `dev` extra and both development locks | `compileall`, the three suites, and the Compose renders of the bundled-models, llama.cpp and production stacks |
-| `mcp-conformance` | The same as `test`, and the runner that `tools/mcp-conformance/package-lock.json` pins | `scripts/run-mcp-conformance.py`; the job uploads the evidence even when the run fails |
+| `mcp-conformance` | The same as `test`, and the runner that `tools/mcp-conformance/package-lock.json` pins | `scripts/run_mcp_conformance.py`; the job uploads the evidence even when the run fails |
 
 The `validate` job of `.github/workflows/publish-images.yml` runs the Bash release guard, `compileall`, the three suites and the production render before any image is built. [Deployment](../deployment/README.md) owns the rest of that workflow.
 

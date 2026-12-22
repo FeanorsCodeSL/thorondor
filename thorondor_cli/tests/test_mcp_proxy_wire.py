@@ -14,7 +14,7 @@ import httpx2
 import pytest
 
 ROOT = Path(__file__).parents[2]
-SERVER_SCRIPT = ROOT / "scripts" / "mcp-conformance-server.py"
+SERVER_SCRIPT = ROOT / "scripts" / "mcp_conformance_server.py"
 PROXY_CODE = "from thorondor_cli.mcp_proxy import main; main()"
 SERVER_INFO_KEY = "io.modelcontextprotocol/serverInfo"
 
