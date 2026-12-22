@@ -100,6 +100,7 @@ Source path → owning capability. `KB-MAP` fails when a path that a `source_are
 | `orchestrator/clients/__init__.py` | [Engineering](engineering/README.md) |
 | `orchestrator/fakes.py` | [Engineering](engineering/README.md) |
 | `orchestrator/interfaces.py` | [Engineering](engineering/README.md) |
+| `orchestrator/pipeline_seams.py` | [Engineering](engineering/README.md) |
 | `orchestrator/types.py` | [Engineering](engineering/README.md) |
 | `orchestrator/tests` | [Engineering](engineering/README.md) |
 | `scripts/check-release-guard.sh` | [Engineering](engineering/README.md) |

@@ -63,7 +63,7 @@ Capability: [URL safety](specification/url-safety/README.md).
 | Task | Guide | Source | Tests |
 |---|---|---|---|
 | Change which addresses are refused | [Address policy](specification/url-safety/address-policy.md) | `orchestrator/url_safety.py`, `ssrf-proxy/proxy.py` | `orchestrator/tests/test_url_safety_async.py`, `orchestrator/tests/test_pipeline.py`, `orchestrator/tests/test_ssrf_proxy.py` |
-| Change a domain allowlist or blocklist rule | [Domain lists](specification/url-safety/domain-lists.md) | `orchestrator/pipeline.py`, `orchestrator/selection.py` | `orchestrator/tests/test_pipeline.py`, `orchestrator/tests/test_selection.py` |
+| Change a domain allowlist or blocklist rule | [Domain lists](specification/url-safety/domain-lists.md) | `orchestrator/pipeline_seams.py`, `orchestrator/selection.py` | `orchestrator/tests/test_pipeline.py`, `orchestrator/tests/test_selection.py` |
 | Change what happens after a redirect | [Final-URL check](specification/url-safety/final-url-check.md) | `orchestrator/clients/crawl4ai_client.py`, `orchestrator/site_pipeline.py`, `orchestrator/fetch_pipeline.py` | `orchestrator/tests/test_crawl4ai_client.py`, `orchestrator/tests/test_site_pipeline.py`, `orchestrator/tests/test_page_cache.py` |
 | Change how two URLs are compared | [URL identity](specification/url-safety/url-identity.md) | `orchestrator/url_identity.py` | `orchestrator/tests/test_url_identity.py`, `orchestrator/tests/test_crawl_policy.py` |
 | Change a network, or the container of the crawler | [Networks](specification/url-safety/networks.md), [Compose egress check](specification/url-safety/compose-egress-check.md) | `docker-compose.yml`, `docker-compose.production.yml`, `thorondor_cli/assets/docker-compose.yml`, `scripts/check_compose_egress.py` | `orchestrator/tests/test_compose_egress.py`, the release guard |
@@ -120,7 +120,7 @@ Capability: [Engineering](specification/engineering/README.md).
 
 | Task | Guide | Source | Tests |
 |---|---|---|---|
-| Change a convention, a pipeline seam or a shared test fake | [Engineering](specification/engineering/README.md) | `orchestrator/interfaces.py`, `orchestrator/types.py`, `orchestrator/fakes.py` | `orchestrator/tests/test_pipeline.py`, `orchestrator/tests/test_mcp.py` |
+| Change a convention, a pipeline seam or a shared test fake | [Engineering](specification/engineering/README.md) | `orchestrator/interfaces.py`, `orchestrator/pipeline_seams.py`, `orchestrator/types.py`, `orchestrator/fakes.py` | `orchestrator/tests/test_pipeline.py`, `orchestrator/tests/test_settings.py`, `orchestrator/tests/test_mcp.py` |
 | Change a quality check or a workflow | [Quality checks](specification/engineering/quality-checks.md) | `scripts/check-release-guard.sh`, `scripts/check-release-guard.ps1`, `scripts/check_requirement_locks.py`, `scripts/sonar.ps1`, `.github/workflows/release-guard.yml`, `.github/workflows/sonar.yml` | `thorondor_cli/tests/test_requirement_locks.py`, `orchestrator/tests/test_compose_egress.py`, both release guards |
 | Change a dependency | [Dependencies and locks](specification/engineering/README.md#dependencies-and-locks) | `orchestrator/requirements.txt`, `semantic-chunking-service/requirements.txt` and the lock files beside them, `pyproject.toml` | `thorondor_cli/tests/test_requirement_locks.py`, `python scripts/check_requirement_locks.py` |
 | Run or change the two-day check of a deployment | [Endurance check](agents/verify.md#endurance-check) | `scripts/endurance.py` | `thorondor_cli/tests/test_endurance.py` |

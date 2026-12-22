@@ -1,7 +1,7 @@
 # Domain lists
 [URL safety](README.md) · [System specification](../README.md)
 
-Which hosts the operator and the caller permit or block. This page owns the four lists, how an entry matches a host and where each list applies. Read it before you change `domain_lists` in `orchestrator/selection.py` or `_operator_domain_allows` in `orchestrator/pipeline.py`.
+Which hosts the operator and the caller permit or block. This page owns the four lists, how an entry matches a host and where each list applies. Read it before you change `domain_lists` in `orchestrator/selection.py` or `_operator_domain_allows` in `orchestrator/pipeline_seams.py`.
 
 | List | Set by | Effect |
 |---|---|---|
