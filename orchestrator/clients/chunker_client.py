@@ -12,10 +12,13 @@ from ..url_identity import build_document_identity, evidence_id_for
 
 _HEADING = re.compile(r"^[ \t]{0,3}#{1,6}[ \t]+(.+)(?:\r?\n|$)")
 _FENCE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})")
-_UP_TO_LAST_PARAGRAPH_BREAK = re.compile(r".*\S(?=[^\S\n]*\n[^\S\n]*\n)", re.DOTALL)
-_UP_TO_LAST_WHITE_SPACE = re.compile(r".*\S(?=\s)", re.DOTALL)
 MAX_SECTION_HEADING_BYTES = 512
 MAX_CHUNK_TEXT_CHARS = 200_000
+_UP_TO_LAST_PARAGRAPH_BREAK_OF_SECOND_HALF = re.compile(
+    rf".{{{MAX_CHUNK_TEXT_CHARS // 2},}}\S(?=[^\S\n]*\n[^\S\n]*\n)",
+    re.DOTALL,
+)
+_UP_TO_LAST_WHITE_SPACE = re.compile(r".*\S(?=\s)", re.DOTALL)
 
 
 @dataclass(frozen=True)
@@ -43,9 +46,9 @@ def _text_within_limit(document: str) -> str:
     if len(document) <= MAX_CHUNK_TEXT_CHARS:
         return document
     beginning = document[:MAX_CHUNK_TEXT_CHARS]
-    whole_part = _UP_TO_LAST_PARAGRAPH_BREAK.match(beginning) or _UP_TO_LAST_WHITE_SPACE.match(
+    whole_part = _UP_TO_LAST_PARAGRAPH_BREAK_OF_SECOND_HALF.match(
         beginning
-    )
+    ) or _UP_TO_LAST_WHITE_SPACE.match(beginning)
     return whole_part.group() if whole_part else beginning
 
 

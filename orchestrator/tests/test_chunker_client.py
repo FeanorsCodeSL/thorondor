@@ -607,8 +607,8 @@ def test_text_up_to_the_limit_is_sent_whole(document):
     [
         ("first\n\n" + "s" * 100_000, "\n\n" + "third part " * 10_000),
         ("a" * (MAX_SENT_CHARS - 2), "\n\nb"),
-        ("a" * 1_000, "\n\n" + "b" * MAX_SENT_CHARS + "\n\nc"),
-        ("a" * 1_000, "\r\n\r\n" + "third part " * 20_000),
+        ("a" * 150_000, "\n\n" + "b" * MAX_SENT_CHARS + "\n\nc"),
+        ("a" * 150_000, "\r\n\r\n" + "third part " * 20_000),
     ],
     ids=[
         "last of several breaks before later white space",
@@ -645,6 +645,15 @@ def test_longer_text_without_paragraphs_is_cut_at_the_last_white_space(kept, res
     assert len(document) > MAX_SENT_CHARS
     assert document.startswith(sent)
     assert sent.rstrip() == kept
+    assert outcome.pages_shortened == 1
+
+
+def test_short_introduction_does_not_replace_the_long_block_after_it():
+    rows = "| cell | value |\n" * 20_000
+
+    sent, outcome = _send("Introduction.\n\n" + rows)
+
+    assert MAX_SENT_CHARS - len("| cell | value |\n") <= len(sent) <= MAX_SENT_CHARS
     assert outcome.pages_shortened == 1
 
 
