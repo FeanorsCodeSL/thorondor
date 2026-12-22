@@ -24,6 +24,105 @@ TERMINAL_JOB_STATES = frozenset(
     }
 )
 
+_CREATE_SCHEMA_VERSION_SQL = "CREATE TABLE IF NOT EXISTS crawl_job_schema (version INTEGER NOT NULL)"
+_CREATE_TABLES_SQL = (
+    """
+    CREATE TABLE IF NOT EXISTS crawl_jobs (
+        job_id TEXT PRIMARY KEY,
+        scope_hash TEXT NOT NULL,
+        idempotency_hash TEXT,
+        request_fingerprint TEXT NOT NULL,
+        request_json TEXT NOT NULL,
+        state TEXT NOT NULL,
+        created_at REAL NOT NULL,
+        started_at REAL,
+        terminal_at REAL,
+        retention_deadline REAL,
+        purge_after REAL,
+        cancel_requested INTEGER NOT NULL DEFAULT 0,
+        pages_target INTEGER NOT NULL,
+        pages_processed INTEGER NOT NULL DEFAULT 0,
+        pages_succeeded INTEGER NOT NULL DEFAULT 0,
+        pages_failed INTEGER NOT NULL DEFAULT 0,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        failure_summaries_json TEXT NOT NULL DEFAULT '[]',
+        outcome TEXT,
+        warnings_json TEXT NOT NULL DEFAULT '[]'
+    )
+    """,
+    """
+    CREATE UNIQUE INDEX IF NOT EXISTS crawl_jobs_idempotency
+    ON crawl_jobs(scope_hash, idempotency_hash)
+    WHERE idempotency_hash IS NOT NULL
+    """,
+    """
+    CREATE INDEX IF NOT EXISTS crawl_jobs_state_created
+    ON crawl_jobs(state, created_at)
+    """,
+    "CREATE INDEX IF NOT EXISTS crawl_jobs_retention ON crawl_jobs(retention_deadline)",
+    """
+    CREATE TABLE IF NOT EXISTS crawl_job_results (
+        job_id TEXT NOT NULL,
+        result_key TEXT NOT NULL,
+        ordinal INTEGER NOT NULL,
+        result_json TEXT NOT NULL,
+        item_bytes INTEGER NOT NULL,
+        created_at REAL NOT NULL,
+        PRIMARY KEY(job_id, result_key),
+        UNIQUE(job_id, ordinal),
+        FOREIGN KEY(job_id) REFERENCES crawl_jobs(job_id) ON DELETE CASCADE
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS crawl_job_failures (
+        job_id TEXT NOT NULL,
+        failure_key TEXT NOT NULL,
+        summary TEXT NOT NULL,
+        created_at REAL NOT NULL,
+        PRIMARY KEY(job_id, failure_key),
+        FOREIGN KEY(job_id) REFERENCES crawl_jobs(job_id) ON DELETE CASCADE
+    )
+    """,
+)
+_REQUIRED_COLUMNS = {
+    "crawl_jobs": {
+        "job_id",
+        "scope_hash",
+        "idempotency_hash",
+        "request_fingerprint",
+        "request_json",
+        "state",
+        "created_at",
+        "started_at",
+        "terminal_at",
+        "retention_deadline",
+        "purge_after",
+        "cancel_requested",
+        "pages_target",
+        "pages_processed",
+        "pages_succeeded",
+        "pages_failed",
+        "attempts",
+        "failure_summaries_json",
+        "outcome",
+        "warnings_json",
+    },
+    "crawl_job_results": {
+        "job_id",
+        "result_key",
+        "ordinal",
+        "result_json",
+        "item_bytes",
+        "created_at",
+    },
+    "crawl_job_failures": {
+        "job_id",
+        "failure_key",
+        "summary",
+        "created_at",
+    },
+}
+
 
 class IdempotencyConflict(Exception):
     pass
@@ -150,141 +249,42 @@ class SqliteCrawlJobStore:
                         sidecar.replace(Path(f"{quarantine}{sidecar_suffix}"))
             self._initialize()
 
+    @staticmethod
+    def _ensure_schema_version(connection: sqlite3.Connection) -> None:
+        connection.execute(_CREATE_SCHEMA_VERSION_SQL)
+        row = connection.execute("SELECT version FROM crawl_job_schema").fetchone()
+        if row is None:
+            connection.execute(
+                "INSERT INTO crawl_job_schema(version) VALUES (?)",
+                (JOB_SCHEMA_VERSION,),
+            )
+        elif row["version"] > JOB_SCHEMA_VERSION:
+            version = row["version"]
+            raise RuntimeError(
+                f"crawl job schema {version} is newer than supported "
+                f"{JOB_SCHEMA_VERSION}"
+            )
+
+    @staticmethod
+    def _require_columns(connection: sqlite3.Connection) -> None:
+        for table, required in _REQUIRED_COLUMNS.items():
+            actual = {
+                column["name"]
+                for column in connection.execute(f"PRAGMA table_info({table})")
+            }
+            if not required.issubset(actual):
+                raise sqlite3.DatabaseError("incompatible crawl job schema")
+
     def _initialize(self) -> None:
         with self._transaction() as connection:
             connection.execute("PRAGMA journal_mode = WAL")
             integrity = connection.execute("PRAGMA integrity_check").fetchone()[0]
             if integrity != "ok":
                 raise sqlite3.DatabaseError("malformed crawl job database")
-            connection.execute(
-                "CREATE TABLE IF NOT EXISTS crawl_job_schema (version INTEGER NOT NULL)"
-            )
-            row = connection.execute("SELECT version FROM crawl_job_schema").fetchone()
-            if row is None:
-                connection.execute(
-                    "INSERT INTO crawl_job_schema(version) VALUES (?)",
-                    (JOB_SCHEMA_VERSION,),
-                )
-            elif row["version"] > JOB_SCHEMA_VERSION:
-                version = row["version"]
-                raise RuntimeError(
-                    f"crawl job schema {version} is newer than supported "
-                    f"{JOB_SCHEMA_VERSION}"
-                )
-            connection.execute(
-                """
-                CREATE TABLE IF NOT EXISTS crawl_jobs (
-                    job_id TEXT PRIMARY KEY,
-                    scope_hash TEXT NOT NULL,
-                    idempotency_hash TEXT,
-                    request_fingerprint TEXT NOT NULL,
-                    request_json TEXT NOT NULL,
-                    state TEXT NOT NULL,
-                    created_at REAL NOT NULL,
-                    started_at REAL,
-                    terminal_at REAL,
-                    retention_deadline REAL,
-                    purge_after REAL,
-                    cancel_requested INTEGER NOT NULL DEFAULT 0,
-                    pages_target INTEGER NOT NULL,
-                    pages_processed INTEGER NOT NULL DEFAULT 0,
-                    pages_succeeded INTEGER NOT NULL DEFAULT 0,
-                    pages_failed INTEGER NOT NULL DEFAULT 0,
-                    attempts INTEGER NOT NULL DEFAULT 0,
-                    failure_summaries_json TEXT NOT NULL DEFAULT '[]',
-                    outcome TEXT,
-                    warnings_json TEXT NOT NULL DEFAULT '[]'
-                )
-                """
-            )
-            connection.execute(
-                """
-                CREATE UNIQUE INDEX IF NOT EXISTS crawl_jobs_idempotency
-                ON crawl_jobs(scope_hash, idempotency_hash)
-                WHERE idempotency_hash IS NOT NULL
-                """
-            )
-            connection.execute(
-                """
-                CREATE INDEX IF NOT EXISTS crawl_jobs_state_created
-                ON crawl_jobs(state, created_at)
-                """
-            )
-            connection.execute(
-                "CREATE INDEX IF NOT EXISTS crawl_jobs_retention ON crawl_jobs(retention_deadline)"
-            )
-            connection.execute(
-                """
-                CREATE TABLE IF NOT EXISTS crawl_job_results (
-                    job_id TEXT NOT NULL,
-                    result_key TEXT NOT NULL,
-                    ordinal INTEGER NOT NULL,
-                    result_json TEXT NOT NULL,
-                    item_bytes INTEGER NOT NULL,
-                    created_at REAL NOT NULL,
-                    PRIMARY KEY(job_id, result_key),
-                    UNIQUE(job_id, ordinal),
-                    FOREIGN KEY(job_id) REFERENCES crawl_jobs(job_id) ON DELETE CASCADE
-                )
-                """
-            )
-            connection.execute(
-                """
-                CREATE TABLE IF NOT EXISTS crawl_job_failures (
-                    job_id TEXT NOT NULL,
-                    failure_key TEXT NOT NULL,
-                    summary TEXT NOT NULL,
-                    created_at REAL NOT NULL,
-                    PRIMARY KEY(job_id, failure_key),
-                    FOREIGN KEY(job_id) REFERENCES crawl_jobs(job_id) ON DELETE CASCADE
-                )
-                """
-            )
-            expected_columns = {
-                "crawl_jobs": {
-                    "job_id",
-                    "scope_hash",
-                    "idempotency_hash",
-                    "request_fingerprint",
-                    "request_json",
-                    "state",
-                    "created_at",
-                    "started_at",
-                    "terminal_at",
-                    "retention_deadline",
-                    "purge_after",
-                    "cancel_requested",
-                    "pages_target",
-                    "pages_processed",
-                    "pages_succeeded",
-                    "pages_failed",
-                    "attempts",
-                    "failure_summaries_json",
-                    "outcome",
-                    "warnings_json",
-                },
-                "crawl_job_results": {
-                    "job_id",
-                    "result_key",
-                    "ordinal",
-                    "result_json",
-                    "item_bytes",
-                    "created_at",
-                },
-                "crawl_job_failures": {
-                    "job_id",
-                    "failure_key",
-                    "summary",
-                    "created_at",
-                },
-            }
-            for table, expected in expected_columns.items():
-                actual = {
-                    column["name"]
-                    for column in connection.execute(f"PRAGMA table_info({table})")
-                }
-                if not expected.issubset(actual):
-                    raise sqlite3.DatabaseError("incompatible crawl job schema")
+            self._ensure_schema_version(connection)
+            for statement in _CREATE_TABLES_SQL:
+                connection.execute(statement)
+            self._require_columns(connection)
             connection.execute(
                 "UPDATE crawl_job_schema SET version = ?",
                 (JOB_SCHEMA_VERSION,),
