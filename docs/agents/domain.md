@@ -1,8 +1,8 @@
 # Domain documents
 
-Where this repository keeps its language, its decisions and its behavior.
+Where this repository keeps its language, its decisions and its product contracts.
 
-- Terms: `GLOSSARY.md` at the repository root, created when the first term settles.
-- Decisions: `docs/adr/`, one record per decision that explains today's behavior. A superseded record is deleted once its replacement summarizes what was rejected and every link points to the replacement.
-- Behavior and boundaries: [docs/architecture/overview.md](../architecture/overview.md) and the pages beside it.
-- User stories: this repository keeps no user-story collection; the stories of an effort live in its `plans/<slug>/spec.md`.
+- Terms: [GLOSSARY.md](../../GLOSSARY.md).
+- Decisions: [docs/adr/](../adr/README.md), one record per decision that explains today's behavior.
+- Product contracts: [docs/specification/stories.md](../specification/stories.md) indexes them, one per feature a person uses in the `thorondor` command and dashboard. Each contract's `## Test contract` names the test that proves each story.
+- Stories of an active effort: `plans/<slug>/spec.md`.

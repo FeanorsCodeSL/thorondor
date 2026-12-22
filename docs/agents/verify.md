@@ -110,6 +110,7 @@ The commands are independent; run them side by side.
 - `python -m pytest semantic-chunking-service/tests orchestrator/tests -q`
 - `python -m pytest thorondor_cli/tests -q`
 - `python -m ruff check thorondor_cli`
+- `python scripts/docs/check_knowledge_base.py`, which the release guard also runs
 - `.\scripts\check-release-guard.ps1`, or `bash scripts/check-release-guard.sh`
 - `docker compose --env-file .env.example -f docker-compose.yml --profile bundled-models config -q`
 - `docker compose --env-file .env.example --env-file .env.llamacpp.example -f docker-compose.yml -f docker-compose.llamacpp.yml --profile llamacpp-models config -q`
