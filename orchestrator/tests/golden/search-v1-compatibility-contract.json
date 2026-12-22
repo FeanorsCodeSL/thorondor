@@ -19,7 +19,8 @@
         "freshness": null,
         "domains": null,
         "exclude_domains": null,
-        "include_raw_markdown": false
+        "include_raw_markdown": false,
+        "topic": "general"
       }
     },
     {
@@ -44,7 +45,8 @@
         "freshness": null,
         "domains": null,
         "exclude_domains": null,
-        "include_raw_markdown": false
+        "include_raw_markdown": false,
+        "topic": "general"
       }
     },
     {
@@ -79,7 +81,8 @@
         "exclude_domains": [
           "ads.fixture.test"
         ],
-        "include_raw_markdown": true
+        "include_raw_markdown": true,
+        "topic": "general"
       }
     }
   ],
@@ -94,6 +97,11 @@
       "week",
       "month",
       "year"
+    ],
+    "topic": [
+      "general",
+      "code",
+      "science"
     ]
   },
   "response_required_fields": {

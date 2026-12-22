@@ -51,7 +51,7 @@ def test_web_search_advertises_concise_descriptor_with_stable_input_schema():
     ) in description
     assert "POST /v1/search" not in description
     assert "SearchResponse" not in description
-    assert schema_digest == "8fedc32acf0ee1db43f2403eb64ca401ebedeba835a956d9715de7437cd7dce2"
+    assert schema_digest == "fcf789c7c965afb5defec1b61393d53e91f3dac7fcbe77a519117fa201ccc07e"
 
 
 def test_mcp_identity_annotations_and_version_are_shared():
@@ -407,6 +407,14 @@ def test_streamable_http_initialize_tools_list_and_call_at_public_mcp(monkeypatc
     anyio.run(exercise)
 
 
+def _without_times(answer):
+    if isinstance(answer, dict):
+        return {key: _without_times(value) for key, value in answer.items() if key != "elapsed_ms"}
+    if isinstance(answer, list):
+        return [_without_times(item) for item in answer]
+    return answer
+
+
 @pytest.mark.parametrize(
     ("name", "request_json", "deps"),
     [
@@ -475,9 +483,7 @@ def test_rest_mcp_parity_over_fake_dependency_cases(monkeypatch, name, request_j
     rest = TestClient(appmod.app).post("/search", json=request_json).json()
     mcp = anyio.run(lambda: mcpmod.web_search(**request_json))
 
-    rest["stats"]["elapsed_ms"] = 0
-    mcp["stats"]["elapsed_ms"] = 0
-    assert mcp == rest, name
+    assert _without_times(mcp) == _without_times(rest), name
 
 
 def test_fetch_rest_and_in_process_mcp_are_equivalent(monkeypatch):
@@ -489,9 +495,7 @@ def test_fetch_rest_and_in_process_mcp_are_equivalent(monkeypatch):
     rest = TestClient(appmod.app).post("/v1/fetch", json=request_json).json()
     direct = anyio.run(lambda: mcpmod.web_fetch(**request_json))
 
-    rest["stats"]["elapsed_ms"] = 0
-    direct["stats"]["elapsed_ms"] = 0
-    assert direct == rest
+    assert _without_times(direct) == _without_times(rest)
 
 
 @pytest.mark.parametrize(
@@ -519,9 +523,7 @@ def test_site_rest_and_in_process_mcp_are_equivalent(
     mcpmod.set_deps(fakes.deps())
     direct = anyio.run(lambda: tool(**request_json))
 
-    rest["stats"]["elapsed_ms"] = 0
-    direct["stats"]["elapsed_ms"] = 0
-    assert direct == rest
+    assert _without_times(direct) == _without_times(rest)
     assert direct["schema_version"] == schema_version
 
 

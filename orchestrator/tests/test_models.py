@@ -37,6 +37,7 @@ def test_search_request_defaults():
     assert req.domains is None
     assert req.exclude_domains is None
     assert req.include_raw_markdown is False
+    assert req.topic == "general"
 
 
 def test_invalid_freshness_rejected():

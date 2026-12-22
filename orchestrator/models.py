@@ -12,6 +12,7 @@ from thorondor_contracts import (
     MAX_TARGET_TEXT_CHARS,
     RESOURCE_POLICY_SUMMARY,
     FetchCapability,
+    SearchTopic,
     StructuredFormat,
     TargetWatch,
 )
@@ -360,6 +361,7 @@ class SearchRequest(BaseModel):
     domains: list[str] | None = None
     exclude_domains: list[str] | None = None
     include_raw_markdown: bool = False
+    topic: SearchTopic = "general"
 
 
 class SearchResponse(BaseModel):
