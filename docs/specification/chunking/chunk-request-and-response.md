@@ -68,7 +68,7 @@ The service takes the request ID from the `X-Request-ID` header, or creates one,
 ## Limits
 
 - One request holds one text. The service has no batch route.
-- The handler is synchronous and runs in the thread pool of FastAPI, so its embedding requests and its computation do not run in the event loop.
+- The handler is synchronous and runs in the thread pool of FastAPI, so it does not block the event loop of the server. The embedding requests run in [an event loop of their own](embedding-requests.md#parallel-batches).
 
 ## Decision
 

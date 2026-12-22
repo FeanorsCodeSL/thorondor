@@ -19,7 +19,7 @@ Every path returns `200`. The response and the `metadata` of every chunk carry b
 ## Flow
 
 1. The segments are counted, and the count selects the optimizer or the neighbor comparison.
-2. The [embedding request](embedding-requests.md) is sent. It has failed when it raises any exception, such as a timeout, a refused connection, a status other than `200` or a body of another form, or when the number of vectors differs from the number of segments.
+2. The [embedding request](embedding-requests.md) is sent. It has failed when it raises any exception, such as the end of `EMBEDDING_TIMEOUT_S`, a refused connection, a status other than `200` or a body of another form, or when the number of vectors differs from the number of segments.
 3. After a failure, the segments are grouped by size and marked as degraded.
 4. Otherwise the selected path groups them. When the optimizer finds no split, the segments are grouped by size.
 
@@ -38,7 +38,7 @@ Every path returns `200`. The response and the `metadata` of every chunk carry b
 
 - The optimizer always finds a split with the sizes of `cluster-semantic@1`. It can fail only when `params` makes `min_chunk_tokens` plus `initial_segment_tokens` exceed `max_chunk_tokens`. The response does not mark this path.
 - Vectors of different lengths are not an embedding failure: the similarity step raises, and the request returns `500`.
-- The fallback starts when the embedding request has failed. A caller that waits for less time than a batch may take (`EMBEDDING_TIMEOUT_S`) gives up before it receives the fallback; [Search](../search/README.md) owns the deadline of the orchestrator.
+- The fallback starts when the embedding of the text has failed, at the latest after `EMBEDDING_TIMEOUT_S`. A caller that waits for less time gives up before it receives the fallback. The template sets it below `CHUNK_TIMEOUT_S`, the deadline of the orchestrator, which [Search](../search/README.md) owns; no check compares the two (`test_shipped_stack_starts_the_service_with_its_embedding_limits` in `semantic-chunking-service/tests/test_settings.py` compares the shipped values).
 
 ## How to check it
 

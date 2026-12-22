@@ -6,6 +6,7 @@ import pytest
 
 from orchestrator.outcome_codes import FetchOutcomeCode
 from orchestrator.pipeline import build_deps_from_settings
+from orchestrator.resource_policy import ResourcePolicy
 from orchestrator.settings import load_settings
 from orchestrator.tests.crawl4ai_stub import StubbedCrawl4ai
 from orchestrator.tests.virtual_time import run_in_virtual_time
@@ -23,6 +24,14 @@ CRAWL4AI_IMAGE_COPIES = (
     "thorondor_cli/templates/env.production.example",
 )
 
+SHIPPED_ENVIRONMENTS = [
+    (".env.example",),
+    (".env.example", ".env.llamacpp.example"),
+    (".env.example", ".env.production.example"),
+    ("thorondor_cli/templates/env.example",),
+    ("thorondor_cli/templates/env.example", "thorondor_cli/templates/env.llamacpp.example"),
+    ("thorondor_cli/templates/env.example", "thorondor_cli/templates/env.production.example"),
+]
 REQUIRED = [
     "LOG_LEVEL",
     "SEARXNG_URL",
@@ -326,6 +335,54 @@ def test_domain_blocklist_parses_explicit_configuration(monkeypatch):
     }
 
 
+each_shipped_environment = pytest.mark.parametrize("paths", SHIPPED_ENVIRONMENTS, ids="+".join)
+
+
+def load_shipped_settings(monkeypatch, paths):
+    for path in paths:
+        for line in Path(path).read_text(encoding="utf-8").splitlines():
+            if line and not line.startswith("#"):
+                monkeypatch.setenv(*line.split("=", 1))
+    return load_settings()
+
+
+@each_shipped_environment
+def test_shipped_search_route_deadline_covers_every_stage(monkeypatch, paths):
+    settings = load_shipped_settings(monkeypatch, paths)
+
+    assert settings.search_route_deadline_s == 150
+    assert settings.search_route_deadline_s >= (
+        settings.discovery_timeout_s
+        + settings.crawl_timeout_s
+        + settings.chunk_timeout_s
+        + settings.reranker_timeout_s
+    )
+
+
+@each_shipped_environment
+def test_shipped_admission_wait_gives_a_request_time_for_its_turn(monkeypatch, paths):
+    assert load_shipped_settings(monkeypatch, paths).admission_wait_s == 30
+
+
+@each_shipped_environment
+@pytest.mark.parametrize(
+    "name",
+    [
+        "search_route_deadline_s",
+        "fetch_route_deadline_s",
+        "map_route_deadline_s",
+        "site_crawl_route_deadline_s",
+        "admission_wait_s",
+    ],
+)
+def test_shipped_environment_keeps_the_time_limits_that_the_relay_assumes(
+    monkeypatch, paths, name
+):
+    settings = load_shipped_settings(monkeypatch, paths)
+
+    assert getattr(settings, name) == getattr(ResourcePolicy(), name)
+
+
 @pytest.mark.parametrize("name", ["MAX_URLS", "RERANKER_PATH", "ALLOWLIST_ONLY"])
 def test_blank_required_var_raises(monkeypatch, name):
     set_required_env(monkeypatch)
@@ -576,14 +633,12 @@ def _page_reader_from_environment(monkeypatch, crawl4ai: StubbedCrawl4ai, **valu
     set_required_env(monkeypatch)
     for name, value in values.items():
         monkeypatch.setenv(name, value)
-    real_async_client = httpx.AsyncClient
-    monkeypatch.setattr(
-        httpx,
-        "AsyncClient",
-        lambda *_args, **_kwargs: real_async_client(
-            transport=httpx.MockTransport(crawl4ai)
-        ),
-    )
+
+    class StubbedAsyncClient(httpx.AsyncClient):
+        def __init__(self, *_args, **_kwargs):
+            super().__init__(transport=httpx.MockTransport(crawl4ai))
+
+    monkeypatch.setattr(httpx, "AsyncClient", StubbedAsyncClient)
     return build_deps_from_settings(load_settings()).extractor
 
 

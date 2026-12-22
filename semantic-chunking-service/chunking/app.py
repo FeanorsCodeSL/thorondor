@@ -1,4 +1,5 @@
 """FastAPI wrapper for the semantic chunking service."""
+from contextlib import asynccontextmanager
 import logging
 
 from fastapi import FastAPI, HTTPException, Request
@@ -15,7 +16,14 @@ settings = load_settings()
 logging.basicConfig(level=settings.log_level)
 logger = logging.getLogger("chunking-service")
 
-app = FastAPI(title="Semantic Chunking Service")
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    yield
+    _embedder.close()
+
+
+app = FastAPI(title="Semantic Chunking Service", lifespan=lifespan)
 
 # One embedding client per process; it batches calls to the BYO endpoint.
 _embedder = EmbeddingFunction(
@@ -23,6 +31,7 @@ _embedder = EmbeddingFunction(
     model=settings.embedding_model,
     batch_size=settings.embedding_batch_size,
     timeout_s=settings.embedding_timeout_s,
+    concurrency=settings.embedding_concurrency,
     api_key=settings.embedding_api_key,
 )
 

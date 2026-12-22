@@ -54,7 +54,7 @@ Results are read in pages, in the order in which they were stored. A cursor belo
 ## Limits
 
 - `CRAWL_JOB_MAX_RECORDS` counts every stored job, terminal and expired ones included. At the limit a new job is refused; a replay still works.
-- At most `CRAWL_JOB_MAX_INFLIGHT_REQUESTS` job requests are served at the same time.
+- At most `CRAWL_JOB_MAX_INFLIGHT_REQUESTS` job requests are served at the same time. A further one waits up to `ADMISSION_WAIT_S` for its turn.
 - `CRAWL_JOB_RESULT_PAGE_MAX_ITEMS` and `CRAWL_JOB_RESULT_PAGE_MAX_BYTES` are the maximum and the default size of a result page. A page result above that byte limit is not stored and becomes the failure `result_too_large`.
 - The scope and the idempotency key have at most 128 bytes each, after surrounding spaces are removed.
 - A job keeps at most 16 failure summaries of 256 characters.

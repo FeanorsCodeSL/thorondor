@@ -7,7 +7,8 @@ import httpx
 import pytest
 
 from orchestrator import fakes, pipeline
-from orchestrator.clients.chunker_client import ChunkerUnavailable
+from orchestrator import types as pipeline_types
+from orchestrator.clients.chunker_client import ChunkerClient, ChunkerUnavailable
 from orchestrator.clients.reranker_client import RerankerClient
 from orchestrator.clients.searxng_client import DiscoveryUnavailable, SearxngDiscovery
 from orchestrator.models import (
@@ -223,17 +224,19 @@ def test_search_reads_a_page_over_the_content_limit():
 def test_chunk_stage_timeout_is_attributed_and_cancels_work():
     cancelled = asyncio.Event()
 
-    class BlockingChunker:
-        async def chunk(self, _pages):
-            try:
-                await asyncio.Event().wait()
-            finally:
-                cancelled.set()
+    async def never_answer(_request):
+        try:
+            await asyncio.Event().wait()
+        finally:
+            cancelled.set()
 
     deps = fakes.deps(
         discovery=_StaticDiscovery(["https://a.test/article"]),
-        chunker=BlockingChunker(),
-        resource_policy=ResourcePolicy(chunk_stage_deadline_s=0.01),
+        chunker=ChunkerClient(
+            "http://chunker:8000",
+            client=httpx.AsyncClient(transport=httpx.MockTransport(never_answer)),
+            timeout_s=0.01,
+        ),
     )
 
     with pytest.raises(SearchDependencyUnavailable) as exc_info:
@@ -296,43 +299,47 @@ class _ChromeExtractor:
 
 
 class _FallbackChunker:
-    async def chunk(self, pages: list[Page]) -> list[Chunk]:
-        return [
-            Chunk(
-                text=page.markdown,
-                token_count=len(page.markdown.split()),
-                source_url=page.url,
-                title=page.title,
-                position=0,
-                source_id=page.source_id,
-                chunk_strategy="cluster-semantic-greedy-token",
-                embedding_degraded=True,
-            )
-            for page in pages
-        ]
+    async def chunk(self, pages: list[Page]):
+        return pipeline_types.ChunkOutcome(
+            [
+                Chunk(
+                    text=page.markdown,
+                    token_count=len(page.markdown.split()),
+                    source_url=page.url,
+                    title=page.title,
+                    position=0,
+                    source_id=page.source_id,
+                    chunk_strategy="cluster-semantic-greedy-token",
+                    embedding_degraded=True,
+                )
+                for page in pages
+            ]
+        )
 
 
 class _RecordingChunker:
     def __init__(self):
         self.texts: list[str] = []
 
-    async def chunk(self, pages: list[Page]) -> list[Chunk]:
+    async def chunk(self, pages: list[Page]):
         self.texts.extend(page.markdown for page in pages)
-        return [
-            Chunk(
-                text=page.markdown,
-                token_count=len(page.markdown.split()),
-                source_url=page.url,
-                title=page.title,
-                position=0,
-                source_id=page.source_id,
-            )
-            for page in pages
-        ]
+        return pipeline_types.ChunkOutcome(
+            [
+                Chunk(
+                    text=page.markdown,
+                    token_count=len(page.markdown.split()),
+                    source_url=page.url,
+                    title=page.title,
+                    position=0,
+                    source_id=page.source_id,
+                )
+                for page in pages
+            ]
+        )
 
 
 class _ManyChunker:
-    async def chunk(self, pages: list[Page]) -> list[Chunk]:
+    async def chunk(self, pages: list[Page]):
         chunks: list[Chunk] = []
         for page in pages:
             for position in range(10):
@@ -347,16 +354,18 @@ class _ManyChunker:
                         source_id=page.source_id,
                     )
                 )
-        return chunks
+        return pipeline_types.ChunkOutcome(chunks)
 
 
 class _FixedChunker:
-    async def chunk(self, pages: list[Page]) -> list[Chunk]:
-        return [
-            Chunk("strong answer", 2, pages[0].url, pages[0].title, 0, pages[0].source_id),
-            Chunk("zero score", 2, pages[0].url, pages[0].title, 1, pages[0].source_id),
-            Chunk("negative score", 2, pages[0].url, pages[0].title, 2, pages[0].source_id),
-        ]
+    async def chunk(self, pages: list[Page]):
+        return pipeline_types.ChunkOutcome(
+            [
+                Chunk("strong answer", 2, pages[0].url, pages[0].title, 0, pages[0].source_id),
+                Chunk("zero score", 2, pages[0].url, pages[0].title, 1, pages[0].source_id),
+                Chunk("negative score", 2, pages[0].url, pages[0].title, 2, pages[0].source_id),
+            ]
+        )
 
 
 class _MixedScoreReranker:
@@ -963,18 +972,20 @@ def test_raw_markdown_attached_for_returned_citations_only():
 
 
 class _UrlVariantChunker:
-    async def chunk(self, pages: list[Page]) -> list[Chunk]:
-        return [
-            Chunk(
-                text="chunk text",
-                token_count=2,
-                source_url=f"{page.url}/canonical-different-path",
-                title=page.title,
-                position=0,
-                source_id=page.source_id,
-            )
-            for page in pages
-        ]
+    async def chunk(self, pages: list[Page]):
+        return pipeline_types.ChunkOutcome(
+            [
+                Chunk(
+                    text="chunk text",
+                    token_count=2,
+                    source_url=f"{page.url}/canonical-different-path",
+                    title=page.title,
+                    position=0,
+                    source_id=page.source_id,
+                )
+                for page in pages
+            ]
+        )
 
 
 def test_raw_markdown_uses_source_id_not_url_matching():
@@ -1018,12 +1029,14 @@ def test_chunking_receives_cleaned_markdown_but_raw_markdown_returns_original():
 
 
 class _QualityChunks:
-    async def chunk(self, pages: list[Page]) -> list[Chunk]:
+    async def chunk(self, pages: list[Page]):
         page = pages[0]
-        return [
-            Chunk("Home\nMenu\nSearch\nLogin", 4, page.url, page.title, 0, page.source_id),
-            Chunk("The answer is 42.", 4, page.url, page.title, 1, page.source_id),
-        ]
+        return pipeline_types.ChunkOutcome(
+            [
+                Chunk("Home\nMenu\nSearch\nLogin", 4, page.url, page.title, 0, page.source_id),
+                Chunk("The answer is 42.", 4, page.url, page.title, 1, page.source_id),
+            ]
+        )
 
 
 def test_pipeline_quality_gate_reports_rule_counts_and_keeps_concise_facts():
@@ -1042,9 +1055,11 @@ def test_pipeline_quality_gate_reports_rule_counts_and_keeps_concise_facts():
 
 
 class _OnlyNoiseChunks:
-    async def chunk(self, pages: list[Page]) -> list[Chunk]:
+    async def chunk(self, pages: list[Page]):
         page = pages[0]
-        return [Chunk("Home\nMenu\nSearch\nLogin", 4, page.url, page.title, 0, page.source_id)]
+        return pipeline_types.ChunkOutcome(
+            [Chunk("Home\nMenu\nSearch\nLogin", 4, page.url, page.title, 0, page.source_id)]
+        )
 
 
 def test_quality_gate_has_a_stage_specific_empty_reason():
@@ -1059,10 +1074,12 @@ def test_quality_gate_has_a_stage_specific_empty_reason():
 
 
 class _OversizedEvidenceChunker:
-    async def chunk(self, pages: list[Page]) -> list[Chunk]:
+    async def chunk(self, pages: list[Page]):
         page = pages[0]
         text = "x" * (MAX_EVIDENCE_ITEM_BYTES + 1)
-        return [Chunk(text, 1, page.url, page.title, 0, page.source_id)]
+        return pipeline_types.ChunkOutcome(
+            [Chunk(text, 1, page.url, page.title, 0, page.source_id)]
+        )
 
 
 def test_evidence_byte_budget_truncates_top_ranked_oversized_chunk():
@@ -1155,9 +1172,11 @@ class _OversizedRawExtractor:
 
 
 class _SmallChunker:
-    async def chunk(self, pages: list[Page]) -> list[Chunk]:
+    async def chunk(self, pages: list[Page]):
         page = pages[0]
-        return [Chunk("useful", 1, page.url, page.title, 0, page.source_id)]
+        return pipeline_types.ChunkOutcome(
+            [Chunk("useful", 1, page.url, page.title, 0, page.source_id)]
+        )
 
 
 def test_raw_markdown_has_an_independent_item_and_byte_budget():
