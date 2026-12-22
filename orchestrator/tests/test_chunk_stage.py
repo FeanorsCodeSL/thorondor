@@ -86,7 +86,7 @@ def _deps(texts, timeout_s=CHUNK_TIMEOUT_S):
 def test_search_answers_with_the_pages_that_were_split_before_the_deadline():
     deps = _deps({"one": "first good page", "two": "slow page", "three": "second good page"})
 
-    response, _elapsed_s = run_in_virtual_time(run_search(SearchRequest(query="x"), deps))
+    response, _elapsed_s = run_in_virtual_time(run_search, SearchRequest(query="x"), deps)
 
     assert sorted(passage.text for passage in response.passages) == [
         "first good page",
@@ -108,7 +108,7 @@ def test_search_keeps_the_page_beside_a_slow_a_refused_and_a_malformed_one():
         }
     )
 
-    response, _elapsed_s = run_in_virtual_time(run_search(SearchRequest(query="x"), deps))
+    response, _elapsed_s = run_in_virtual_time(run_search, SearchRequest(query="x"), deps)
 
     assert [passage.text for passage in response.passages] == ["good page"]
     assert response.stats.pages_unchunked == 3
@@ -127,7 +127,7 @@ def test_search_fails_with_the_reason_when_no_page_was_split(texts, reason):
     deps = _deps({f"page{index}": text for index, text in enumerate(texts)})
 
     with pytest.raises(SearchDependencyUnavailable) as exc_info:
-        run_in_virtual_time(run_search(SearchRequest(query="x"), deps))
+        run_in_virtual_time(run_search, SearchRequest(query="x"), deps)
 
     assert exc_info.value.dependency == "chunker"
     assert exc_info.value.reason == reason

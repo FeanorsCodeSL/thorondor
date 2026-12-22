@@ -409,7 +409,7 @@ def test_deadline_keeps_the_pages_that_were_split_in_time():
     chunker = _client(handler, concurrency=2, timeout_s=CHUNK_TIMEOUT_S)
     names = ["first", "stuck-one", "second", "stuck-two", "waiting"]
 
-    outcome, elapsed_s = run_in_virtual_time(chunker.chunk([_page(name) for name in names]))
+    outcome, elapsed_s = run_in_virtual_time(chunker.chunk, [_page(name) for name in names])
 
     assert [chunk.text for chunk in outcome.chunks] == ["first", "second"]
     assert outcome.pages_unchunked == 3
@@ -488,7 +488,7 @@ def test_slow_refused_and_malformed_pages_leave_the_passages_of_the_fourth():
     chunker = _client(_slow_refused_or_malformed, timeout_s=CHUNK_TIMEOUT_S)
     names = ["slow", "refused", "malformed", "good"]
 
-    outcome, _elapsed_s = run_in_virtual_time(chunker.chunk([_page(name) for name in names]))
+    outcome, _elapsed_s = run_in_virtual_time(chunker.chunk, [_page(name) for name in names])
 
     assert [chunk.text for chunk in outcome.chunks] == ["good"]
     assert outcome.pages_unchunked == 3
@@ -499,7 +499,7 @@ def test_call_fails_with_timeout_when_the_deadline_ends_it_without_chunks():
     pages = [_page(name) for name in ("slow", "refused", "malformed")]
 
     with pytest.raises(ChunkerUnavailable) as exc_info:
-        run_in_virtual_time(chunker.chunk(pages))
+        run_in_virtual_time(chunker.chunk, pages)
 
     assert exc_info.value.reason == "timeout"
 
@@ -508,7 +508,7 @@ def test_call_without_chunks_before_the_deadline_is_no_timeout():
     chunker = _client(_slow_refused_or_malformed, timeout_s=CHUNK_TIMEOUT_S)
 
     with pytest.raises(ChunkerUnavailable) as exc_info:
-        run_in_virtual_time(chunker.chunk([_page("refused"), _page("malformed")]))
+        run_in_virtual_time(chunker.chunk, [_page("refused"), _page("malformed")])
 
     assert exc_info.value.reason != "timeout"
 
@@ -545,7 +545,7 @@ def test_cancelled_call_stops_its_open_requests():
         with pytest.raises(asyncio.CancelledError):
             await call
 
-    run_in_virtual_time(exercise())
+    run_in_virtual_time(exercise)
 
     assert sorted(cancelled) == ["first", "second"]
 

@@ -1,36 +1,53 @@
 import asyncio
 import selectors
+import time
+from collections.abc import Awaitable, Callable
+from typing import TypeVar
+
+import anyio
+import pytest
+
+Result = TypeVar("Result")
 
 
-class _InstantSelector(selectors.DefaultSelector):
-    def __init__(self):
-        super().__init__()
+class VirtualClock:
+    def __init__(self) -> None:
         self.now = 0.0
 
-    def select(self, timeout=None):
+    def __call__(self) -> float:
+        return self.now
+
+
+class _TimeSkippingSelector(selectors.DefaultSelector):
+    def __init__(self, clock: VirtualClock) -> None:
+        super().__init__()
+        self._clock = clock
+
+    def select(self, timeout: float | None = None):
         events = super().select(0)
-        if not events and timeout is None:
-            raise RuntimeError("every task waits for an event that nothing will set")
-        if not events:
-            self.now += timeout
+        if events or timeout == 0:
+            return events
+        if timeout is None:
+            raise RuntimeError("every task waits and no timer is pending")
+        self._clock.now += timeout
         return events
 
 
-class _VirtualTimeLoop(asyncio.SelectorEventLoop):
-    def __init__(self):
-        self._instant_selector = _InstantSelector()
-        super().__init__(self._instant_selector)
-
-    def time(self):
-        return self._instant_selector.now
-
-
-def run_in_virtual_time(coroutine):
-    async def measured():
-        loop = asyncio.get_running_loop()
-        started = loop.time()
-        result = await coroutine
-        return result, loop.time() - started
-
-    with asyncio.Runner(loop_factory=_VirtualTimeLoop) as runner:
-        return runner.run(measured())
+def run_in_virtual_time(
+    function: Callable[..., Awaitable[Result]],
+    *args: object,
+) -> tuple[Result, float]:
+    clock = VirtualClock()
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(time, "monotonic", clock)
+        patch.setattr(time, "perf_counter", clock)
+        result = anyio.run(
+            function,
+            *args,
+            backend_options={
+                "loop_factory": lambda: asyncio.SelectorEventLoop(
+                    _TimeSkippingSelector(clock)
+                )
+            },
+        )
+    return result, clock.now
