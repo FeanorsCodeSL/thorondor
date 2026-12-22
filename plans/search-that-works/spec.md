@@ -115,11 +115,12 @@ Sources are SearXNG engines, asked by name:
 ### Identity
 
 - `ContentExtractor.fetch` takes `FetchOptions` from `orchestrator/types.py` with `identity`, `settle_s` and `allow_site_api`. `identity` is required and is `REQUESTED_PAGE` or `SITE_CRAWLER`.
-- `REQUESTED_PAGE`: pages of a search and of a known-URL fetch, and the browser backup. The request names no user agent, so the page opens with the browser's own, and `check_robots_txt` is `false`.
+- `REQUESTED_PAGE`: pages of a search and of a known-URL fetch, and the browser backup. The request names no user agent, so Crawl4AI sends its default, which is the name of an ordinary Chrome in the version of the Chromium it contains, and `check_robots_txt` is `false`.
 - `SITE_CRAWLER`: site map, site crawl, crawl jobs, and the `robots.txt` and sitemap files they read. The request keeps `CRAWLER_USER_AGENT`, and `check_robots_txt` follows `CRAWL_RESPECT_ROBOTS_TXT`. With `true`, the default, Crawl4AI refuses a forbidden page, the first one included, before it opens it. The robots policy of the site crawl stays as it is.
 - `CRAWL_RESPECT_ROBOTS_TXT` no longer affects a requested page, and the page cache reads no robots rules for one. Its URL check stays.
 - This is the owner's access policy for single pages. It is not what ended the refusals of the search engines.
-- No proxy pool, no solving of challenges, no invented identity: the browser says what it is.
+- `settle_s` is sent as `delay_before_return_html` and comes out of the time of the page: `page_timeout` is the smaller of `CRAWL_PAGE_TIMEOUT_S` and the remaining batch time minus `settle_s` minus one second, and a URL with less than two seconds plus `settle_s` left is not sent.
+- No proxy pool, no solving of challenges, and no user agent that Thorondor makes up, rotates or takes from a caller.
 - New: `0238`, two identities, replaces `0202` and `0204`. `0222` loses its robots part.
 
 ### Topics and machine-readable addresses
