@@ -33,6 +33,6 @@ Run the [Gate 1 commands](docs/agents/verify.md#gate-1-deterministic-checks-refe
 
 ## Propose it
 
-Open a pull request against `main` that says what changes for a person who uses Thorondor, which commands you ran, and whether the change affects a license, a model or a deployment. [Commits and pull requests](docs/specification/engineering/README.md#commits-and-pull-requests) has the rules, and the one about authors applies to every commit.
+Start your branch from `dev` and open a pull request against `dev` that says what changes for a person who uses Thorondor, which commands you ran, and whether the change affects a license, a model or a deployment. [Commits and pull requests](docs/specification/engineering/README.md#commits-and-pull-requests) has the rules, and the one about authors applies to every commit.
 
 Never describe a weakness that someone could exploit in an issue, a commit or a pull request. Report it as the [security policy](SECURITY.md#reporting-a-vulnerability) says.

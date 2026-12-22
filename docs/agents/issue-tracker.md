@@ -43,7 +43,7 @@ An active effort keeps its working documents under `plans/<slug>/`:
 
 ## Proof Bundles and pull requests
 
-- Pull requests target `main` and open as Drafts.
+- Pull requests target `dev`, the branch that collects the work of every plan, and open as Drafts. A new branch starts from `dev`.
 - The Glass-Box Proof Bundle is posted on each delivered ticket and on the pull request.
-- A delivery pull request carries `Closes #<ticket>` for every delivered issue and `Closes FeanorsCodeSL/company#<epic>` when it completes the Epic.
-- Merging or closing a pull request, pushing to `main` and deleting a remote branch need an explicit instruction from the repository owner for that action.
+- A delivery pull request carries `Closes #<ticket>` for every delivered issue and `Closes FeanorsCodeSL/company#<epic>` when it completes the Epic. GitHub acts on these lines only when a pull request merges into the default branch, `main`: after a merge into `dev`, close the delivered issues and move them to `Done` by hand.
+- Merging or closing a pull request, pushing to `main` or `dev` and deleting a remote branch need an explicit instruction from the repository owner for that action.
