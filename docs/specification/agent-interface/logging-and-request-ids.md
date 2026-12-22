@@ -70,6 +70,7 @@ One line at `WARNING` when the `/config` of SearXNG does not list a source that 
 
 - The orchestrator's own events hold no query text and no page text.
 - The `httpx` logger writes the URL of each request at `INFO`. The URL of a SearXNG request holds the query, so at `LOG_LEVEL=INFO` the query text is in the log. Set `LOG_LEVEL=WARNING` to leave out these lines, `search_completed` and `discovery_request`.
+- The log of the Crawl4AI container names each address it opens. The address that the [browser backup](../search/browser-backup.md) opens holds the query.
 
 ## Adding an event field
 

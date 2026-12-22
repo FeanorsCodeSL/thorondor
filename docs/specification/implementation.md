@@ -18,6 +18,7 @@ Source path → owning capability. `KB-MAP` fails when a path that a `source_are
 | `orchestrator/evidence_metadata.py` | [Search](search/README.md) |
 | `orchestrator/clients/planner.py` | [Search](search/README.md) |
 | `orchestrator/clients/searxng_client.py` | [Search](search/README.md) |
+| `orchestrator/clients/browser_discovery.py` | [Search](search/README.md) |
 | `orchestrator/clients/chunker_client.py` | [Search](search/README.md) |
 | `orchestrator/clients/reranker_client.py` | [Search](search/README.md) |
 | `searxng` | [Search](search/README.md) |

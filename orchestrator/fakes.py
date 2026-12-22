@@ -480,6 +480,7 @@ def deps(**overrides) -> PipelineDeps:
         "planner": FakePlanner(),
         "discovery": FakeDiscovery(),
         "source_schedule": FakeSourceSchedule(),
+        "discovery_backup": None,
         "selector": SelectionPolicyImpl(),
         "extractor": FakeExtractor(),
         "structured_extractor": DisabledStructuredExtractor(),

@@ -132,6 +132,21 @@ def test_transport_failure_does_not_expose_internal_url_or_query():
     assert "searxng" not in str(exc.value)
 
 
+@pytest.mark.parametrize(
+    "address", ["https://[half/page", "https://a.test:port/page", "https://a\u2100.test/"]
+)
+def test_result_with_an_address_that_cannot_be_read_is_left_out(address):
+    outcome = search(
+        results(
+            {"url": "https://a.test/1", "engine": "engine-a"},
+            {"url": address, "engine": "engine-a"},
+            {"url": "https://a.test/2", "engine": "engine-a"},
+        )
+    )
+
+    assert [result.url for result in outcome.results] == ["https://a.test/1", "https://a.test/2"]
+
+
 def test_zero_scores_fall_back_to_rank_order():
     out = search(
         results(

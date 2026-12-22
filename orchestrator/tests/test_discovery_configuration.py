@@ -1,18 +1,39 @@
+import contextlib
 import re
 import time
+from dataclasses import replace
+from ipaddress import ip_address
 from pathlib import Path
 
+import anyio
 import httpx
 import pytest
 import yaml
 
+from orchestrator import fakes
 from orchestrator.models import SearchRequest
-from orchestrator.pipeline import build_deps_from_settings, run_search
+from orchestrator.pipeline import (
+    SearchDependencyUnavailable,
+    build_deps_from_settings,
+    run_search,
+)
 from orchestrator.settings import load_settings
+from orchestrator.tests.crawl4ai_stub import RESULT_PAGE_ADDRESS
+from orchestrator.tests.duckduckgo_stub import (
+    BROWSER_BACKUP,
+    opened_result_pages,
+    page_of,
+    shown,
+    stubbed_browser_page,
+)
 from orchestrator.tests.searxng_stub import (
+    CLOCK_TOLERANCE_S,
+    NEVER,
     QUESTION,
     StubbedEngine,
     StubbedSearxng,
+    on_topic,
+    urls_of,
     web_result,
 )
 from orchestrator.tests.test_settings import load_shipped_settings
@@ -39,6 +60,8 @@ SUSPENDED_TIMES = {
     "cf_SearxEngineAccessDenied",
     "recaptcha_SearxEngineCaptcha",
 }
+PRIVATE_HOST = "intranet.test"
+FOUND_BY_THE_BROWSER = on_topic("browser", QUESTION, 3)
 SEARXNG_IMAGE_COPIES = (
     ".env.example",
     ".env.production.example",
@@ -131,19 +154,41 @@ def searxng():
 
 
 @pytest.fixture
-def start_service(monkeypatch, tmp_path, searxng):
+def crawl4ai():
+    return stubbed_browser_page(shown(page_of(FOUND_BY_THE_BROWSER)))
+
+
+@pytest.fixture
+def http_clients():
+    return []
+
+
+@pytest.fixture
+def start_service(monkeypatch, tmp_path, searxng, crawl4ai, http_clients):
+    async def answer(request):
+        return await (crawl4ai if request.url.host == "crawl4ai" else searxng)(request)
+
     class StubbedAsyncClient(httpx.AsyncClient):
         def __init__(self, *_args, **_kwargs):
-            super().__init__(transport=httpx.MockTransport(searxng))
+            super().__init__(transport=httpx.MockTransport(answer))
+            http_clients.append(self)
 
     monkeypatch.setattr(httpx, "AsyncClient", StubbedAsyncClient)
+    monkeypatch.setattr(
+        "orchestrator.url_safety.resolve_host_ips",
+        lambda host: [ip_address("10.0.0.7" if host == PRIVATE_HOST else "93.184.216.34")],
+    )
     load_shipped_settings(monkeypatch, (".env.example",))
     monkeypatch.setenv("DISCOVERY_STATE_PATH", str(tmp_path / "state" / "discovery.sqlite3"))
 
     def start(**values: str):
         for name, value in values.items():
             monkeypatch.setenv(name, value)
-        return build_deps_from_settings(load_settings())
+        return replace(
+            build_deps_from_settings(load_settings()),
+            chunker=fakes.FakeChunker(),
+            reranker=fakes.FakeReranker(),
+        )
 
     return start
 
@@ -199,3 +244,135 @@ def test_pause_setting_reaches_the_schedule(start_service):
     reservation, _ = run_in_virtual_time(deps.source_schedule.reserve, ["yahoo"], 400)
 
     assert reservation is None
+
+
+def cited_urls(response):
+    return {citation.url for citation in response.citations}
+
+
+def test_shipped_configuration_asks_the_browser_when_searxng_is_stopped(
+    searxng, crawl4ai, start_service
+):
+    searxng.is_down = True
+
+    response = search_once(start_service())
+
+    assert len(opened_result_pages(crawl4ai)) == 1
+    assert cited_urls(response) == urls_of(FOUND_BY_THE_BROWSER)
+
+
+@pytest.mark.parametrize("is_enabled", [True, False])
+def test_browser_backup_setting_decides_whether_the_browser_is_a_source(
+    searxng, crawl4ai, start_service, is_enabled
+):
+    for name in ("duckduckgo", "yahoo", "seznam"):
+        del searxng.engines[name]
+    searxng.engines["mwmbl"].results = searxng.engines["mwmbl"].results[:2]
+    deps = start_service(DISCOVERY_BROWSER_BACKUP_ENABLED=str(is_enabled).lower())
+
+    response = search_once(deps)
+
+    names = {source.name for source in deps.source_schedule.sources}
+    assert len(opened_result_pages(crawl4ai)) == is_enabled
+    assert (BROWSER_BACKUP in names) is is_enabled
+    assert {item.engine for item in response.stats.engine_contributions} == (
+        {"mwmbl", BROWSER_BACKUP} if is_enabled else {"mwmbl"}
+    )
+
+
+def test_search_fails_when_searxng_is_stopped_and_the_backup_is_off(
+    searxng, crawl4ai, start_service
+):
+    searxng.is_down = True
+
+    with pytest.raises(SearchDependencyUnavailable):
+        search_once(start_service(DISCOVERY_BROWSER_BACKUP_ENABLED="false"))
+
+    assert crawl4ai.addresses == []
+
+
+def test_service_without_the_backup_leaves_the_whole_time_to_searxng(searxng, start_service):
+    for engine in searxng.engines.values():
+        engine.seconds = NEVER
+    deps = start_service(DISCOVERY_BROWSER_BACKUP_ENABLED="false")
+
+    async def scenario():
+        with contextlib.suppress(SearchDependencyUnavailable):
+            await run_search(SearchRequest(query=QUESTION), deps)
+
+    _, ended_at = run_in_virtual_time(scenario)
+
+    assert ended_at == pytest.approx(30, abs=CLOCK_TOLERANCE_S)
+
+
+@pytest.mark.parametrize(
+    "lists",
+    [
+        {"DOMAIN_BLOCKLIST": "duckduckgo.com"},
+        {
+            "ALLOWLIST_ONLY": "true",
+            "DOMAIN_ALLOWLIST": ",".join(f"browser-{index}.test" for index in range(3)),
+        },
+    ],
+    ids=["blocklist", "allowlist"],
+)
+def test_domain_lists_do_not_refuse_the_result_page(searxng, crawl4ai, start_service, lists):
+    searxng.is_down = True
+    crawl4ai.answers = {
+        RESULT_PAGE_ADDRESS: shown(
+            page_of(FOUND_BY_THE_BROWSER), redirected_url=f"{RESULT_PAGE_ADDRESS}?q=heat&t=h_"
+        )
+    }
+
+    response = search_once(start_service(**lists))
+
+    assert cited_urls(response) == urls_of(FOUND_BY_THE_BROWSER)
+
+
+def test_domain_lists_decide_about_the_results_of_the_browser(searxng, crawl4ai, start_service):
+    searxng.is_down = True
+
+    response = search_once(start_service(DOMAIN_BLOCKLIST="browser-0.test"))
+
+    assert cited_urls(response) == urls_of(FOUND_BY_THE_BROWSER[1:])
+    assert FOUND_BY_THE_BROWSER[0]["url"] not in crawl4ai.addresses
+
+
+def test_result_of_the_browser_at_a_private_address_is_not_opened(
+    searxng, crawl4ai, start_service
+):
+    searxng.is_down = True
+    private = web_result(f"https://{PRIVATE_HOST}/heat", QUESTION)
+    crawl4ai.answers = {
+        RESULT_PAGE_ADDRESS: shown(page_of([private, *FOUND_BY_THE_BROWSER]))
+    }
+
+    response = search_once(start_service())
+
+    assert cited_urls(response) == urls_of(FOUND_BY_THE_BROWSER)
+    assert private["url"] not in crawl4ai.addresses
+
+
+def test_result_page_that_leads_to_a_private_address_is_not_read(
+    searxng, crawl4ai, start_service
+):
+    searxng.is_down = True
+    crawl4ai.answers = {
+        RESULT_PAGE_ADDRESS: shown(
+            page_of(FOUND_BY_THE_BROWSER), redirected_url=f"https://{PRIVATE_HOST}/"
+        )
+    }
+
+    with pytest.raises(SearchDependencyUnavailable):
+        search_once(start_service())
+
+    assert crawl4ai.addresses == [RESULT_PAGE_ADDRESS]
+
+
+def test_service_that_stops_closes_every_http_client(start_service, http_clients):
+    deps = build_deps_from_settings(load_settings())
+
+    anyio.run(deps.aclose)
+
+    assert http_clients
+    assert all(client.is_closed for client in http_clients)
