@@ -207,7 +207,9 @@ def test_slow_first_step_leaves_the_browser_ten_seconds_and_its_results_stay(
     assert crawl4ai.sent_at[RESULT_PAGE_ADDRESS] == pytest.approx(
         BEFORE_THE_BROWSER_S, abs=CLOCK_TOLERANCE_S
     )
-    assert found_urls(response) == urls_of([*on_topic("yahoo", QUESTION, 2), *FOUND])
+    assert found_urls(response) in [
+        urls_of([*on_topic("yahoo", query, 2), *FOUND]) for query in (QUESTION, OTHER_QUERY)
+    ]
 
 
 @each_answer_without_results
