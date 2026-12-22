@@ -108,6 +108,9 @@ Sources are SearXNG engines, asked by name:
 
 - `BrowserDiscovery` in the new `orchestrator/clients/browser_discovery.py` opens `https://duckduckgo.com/?ia=web&q=<query>` through the Crawl4AI client with the identity of a requested page, lets the page settle for two seconds, and reads the result links with `HTMLParser`. It adds `df` for `freshness`.
 - It is the source `duckduckgo-browser`, with a pause of 30 seconds. A refusal of the source `duckduckgo` does not rest it: a real browser got answers while the normal way was refused. A refusal of the browser, which is the outcome `challenge` or `rate_limited`, rests both. Thorondor never answers a challenge.
+- Only results of the web are read, no advertisement and no link to DuckDuckGo itself. A page that asks for a proof counts as `challenge`, also when Crawl4AI reports it as content. A page without the area of the results is the failure `malformed_response`; an area without results is an empty answer.
+- While the backup can be asked, step 2 leaves out the engines of its provider, because the same engine would get the same question twice. The time kept for the backup is ten seconds, or a third of `DISCOVERY_TIMEOUT_S` when that is less.
+- The operator's domain lists decide about its results, not about the result page itself.
 - Results pass the same URL check and off-topic check as all others, with rank scores ([0111](../../docs/adr/0111-a-missing-score-becomes-a-rank-score.md)).
 - When SearXNG does not answer, the browser backup is still asked. The search fails with `discovery` unavailable only when that brings nothing either.
 - `DISCOVERY_BROWSER_BACKUP_ENABLED=false` turns it off.
