@@ -3,7 +3,7 @@
 
 How one query becomes the sub-queries that discovery sends to SearXNG. Read this page before you change a planner or a sub-query limit.
 
-A **planner** implements `QueryPlanner` of `orchestrator/interfaces.py`: `plan(query)` returns a list of strings. `build_deps_from_settings` in `orchestrator/pipeline.py` chooses one at startup:
+A **planner** implements `QueryPlanner` of `orchestrator/interfaces.py`: `plan(query)` returns a list of strings. `build_deps_from_settings` in `orchestrator/pipeline_seams.py` chooses one at startup:
 
 | Condition | Planner | Result |
 |---|---|---|

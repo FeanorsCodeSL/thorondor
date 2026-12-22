@@ -1,6 +1,7 @@
 """Deterministic fakes for orchestrator tests."""
 import asyncio
 from collections.abc import Sequence
+from typing import Any
 
 from .assembly import ResultAssemblerImpl
 from .clients.chunker_client import ChunkerUnavailable
@@ -26,6 +27,7 @@ from .types import (
     DiscoveryEngineFailure,
     DiscoveryOutcome,
     DiscoveryResult,
+    FetchOptions,
     FetchStageOutcome,
     Page,
     PrefilteredChunks,
@@ -40,7 +42,7 @@ FAKE_ARTICLE_URL = "https://a.test/article"
 FAKE_RERANKER_VERSION = "fake-reranker@1"
 
 
-def _fake_extract(html: str, **_kwargs) -> str:
+def _fake_extract(html: str, **_kwargs: object) -> str:
     return html
 
 
@@ -49,7 +51,7 @@ async def _async_boundary() -> None:
 
 
 class FakePlanner:
-    def __init__(self):
+    def __init__(self) -> None:
         self.called = False
 
     async def plan(self, query: str) -> list[str]:
@@ -77,7 +79,7 @@ class DownPlanner:
 
 
 class FakeSourceSchedule:
-    def __init__(self):
+    def __init__(self) -> None:
         self.sources = (Source("fake", "open", pause_s=0),)
 
     async def reserve(self, names: Sequence[str], _wait_s: float) -> Reservation | None:
@@ -107,7 +109,7 @@ class _DiscoveryThatKnowsEverySource:
 
 
 class FakeDiscovery(_DiscoveryThatKnowsEverySource):
-    def __init__(self):
+    def __init__(self) -> None:
         self.freshness_seen: list[str | None] = []
 
     async def search(
@@ -192,7 +194,7 @@ class DownDiscovery(_DiscoveryThatKnowsEverySource):
 
 
 class FakeSelector:
-    def __init__(self, subset: list[DiscoveryResult] | None = None):
+    def __init__(self, subset: list[DiscoveryResult] | None = None) -> None:
         self.subset = subset
 
     def select(
@@ -241,7 +243,13 @@ class FakeExtractor:
         await _async_boundary()
         return [Page(url, url.split("//", 1)[-1], f"Markdown for {url}") for url in urls]
 
-    async def fetch(self, urls, _capabilities, _include_raw_html, _options):
+    async def fetch(
+        self,
+        urls: list[str],
+        _capabilities: frozenset[str],
+        _include_raw_html: bool,
+        _options: FetchOptions,
+    ) -> list[FetchStageOutcome]:
         pages = await self.extract(urls)
         return [
             FetchStageOutcome(
@@ -474,7 +482,7 @@ class DownAssembler:
         raise RuntimeError("assembler down")
 
 
-def deps(**overrides) -> PipelineDeps:
+def deps(**overrides: Any) -> PipelineDeps:
     resource_policy = overrides.pop("resource_policy", ResourcePolicy())
     values = {
         "planner": FakePlanner(),

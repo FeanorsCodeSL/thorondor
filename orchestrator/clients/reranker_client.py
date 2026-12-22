@@ -9,7 +9,7 @@ RERANKER_FLOOR_STRATEGY = "reranker-partial-floor@1"
 
 
 class RerankerUnavailable(Exception):
-    def __init__(self, message: str, telemetry: RerankerTelemetry | None = None):
+    def __init__(self, message: str, telemetry: RerankerTelemetry | None = None) -> None:
         super().__init__(message)
         self.telemetry = telemetry or RerankerTelemetry()
 
@@ -24,7 +24,7 @@ class RerankerClient:
         timeout_s: float,
         client: httpx.AsyncClient | None = None,
         api_key: str | None = None,
-    ):
+    ) -> None:
         if batch_size < 1:
             raise ValueError("batch_size must be >= 1")
         if timeout_s <= 0:
@@ -119,7 +119,7 @@ class RerankerClient:
 
     def _parse_payload(
         self,
-        payload: dict,
+        payload: dict[str, object],
         chunks: list[Chunk],
         offset: int,
         batch_len: int,

@@ -5,7 +5,7 @@ import json
 import logging
 import re
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime
 from functools import partial
@@ -31,6 +31,13 @@ from .models import (
 from .resource_policy import CapacityUnavailable, RouteDeadlineExceeded
 from .site_pipeline import CrawlOperationCancelled
 from .url_identity import dedup_key_for
+
+type ResultSink = Callable[[FetchResult], Awaitable[None]]
+type FailureSink = Callable[[str, str], Awaitable[None]]
+type CrawlJobRunner = Callable[
+    [CrawlRequest, ResultSink, FailureSink, Callable[[], bool]],
+    Awaitable[CrawlResponse],
+]
 
 logger = logging.getLogger(__name__)
 
@@ -58,7 +65,7 @@ class CrawlJobWorkerUnavailable(Exception):
 
 
 class CrawlJobApiCapacityUnavailable(Exception):
-    def __init__(self, retry_after_s: int):
+    def __init__(self, retry_after_s: int) -> None:
         super().__init__("crawl job API capacity unavailable")
         self.retry_after_s = retry_after_s
 
@@ -89,16 +96,7 @@ class CrawlJobManager:
         *,
         enabled: bool,
         store: SqliteCrawlJobStore | None,
-        runner: Callable[
-            [
-                CrawlRequest,
-                Callable[[FetchResult], Awaitable[None]],
-                Callable[[str, str], Awaitable[None]],
-                Callable[[], bool],
-            ],
-            Awaitable[CrawlResponse],
-        ]
-        | None,
+        runner: CrawlJobRunner | None,
         synchronous_max_pages: int,
         max_attempts: int,
         retry_base_s: float,
@@ -109,7 +107,7 @@ class CrawlJobManager:
         admission_wait_s: float = 1,
         admission_retry_after_s: int = 1,
         poll_interval_s: float = 0.05,
-    ):
+    ) -> None:
         self.enabled = enabled
         self.store = store
         self.runner = runner
@@ -125,7 +123,7 @@ class CrawlJobManager:
         self._api_slots = asyncio.Semaphore(max_inflight_requests)
         self._wake = asyncio.Event()
         self._closing = False
-        self._worker: asyncio.Task | None = None
+        self._worker: asyncio.Task[None] | None = None
         self._active_cancel: dict[str, asyncio.Event] = {}
         self._store_available = not enabled
 
@@ -234,7 +232,7 @@ class CrawlJobManager:
         return self.store
 
     @asynccontextmanager
-    async def _api_slot(self):
+    async def _api_slot(self) -> AsyncIterator[None]:
         try:
             await asyncio.wait_for(
                 self._api_slots.acquire(),
@@ -534,8 +532,8 @@ class CrawlJobManager:
         store: SqliteCrawlJobStore,
         current: CrawlJobRecord,
         cancel_event: asyncio.Event,
-        on_result: Callable[[FetchResult], Awaitable[None]],
-        on_failure: Callable[[str, str], Awaitable[None]],
+        on_result: ResultSink,
+        on_failure: FailureSink,
     ) -> tuple[CrawlResponse | None, bool, str, bool]:
         try:
             response = await self.runner(
@@ -567,8 +565,8 @@ class CrawlJobManager:
         store: SqliteCrawlJobStore,
         record: CrawlJobRecord,
         cancel_event: asyncio.Event,
-        on_result: Callable[[FetchResult], Awaitable[None]],
-        on_failure: Callable[[str, str], Awaitable[None]],
+        on_result: ResultSink,
+        on_failure: FailureSink,
     ) -> tuple[CrawlResponse | None, str, bool]:
         current = record
         response: CrawlResponse | None = None

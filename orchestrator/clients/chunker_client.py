@@ -7,7 +7,7 @@ from dataclasses import dataclass
 import httpx
 
 from ..observability import request_id_headers
-from ..types import Chunk, ChunkOutcome, Page
+from ..types import Chunk, ChunkOutcome, JsonValue, Page
 from ..url_identity import build_document_identity, evidence_id_for
 
 _HEADING = re.compile(r"^[ \t]{0,3}#{1,6}[ \t]+(.+)(?:\r?\n|$)")
@@ -32,7 +32,7 @@ class _ChunkContext:
 
 
 class ChunkerUnavailable(Exception):
-    def __init__(self, reason: str):
+    def __init__(self, reason: str) -> None:
         super().__init__(reason)
         self.reason = reason
 
@@ -52,7 +52,7 @@ def _text_within_limit(document: str) -> str:
     return whole_part.group() if whole_part else beginning
 
 
-def _exact_span(item: dict, document: str) -> tuple[int, int] | None:
+def _exact_span(item: dict[str, JsonValue], document: str) -> tuple[int, int] | None:
     start = item.get("start_index")
     end = item.get("end_index")
     text = item.get("text")
@@ -124,7 +124,7 @@ class ChunkerClient:
         api_key: str | None = None,
         concurrency: int = 4,
         timeout_s: float = 45.0,
-    ):
+    ) -> None:
         if concurrency < 1:
             raise ValueError("concurrency must be >= 1")
         if timeout_s <= 0:

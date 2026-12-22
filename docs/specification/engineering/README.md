@@ -6,7 +6,7 @@ How to change this repository: the rules to read for each kind of change, when t
 ## What it owns
 
 - The conventions on this page.
-- The seams of the orchestrator pipeline: `orchestrator/interfaces.py`, `orchestrator/types.py`, `orchestrator/fakes.py` and the empty package files `orchestrator/__init__.py` and `orchestrator/clients/__init__.py`.
+- The seams of the orchestrator pipeline: `orchestrator/interfaces.py`, `orchestrator/pipeline_seams.py`, `orchestrator/types.py`, `orchestrator/fakes.py` and the empty package files `orchestrator/__init__.py` and `orchestrator/clients/__init__.py`.
 - The orchestrator suite `orchestrator/tests`. [Chunking](../chunking/README.md) and [Configurator](../configurator/README.md) own the suites of their packages.
 - The checks and the workflows `.github/workflows/release-guard.yml` and `.github/workflows/sonar.yml`: [Quality checks](quality-checks.md) says what each check verifies and where it runs.
 - The [endurance check](../../agents/verify.md#endurance-check) of a running deployment: `scripts/endurance.py`.
@@ -54,7 +54,8 @@ The row "Any change" applies to every change, together with the row of its kind.
 ### Pipeline seams
 
 - `orchestrator/interfaces.py` holds one small `Protocol` per replaceable part: `QueryPlanner`, `SearchDiscovery`, `DiscoverySchedule`, `DiscoveryBackup`, `SelectionPolicy`, `ContentExtractor`, `StructuredDataExtractor`, `PageCacheRepository`, `MarkdownCleaner`, `SemanticChunker`, `CandidatePrefilter`, `Reranker` and `ResultAssembler`. Decision 0900 in [Architectural decisions](#architectural-decisions) has the reason.
-- `PipelineDeps` in `orchestrator/pipeline.py` carries one object per seam. `build_deps_from_settings` in the same file builds the production objects, and `deps(**overrides)` in `orchestrator/fakes.py` builds the test objects.
+- `PipelineDeps` in `orchestrator/pipeline.py` carries one object per seam. `build_deps_from_settings` in `orchestrator/pipeline_seams.py` builds the production objects, and `deps(**overrides)` in `orchestrator/fakes.py` builds the test objects.
+- `DiscoveryDeps` and `SourceDeps` in `orchestrator/discovery_stage.py` and `OperatorDomainLists` in `orchestrator/selection.py` name the fields of `PipelineDeps` that those stages read. A caller that is not the pipeline, such as `orchestrator/discovery_check.py`, passes an object with only these fields.
 - `orchestrator/fakes.py` holds deterministic fakes. The prefix says how a fake behaves: `Fake` succeeds, `Empty` returns nothing, `Partial` returns part of the result, and `Down` raises.
 - `scripts/mcp_conformance_server.py` serves the same fakes, so a change to a fake also changes the MCP conformance run and the [application with faked dependencies](../../agents/verify.md#application-with-faked-dependencies).
 - No type checker runs in this repository. A fake or an implementation that does not match its `Protocol` fails only in a test that calls it.

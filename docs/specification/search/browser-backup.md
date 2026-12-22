@@ -3,7 +3,7 @@
 
 How a search asks DuckDuckGo in a real browser when its other sources bring too little: when the browser is asked, which page it opens, what is read from that page, and what a failure does. Read this page before you change `orchestrator/clients/browser_discovery.py` or `DISCOVERY_BROWSER_BACKUP_ENABLED`.
 
-The backup is the [source](discovery-and-engines.md#sources) `duckduckgo-browser`, `BROWSER_SOURCE` in `orchestrator/source_schedule.py`. Its provider is `duckduckgo`, so the two share one open request and one pause. With `DISCOVERY_BROWSER_BACKUP_ENABLED=true`, `build_deps_from_settings` in `orchestrator/pipeline.py` adds the source to the schedule and passes a `BrowserDiscovery` to the discovery stage. With `false`, the source does not exist, and the other steps have the whole `DISCOVERY_TIMEOUT_S`.
+The backup is the [source](discovery-and-engines.md#sources) `duckduckgo-browser`, `BROWSER_SOURCE` in `orchestrator/source_schedule.py`. Its provider is `duckduckgo`, so the two share one open request and one pause. With `DISCOVERY_BROWSER_BACKUP_ENABLED=true`, `build_deps_from_settings` in `orchestrator/pipeline_seams.py` adds the source to the schedule and passes a `BrowserDiscovery` to the discovery stage. With `false`, the source does not exist, and the other steps have the whole `DISCOVERY_TIMEOUT_S`.
 
 ## When it is asked
 

@@ -12,11 +12,8 @@ import yaml
 
 from orchestrator import fakes
 from orchestrator.models import SearchRequest
-from orchestrator.pipeline import (
-    SearchDependencyUnavailable,
-    build_deps_from_settings,
-    run_search,
-)
+from orchestrator.pipeline import SearchDependencyUnavailable, run_search
+from orchestrator.pipeline_seams import build_deps_from_settings
 from orchestrator.settings import load_settings
 from orchestrator.tests.crawl4ai_stub import RESULT_PAGE_ADDRESS
 from orchestrator.tests.duckduckgo_stub import (

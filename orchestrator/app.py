@@ -1,12 +1,14 @@
 """FastAPI app for Thorondor."""
 import asyncio
 import json
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
 from contextlib import asynccontextmanager, suppress
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
 from mcp_types import HEADER_MISMATCH
+from pydantic import BaseModel
 
 from . import resource_policy as resource_policy_module
 from .crawl_job_store import (
@@ -43,9 +45,10 @@ from .models import (
     SearchResponse,
 )
 from .observability import configure_json_logging, new_request_id, reset_request_id, set_request_id
-from .pipeline import SearchDependencyUnavailable, build_deps_from_settings, run_search
+from .pipeline import PipelineDeps, SearchDependencyUnavailable, run_search
+from .pipeline_seams import build_deps_from_settings
 from .resource_policy import CapacityUnavailable, RouteDeadlineExceeded
-from .settings import load_settings
+from .settings import Settings, load_settings
 from .site_pipeline import run_crawl, run_map
 
 ResourcePolicy = resource_policy_module.ResourcePolicy
@@ -53,7 +56,7 @@ RuntimeAdmission = resource_policy_module.RuntimeAdmission
 
 
 @asynccontextmanager
-async def lifespan(_app: FastAPI):
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     runtime_deps = get_deps()
     try:
         await runtime_deps.start()
@@ -64,8 +67,8 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="thorondor", lifespan=lifespan, redirect_slashes=False)
-deps = None
-settings = None
+deps: PipelineDeps | None = None
+settings: Settings | None = None
 
 
 def _normalize_mcp_request(request: Request) -> bool:
@@ -153,7 +156,10 @@ async def _transport_preflight_response(
 
 
 @app.middleware("http")
-async def route_mcp_without_redirect(request: Request, call_next):
+async def route_mcp_without_redirect(
+    request: Request,
+    call_next: Callable[[Request], Awaitable[Response]],
+) -> Response:
     is_mcp_request = _normalize_mcp_request(request)
     request_id = request.headers.get("X-Request-ID") or new_request_id()
     token = set_request_id(request_id)
@@ -167,7 +173,7 @@ async def route_mcp_without_redirect(request: Request, call_next):
         reset_request_id(token)
 
 
-def get_settings():
+def get_settings() -> Settings:
     global settings
     if settings is None:
         settings = load_settings()
@@ -175,7 +181,7 @@ def get_settings():
     return settings
 
 
-def get_deps():
+def get_deps() -> PipelineDeps:
     global deps
     if deps is None:
         deps = build_deps_from_settings(get_settings())
@@ -220,7 +226,11 @@ async def _wait_for_disconnect(request: Request) -> None:
         await asyncio.sleep(0.05)
 
 
-async def _run_http_operation(request: Request, operation, response_type):
+async def _run_http_operation[ResponseT: BaseModel](
+    request: Request,
+    operation: Coroutine[Any, Any, ResponseT],
+    response_type: type[ResponseT],
+) -> ResponseT:
     task = asyncio.create_task(operation)
     disconnect = asyncio.create_task(_wait_for_disconnect(request))
     try:
@@ -453,8 +463,8 @@ async def cancel_crawl_job(
         raise _job_error(exc) from exc
 
 
-@app.get("/health")
-async def health():
+@app.get("/health", response_model=None)
+async def health() -> dict[str, str]:
     return {"status": "ok"}
 
 app.mount("/mcp", mcp_http_app)

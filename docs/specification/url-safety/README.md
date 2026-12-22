@@ -25,8 +25,8 @@ Which addresses Thorondor may contact, how it identifies a URL, and which networ
 | Change | Start in |
 |---|---|
 | An address rule, or the way a host is resolved | `orchestrator/url_safety.py`, and the copy of the rule in `ssrf-proxy/proxy.py` |
-| Where the check runs before a fetch | `build_deps_from_settings` in `orchestrator/pipeline.py`, `orchestrator/fetch_pipeline.py`, `orchestrator/site_pipeline.py` |
-| A domain rule | `domain_lists` in `orchestrator/selection.py`, and `_operator_domain_allows` in `orchestrator/pipeline.py` |
+| Where the check runs before a fetch | `build_deps_from_settings` in `orchestrator/pipeline_seams.py`, `orchestrator/fetch_pipeline.py`, `orchestrator/site_pipeline.py` |
+| A domain rule | `domain_lists` in `orchestrator/selection.py`, and `_operator_domain_allows` in `orchestrator/pipeline_seams.py` |
 | The final-URL check | `_has_unsafe_final_url` in `orchestrator/clients/crawl4ai_client.py` |
 | A URL key | `orchestrator/url_identity.py` |
 | A network or a network member | `docker-compose.yml`, `thorondor_cli/assets/docker-compose.yml` and `docker-compose.production.yml` together |
@@ -39,7 +39,7 @@ Which addresses Thorondor may contact, how it identifies a URL, and which networ
 | Behavior | Implementation | Tests |
 |---|---|---|
 | [Address policy](address-policy.md) | `orchestrator/url_safety.py` | `orchestrator/tests/test_url_safety_async.py`, `orchestrator/tests/test_pipeline.py`, `orchestrator/tests/test_fetch_pipeline.py`, `orchestrator/tests/test_site_pipeline.py` |
-| [Domain lists](domain-lists.md) | `orchestrator/pipeline.py`, `orchestrator/selection.py` | `orchestrator/tests/test_pipeline.py`, `orchestrator/tests/test_selection.py`, `orchestrator/tests/test_settings.py` |
+| [Domain lists](domain-lists.md) | `orchestrator/pipeline_seams.py`, `orchestrator/selection.py` | `orchestrator/tests/test_pipeline.py`, `orchestrator/tests/test_selection.py`, `orchestrator/tests/test_settings.py` |
 | [Final-URL check](final-url-check.md) | `orchestrator/clients/crawl4ai_client.py`, `orchestrator/site_pipeline.py`, `orchestrator/fetch_pipeline.py` | `orchestrator/tests/test_crawl4ai_client.py`, `orchestrator/tests/test_site_pipeline.py`, `orchestrator/tests/test_page_cache.py` |
 | [URL identity](url-identity.md) | `orchestrator/url_identity.py` | `orchestrator/tests/test_url_identity.py`, `orchestrator/tests/test_crawl_policy.py` |
 | [Networks](networks.md) | `docker-compose.yml`, `thorondor_cli/assets/docker-compose.yml`, `docker-compose.production.yml` | The release guard, and the Compose renders of the [Gate 1 commands](../../agents/verify.md#gate-1-deterministic-checks-reference) |

@@ -5,13 +5,14 @@ import time
 import unicodedata
 from collections import Counter, defaultdict
 from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from inspect import isawaitable
+from typing import Protocol
 from urllib.parse import unquote
 
 from .clients.searxng_client import DiscoveryUnavailable
-from .interfaces import DiscoveryBackup, DiscoverySchedule
+from .interfaces import DiscoveryBackup, DiscoverySchedule, SearchDiscovery
 from .merge import merge_dedup
 from .models import (
     EngineContribution,
@@ -23,7 +24,8 @@ from .models import (
 )
 from .normalize import normalize_url, truncate_utf8
 from .observability import query_hash
-from .selection import domain_lists, within_domain_lists
+from .resource_policy import ResourcePolicy
+from .selection import OperatorDomainLists, domain_lists, within_domain_lists
 from .source_schedule import Reservation, SourceGroup, provider_of
 from .types import DiscoveryEngineFailure, DiscoveryOutcome, DiscoveryResult
 
@@ -47,8 +49,26 @@ WORD = re.compile(r"[^\W\d_]{4,}")
 logger = logging.getLogger(__name__)
 
 
+class SourceDeps(Protocol):
+    @property
+    def discovery(self) -> SearchDiscovery: ...
+
+    @property
+    def source_schedule(self) -> DiscoverySchedule: ...
+
+
+class DiscoveryDeps(SourceDeps, OperatorDomainLists, Protocol):
+    @property
+    def resource_policy(self) -> ResourcePolicy: ...
+
+    @property
+    def url_safety(
+        self,
+    ) -> Callable[[list[DiscoveryResult]], list[DiscoveryResult] | Awaitable[list[DiscoveryResult]]]: ...
+
+
 class SearchDependencyUnavailable(Exception):
-    def __init__(self, dependency: str, reason: str):
+    def __init__(self, dependency: str, reason: str) -> None:
         super().__init__(reason)
         self.dependency = dependency
         self.reason = reason
@@ -85,7 +105,7 @@ def _remaining_s(ends_at: float) -> float:
 
 
 async def _reserve_listed_sources(
-    deps,
+    deps: SourceDeps,
     names: Sequence[str],
     freshness: str | None,
     ends_at: float,
@@ -103,9 +123,9 @@ async def _reserve_listed_sources(
         finally:
             gone = tuple(name for name in reservation.sources if name not in listed)
             if gone:
-                await deps.source_schedule.release(replace(reservation, sources=gone), None)
+                await deps.source_schedule.release(Reservation(reservation.id, gone), None)
         if listed:
-            return replace(reservation, sources=listed)
+            return Reservation(reservation.id, listed)
 
 
 async def _send(
@@ -163,7 +183,7 @@ async def _answer(
 
 
 async def ask_sources(
-    deps,
+    deps: SourceDeps,
     query: str,
     names: Sequence[str],
     freshness: str | None,
@@ -258,8 +278,9 @@ def _without_results_of(answer: SourceAnswer, off_topic: set[str]) -> SourceAnsw
     outcome = answer.outcome
     if outcome is None or not off_topic:
         return answer
-    return replace(
-        answer,
+    return SourceAnswer(
+        query=answer.query,
+        sources=answer.sources,
         outcome=DiscoveryOutcome(
             [result for result in outcome.results if not _contributors(result) <= off_topic],
             [
@@ -267,6 +288,8 @@ def _without_results_of(answer: SourceAnswer, off_topic: set[str]) -> SourceAnsw
                 *(DiscoveryEngineFailure(source, OFF_TOPIC) for source in off_topic),
             ],
         ),
+        failure_reason=answer.failure_reason,
+        elapsed_ms=answer.elapsed_ms,
     )
 
 
@@ -285,7 +308,7 @@ def _without_off_topic_results(answers: Sequence[SourceAnswer]) -> list[SourceAn
 
 
 async def _safe_candidates(
-    deps,
+    deps: DiscoveryDeps,
     candidates: list[DiscoveryResult],
 ) -> list[DiscoveryResult]:
     try:
@@ -298,7 +321,7 @@ async def _safe_candidates(
 
 
 class _Findings:
-    def __init__(self, req: SearchRequest, deps, max_urls: int):
+    def __init__(self, req: SearchRequest, deps: DiscoveryDeps, max_urls: int) -> None:
         self._deps = deps
         self._domain_lists = domain_lists(req, deps)
         self._enough_urls = min(ENOUGH_URLS, max_urls)
@@ -385,7 +408,7 @@ def _report(stats: SearchStats, findings: _Findings, resting: dict[str, float]) 
 
 async def discover(
     req: SearchRequest,
-    deps,
+    deps: DiscoveryDeps,
     stats: SearchStats,
     subqueries: Sequence[str],
     max_urls: int,
