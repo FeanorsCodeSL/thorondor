@@ -23,7 +23,7 @@ Other capabilities own what the stack does: [URL safety](../url-safety/README.md
 - [Model servers](model-servers.md): every model is an HTTP endpoint that the operator configures. The llama.cpp profile needs two local model files.
 - [Production slice](production-slice.md): published images only, no host port, and the model servers on an external network.
 - [Images and releases](images-and-releases.md): third-party images are pinned by digest, and a version tag publishes the three first-party images.
-- [Upgrades](upgrades.md): new keys first, then images. A database written by a newer version is refused.
+- [Upgrades](upgrades.md): new keys first, then images. Newer images and packages arrive as a weekly pull request that a person accepts. A database written by a newer version is refused.
 - [Troubleshooting](troubleshooting.md): the usual reasons a stack does not start or a search is degraded.
 
 ## Where to change it
@@ -35,7 +35,7 @@ Other capabilities own what the stack does: [URL safety](../url-safety/README.md
 | An environment variable of the orchestrator | `orchestrator/settings.py`, `.env.example`, `thorondor_cli/templates/env.example`, and the `environment` block of each Compose file |
 | An environment variable of the chunking service | `semantic-chunking-service/chunking/settings.py`, then the same templates and Compose files |
 | A deploy or smoke step | `scripts/deploy.ps1` and `scripts/deploy.sh`, or `scripts/deploy-llamacpp.*`, or `scripts/smoke.*`; change both platforms |
-| A third-party image or model | The steps of [Upgrades](upgrades.md#change-a-third-party-image) |
+| A third-party image or model | The steps of [Upgrades](upgrades.md#change-a-third-party-image); the weekly [update proposals](../engineering/quality-checks.md#update-proposals) raise the images |
 | The publication of images | `.github/workflows/publish-images.yml` |
 | The content of the orchestrator image | `orchestrator/Dockerfile` |
 
@@ -49,7 +49,7 @@ Other capabilities own what the stack does: [URL safety](../url-safety/README.md
 | [Model servers](model-servers.md) | `orchestrator/clients/reranker_client.py`, `semantic-chunking-service/chunking/embedding_function.py` | `orchestrator/tests/test_reranker_client.py`, `semantic-chunking-service/tests/test_embedding_function.py`, `thorondor_cli/tests/test_models.py` |
 | [Secrets](secrets.md), [deploy scripts](deploy-scripts.md) and [smoke check](smoke-check.md) | `scripts/deploy.ps1`, `scripts/deploy.sh`, `scripts/deploy-llamacpp.ps1`, `scripts/deploy-llamacpp.sh`, `scripts/smoke.ps1`, `scripts/smoke.sh` | None. The [full stack check](../../agents/verify.md#full-stack) runs `deploy-llamacpp.ps1` |
 | [Images and releases](images-and-releases.md) | `.github/workflows/publish-images.yml` | The release guard, `orchestrator/tests/test_compose_egress.py`, `thorondor_cli/tests/test_requirement_locks.py` |
-| [Upgrades](upgrades.md) | `orchestrator/page_cache.py`, `orchestrator/crawl_job_store.py` | `orchestrator/tests/test_page_cache.py`, `orchestrator/tests/test_crawl_jobs.py` |
+| [Upgrades](upgrades.md) | `scripts/propose_updates.py`, `orchestrator/page_cache.py`, `orchestrator/crawl_job_store.py` | `thorondor_cli/tests/test_propose_updates.py`, `orchestrator/tests/test_page_cache.py`, `orchestrator/tests/test_crawl_jobs.py` |
 
 ## Outcomes to preserve
 
@@ -62,6 +62,7 @@ Other capabilities own what the stack does: [URL safety](../url-safety/README.md
 | The chunking service does not start without its embedding configuration | Start it without `EMBEDDING_ENDPOINT` | `test_load_settings_requires_explicit_embedding_config` in `semantic-chunking-service/tests/test_settings.py` |
 | The egress proxy does not start without its configuration | Start it without the `PROXY_*` variables | `test_missing_proxy_config_raises_before_start` in `orchestrator/tests/test_ssrf_proxy.py` |
 | Crawl4AI runs from a digest, with its container limits | Run the release guard | `test_requires_digest_pinned_crawl4ai_image` and `test_requires_upstream_container_hardening` in `orchestrator/tests/test_compose_egress.py` |
+| An update proposal changes every copy of an image digest | Run `scripts/propose_updates.py update` on a copy with an old digest and search for it | `test_every_copy_of_a_digest_changes_together` in `thorondor_cli/tests/test_propose_updates.py` |
 | A model file with another SHA-256 is not installed | Run `thorondor download-models` against a changed file | `test_download_model_rejects_checksum_mismatch_without_installing_file` in `thorondor_cli/tests/test_models.py` |
 | The orchestrator refuses a database from a newer version | Raise the schema version in the file and start it | `test_sqlite_cache_initializes_schema_and_rejects_future_version` in `orchestrator/tests/test_page_cache.py`, `test_future_job_schema_fails_closed_without_quarantine` in `orchestrator/tests/test_crawl_jobs.py` |
 
@@ -109,6 +110,6 @@ A person or a pipeline with access to the Docker host uses these entry points. T
 - [Model servers](model-servers.md): endpoint contracts, your own servers, the two profiles and the model files.
 - [Production slice](production-slice.md): the image-only stack and what it expects from its host.
 - [Images and releases](images-and-releases.md): image references, tags and the workflow that publishes them.
-- [Upgrades](upgrades.md): how to move a stack, a setting or an image to another version, and back.
+- [Upgrades](upgrades.md): how to move a stack, a setting or an image to another version, accept an update proposal, and go back.
 - [Troubleshooting](troubleshooting.md): symptom, cause and fix of common deployment failures.
 - [Upstream components](upstream-components.md): checked facts about third-party images, models and Docker.

@@ -99,7 +99,9 @@ Source path → owning capability. `KB-MAP` fails when a path that a `source_are
 | `scripts/check-release-guard.sh` | [Engineering](engineering/README.md) |
 | `scripts/check-release-guard.ps1` | [Engineering](engineering/README.md) |
 | `scripts/check_requirement_locks.py` | [Engineering](engineering/README.md) |
+| `scripts/propose_updates.py` | [Engineering](engineering/README.md) |
 | `scripts/sonar.ps1` | [Engineering](engineering/README.md) |
+| `.github/workflows/propose-updates.yml` | [Engineering](engineering/README.md) |
 | `.github/workflows/release-guard.yml` | [Engineering](engineering/README.md) |
 | `.github/workflows/sonar.yml` | [Engineering](engineering/README.md) |
 | `scripts/docs/**` | [Engineering](engineering/README.md) |
