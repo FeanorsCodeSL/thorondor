@@ -92,6 +92,7 @@ Numbers `0200` to `0299`.
 - [The size limit counts what is returned](0237-the-size-limit-counts-what-is-returned.md)
 - [A requested page and a site crawler have two identities](0238-a-requested-page-and-a-site-crawler-have-two-identities.md)
 - [Some sites are read at their machine-readable address](0239-some-sites-are-read-at-their-machine-readable-address.md)
+- [A browser session ends after 25 pages](0240-a-browser-session-ends-after-25-pages.md)
 
 ## Site crawl
 
@@ -144,6 +145,7 @@ Numbers `0400` to `0499`.
 - [The embedding endpoint is a full base URL](0420-the-embedding-endpoint-is-a-full-base-url.md)
 - [The chunker is a first-party implementation of a published algorithm](0422-the-chunker-is-a-first-party-implementation.md)
 - [Embedding batches run in parallel over one HTTP client](0423-embedding-batches-run-in-parallel-over-one-client.md)
+- [A batch gets a second try after a momentary failure](0424-a-batch-gets-a-second-try-after-a-momentary-failure.md)
 
 ## URL safety
 

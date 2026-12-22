@@ -155,8 +155,8 @@ def _validate_hardening(crawl: Service, crawl_name: str) -> list[str]:
         errors.append(f"{crawl_name} must drop all Linux capabilities")
     if "no-new-privileges:true" not in crawl.get("security_opt", []):
         errors.append(f"{crawl_name} must disable privilege escalation")
-    if crawl.get("pids_limit") != 512:
-        errors.append(f"{crawl_name} pids_limit must be 512")
+    if crawl.get("pids_limit") != 2048:
+        errors.append(f"{crawl_name} pids_limit must be 2048")
     if _memory_limit_bytes(crawl) <= 0:
         errors.append(f"{crawl_name} must define a memory limit")
     if not REQUIRED_TMPFS_TARGETS <= _tmpfs_targets(crawl):

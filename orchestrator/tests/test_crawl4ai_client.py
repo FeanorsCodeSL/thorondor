@@ -161,7 +161,10 @@ def test_site_crawler_sends_the_crawl4ai_docker_api_payload(monkeypatch):
             "urls": ["https://good"],
             "browser_config": {
                 "type": "BrowserConfig",
-                "params": {"user_agent": "ThorondorBot/9.4 (+https://example.test/contact)"},
+                "params": {
+                    "max_pages_before_recycle": 25,
+                    "user_agent": "ThorondorBot/9.4 (+https://example.test/contact)",
+                },
             },
             "crawler_config": {
                 "type": "CrawlerRunConfig",
@@ -186,6 +189,10 @@ def test_requested_page_names_no_user_agent_and_asks_for_no_robots_check(respect
 
     assert outcomes[0].code == FetchOutcomeCode.CONTENT
     assert crawl4ai.urls_by_identity() == {BROWSER: [url]}
+    assert crawl4ai.payloads[0]["browser_config"] == {
+        "type": "BrowserConfig",
+        "params": {"max_pages_before_recycle": 25},
+    }
     assert crawl4ai.payloads[0]["crawler_config"] == {
         "type": "CrawlerRunConfig",
         "params": {
