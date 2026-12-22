@@ -57,11 +57,12 @@ DEFAULT_PORTS = {"http": 80, "https": 443}
 DOT_SEGMENTS = frozenset({".", ".."})
 _STACK_EXCHANGE_HOST = re.compile(r"([a-z0-9-]+)\.stackexchange\.com")
 _QUESTION_PATH = re.compile(
-    r"/questions/(?P<long>[0-9]{1,18})(?:/[^/]+(?:/(?P<answer>[0-9]{1,18}))?)?/?"
-    r"|/q/(?P<short>[0-9]{1,18})(?:/[0-9]+)?/?"
+    r"/questions/(?P<long>\d{1,18})(?:/[^/]+(?:/(?P<answer>\d{1,18}))?)?/?"
+    r"|/q/(?P<short>\d{1,18})(?:/\d+)?/?",
+    re.ASCII,
 )
-_ANSWER_PATH = re.compile(r"/a/([0-9]{1,18})(?:/[0-9]+)?/?")
-_ANSWER_FRAGMENT = re.compile(r"[0-9]{1,18}")
+_ANSWER_PATH = re.compile(r"/a/(\d{1,18})(?:/\d+)?/?", re.ASCII)
+_ANSWER_FRAGMENT = re.compile(r"\d{1,18}", re.ASCII)
 _REPOSITORY_PATH = re.compile(r"/([A-Za-z0-9][A-Za-z0-9-]{0,38})/([A-Za-z0-9._-]{1,100})/?")
 
 
