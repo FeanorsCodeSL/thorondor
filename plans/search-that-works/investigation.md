@@ -220,6 +220,7 @@ Read through Crawl4AI: the Stack Exchange API gave the answers of a question in 
 - A stricter off-topic rule, two words of the question instead of one, was tried on the same stored answers and rejected: it accepts two of the six answers of Bing, and drops an answer of Mwmbl that is on topic.
 
 - The analysis of the finished branch on the organization's SonarQube server reported 402 issues: 87 new ones, and 315 older ones that only its newer rule profile reports. The owner decided on 2026-12-23 to fix them all and to leave the copied documentation checker out of the analysis, and allowed up to 20 more live searches to check the final version.
+- The first independent live check failed on 2026-12-22. The browser of Crawl4AI kept a process for each idle service worker and reached its process limit after 18 searches ([0240](../../docs/adr/0240-a-browser-session-ends-after-25-pages.md)), and one `503` of the embedding provider degraded an answer ([0424](../../docs/adr/0424-a-batch-gets-a-second-try-after-a-momentary-failure.md)). Both are fixed. Two of its 20 searches asked only Mwmbl, because all engines were in their pause. The owner decided on 2026-12-23 that a search then waits for an engine, up to 14 seconds.
 - The owner decided on 2026-12-23 that no Codex review takes place. Gate 3 is therefore skipped on the owner's instruction, and the Proof Bundle and the pull request say so.
 
 ### Versions

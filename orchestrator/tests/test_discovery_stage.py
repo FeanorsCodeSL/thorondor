@@ -177,15 +177,16 @@ def test_subqueries_at_the_same_moment_ask_different_engines_at_once(searxng, sc
     assert response.stats.discovery_status == "ok"
 
 
-def test_third_subquery_waits_for_the_first_source_that_becomes_free(searxng, schedule):
+def test_third_subquery_waits_for_the_first_engine_that_becomes_free(searxng, schedule):
     deps = discovery_deps(searxng, schedule, planner=FixedPlanner(*SUBQUERIES))
 
     response, _ = run_in_virtual_time(run_search, SearchRequest(query=QUESTION), deps)
 
     assert len(searxng.requests) == 3
     last = searxng.requests[-1]
-    assert last.sources == ("mwmbl",)
-    assert_waited(last.started_at, 2)
+    assert "mwmbl" in last.sources
+    assert set(last.sources) & set(ENGINES)
+    assert_waited(last.started_at, PAUSE_AFTER_AN_ENGINE_S + 1)
     assert_paced(searxng.requests, PAUSES_S)
     assert [item.status for item in response.stats.subquery_diagnostics] == ["ok"] * 3
     assert response.stats.discovery_status == "ok"
@@ -236,6 +237,31 @@ def test_searches_one_after_another_rotate_the_engines(searxng, deps):
         {"mwmbl", "seznam", "bing"},
         {"mwmbl", "duckduckgo", "yahoo"},
     ]
+
+
+def test_each_of_three_searches_in_a_row_asks_an_engine(searxng, deps):
+    async def scenario():
+        for _ in range(3):
+            await run_search(SearchRequest(query=QUESTION), deps)
+
+    run_in_virtual_time(scenario)
+
+    assert [bool(asked & set(ENGINES)) for asked in searxng.asked_sources()] == [True] * 3
+    assert_paced(searxng.requests, PAUSES_S)
+
+
+def test_search_while_every_engine_rests_asks_the_program_interface_at_once(
+    searxng, schedule, deps
+):
+    async def scenario():
+        await refuse(schedule, *ENGINES)
+        return await run_search(SearchRequest(query=QUESTION), deps)
+
+    response, _ = run_in_virtual_time(scenario)
+
+    assert [request.sources for request in searxng.requests] == [("mwmbl",)]
+    assert_waited(searxng.requests[0].started_at, 0)
+    assert response.passages
 
 
 def test_every_program_interface_is_asked_for_every_subquery(searxng, state_path):
