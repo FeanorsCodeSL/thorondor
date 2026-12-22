@@ -189,7 +189,6 @@ Numbers `0600` to `0699`.
 - [MCP cache hints are private with no lifetime](0616-mcp-cache-hints-are-private-with-no-lifetime.md)
 - [`web_fetch` is not annotated as read-only](0617-web-fetch-is-not-annotated-as-read-only.md)
 - [Prompts and resources stay empty and lists send no notification](0618-prompts-and-resources-stay-empty-and-lists-send-no-notification.md)
-- [An in-process stdio server exists beside the proxy](0619-an-in-process-stdio-server-exists-beside-the-proxy.md)
 - [One request ID follows a request through every service](0620-one-request-id-follows-a-request-through-every-service.md)
 - [Logs are JSON with listed fields and a hashed query](0621-logs-are-json-with-listed-fields-and-a-hashed-query.md)
 - [Web content is labeled as untrusted](0622-web-content-is-labeled-as-untrusted.md)
@@ -200,6 +199,7 @@ Numbers `0600` to `0699`.
 - [An unknown conformance check fails the run](0627-an-unknown-conformance-check-fails-the-run.md)
 - [The conformance tools are pinned exactly and twice](0628-the-conformance-tools-are-pinned-exactly-and-twice.md)
 - [A fetch takes at most four URLs](0629-a-fetch-takes-at-most-four-urls.md)
+- [One process serves every agent](0630-one-process-serves-every-agent.md)
 
 ## Configurator
 

@@ -297,12 +297,8 @@ One of the four operations that Thorondor offers over MCP: `web_search`, `web_fe
 _Avoid_: function, command, skill
 
 **Stdio proxy**:
-The command `thorondor-mcp`: it runs next to the agent client and passes each tool call to a running Thorondor over REST.
+The program that an agent client starts to use the tools over standard input and output: it passes each tool call to a running Thorondor over REST. It runs as `thorondor-mcp` beside the client, or inside the orchestrator container.
 _Avoid_: egress proxy (the forward proxy in `ssrf-proxy/`), MCP server alone, bridge
-
-**In-process server**:
-The MCP server that does the work inside its own process and speaks over standard input and output, without the REST routes.
-_Avoid_: stdio proxy (it only forwards), local mode
 
 **Request ID**:
 The value that joins the log lines of every service that worked on one request.

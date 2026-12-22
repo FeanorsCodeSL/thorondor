@@ -211,14 +211,14 @@ services:
   embedding:
     <<: *internal
     profiles: ["bundled-models"]
-    image: ghcr.io/huggingface/text-embeddings-inference@sha256:af92a3852c965393cbdd111865c3a72445d2b430c7daf84269ffdb5cf178f4eb
+    image: ghcr.io/huggingface/text-embeddings-inference@sha256:67706e8d2162821a8afa0daf33f4118bb0279e61e3650d3d296e5fe71775264c
     networks: [internal, egress]
     command: ["--model-id", "${EMBEDDING_MODEL}", "--revision", "${EMBEDDING_MODEL_REVISION}"]
 
   reranker:
     <<: *internal
     profiles: ["bundled-models"]
-    image: ghcr.io/huggingface/text-embeddings-inference@sha256:af92a3852c965393cbdd111865c3a72445d2b430c7daf84269ffdb5cf178f4eb
+    image: ghcr.io/huggingface/text-embeddings-inference@sha256:67706e8d2162821a8afa0daf33f4118bb0279e61e3650d3d296e5fe71775264c
     networks: [internal, egress]
     command: ["--model-id", "${RERANKER_MODEL}", "--revision", "${RERANKER_MODEL_REVISION}"]
 

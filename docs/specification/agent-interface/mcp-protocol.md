@@ -1,7 +1,7 @@
 # MCP protocol
 [Agent interface](README.md) · [System specification](../README.md)
 
-This page owns how the endpoint `/mcp` speaks the Model Context Protocol: the revision, the headers, the lifecycle and the protocol errors. The server is the MCP Python SDK, pinned as [`mcp==2.1.0`](https://pypi.org/project/mcp/2.1.0/) in `orchestrator/requirements.txt`. The protocol belongs to the MCP specification, whose revision `2026-07-28` is at `https://modelcontextprotocol.io/specification/2026-07-28`. This page states only what the code and the tests of this repository show.
+This page owns how the endpoint `/mcp` speaks the Model Context Protocol: the revision, the headers, the lifecycle and the protocol errors. The server is the MCP Python SDK, the package [`mcp`](https://pypi.org/project/mcp/) at the version that `orchestrator/requirements.txt` pins. The protocol belongs to the MCP specification, whose revision `2026-07-28` is at `https://modelcontextprotocol.io/specification/2026-07-28`. This page states only what the code and the tests of this repository show.
 
 ## Endpoint
 

@@ -69,7 +69,8 @@ Run `python -m pytest` from the repository root: some tests open files by a path
 
 - Put a test in the suite of the code it covers, and name it after the condition and the outcome.
 - Test pure policy with a unit test and no fake, an HTTP contract with the FastAPI `TestClient`, and code that calls another service with a fake or a stubbed HTTP transport.
-- A suite needs no container and no internet access. `orchestrator/tests/test_mcp_wire.py` and `thorondor_cli/tests/test_mcp_proxy_wire.py` start a local server on a free loopback port.
+- A suite needs no container and no internet access. `orchestrator/tests/test_mcp_wire.py`, `orchestrator/tests/test_mcp_stdio.py` and `thorondor_cli/tests/test_mcp_proxy_wire.py` start a local server on a free loopback port.
+- A test of a wait or a deadline spends no real time: `run_in_virtual_time` in `orchestrator/tests/virtual_time.py` runs it on a loop whose clock jumps to the next timer.
 - A new test writes only under `tmp_path`. Set `THORONDOR_HOME` to a temporary folder before you run `thorondor_cli/tests`: `test_download_models_subcommand_rejects_unknown_args` in `thorondor_cli/tests/test_app_cli.py` creates the managed project there.
 - Page and upstream samples are in `orchestrator/tests/fixtures/`. A new file in `web_intelligence/` also needs an entry in its `corpus-manifest.json` and in `EXPECTED_FIXTURE_FILES` of `orchestrator/tests/test_phase0_compatibility.py`.
 
