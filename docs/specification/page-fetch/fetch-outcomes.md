@@ -50,19 +50,19 @@ Only a `content` result carries Markdown, raw HTML or a structured payload.
 | 2 | Status `429` | `rate_limited` |
 | 3 | `error_message` contains `Access denied by robots.txt` | `robots_refused` |
 | 4 | `error_message` contains `Blocked by anti-bot protection`, and the reason after it starts with none of `Structural:`, `Near-empty content` and `HTTP 5` | `challenge` |
-| 5 | A challenge marker, together with status `403` or `503` or with less than 500 characters of visible text | `challenge` |
+| 5 | A challenge marker, together with status `403` or `503` or with less than 500 characters of visible text, and not in a text file | `challenge` |
 | 6 | `success` is `false`, and `error_message` contains `Timeout` and `ms exceeded` | `upstream_timeout` |
 | 7 | `success` is `false` | `upstream_failure` |
 | 8 | The content type is not supported | `unsupported_capability` or `unsupported_content` |
 
 - Crawl4AI writes the message of row 4 also for a `404` or `503` page with almost no text. The reasons that row 4 leaves out send such a page to row 7.
-- Crawl4AI marks a page as failed when it has little text: the reason then starts with `Structural:` or `Near-empty content`. With a status from 200 to 299 and a content type that is supported text other than HTML, such as a short `robots.txt`, rows 4, 6 and 7 do not apply and the text is used. An HTML page with such a reason is `upstream_failure`.
+- Crawl4AI marks a page as failed when it has little text: the reason then starts with `Structural:` or `Near-empty content`. In a text file, rows 4, 6 and 7 then do not apply and the text is used. A text file is an answer with a status from 200 to 299 and a content type that is supported text other than HTML, such as a `robots.txt` or a JSON answer. An HTML page with such a reason is `upstream_failure`.
 - A challenge marker is one of the `CHALLENGE_MARKERS`, such as `captcha` or `just a moment`, in the first 16,384 characters of the page's Markdown followed by its HTML.
 - Visible text is the text of the HTML without scripts, styles and tags.
 
 ## Limits
 
-- A short page that only mentions a challenge marker is a `challenge` too.
+- A short HTML page that only mentions a challenge marker is a `challenge` too.
 - For a Crawl4AI API status other than `200`, `status_code` holds the status of the API, not of the target site.
 - Thorondor returns page text as untrusted data: every result carries `provenance` `external_web` and `trust` `untrusted`.
 

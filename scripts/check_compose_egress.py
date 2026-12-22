@@ -12,6 +12,7 @@ PROXY_ENVIRONMENT_VARIABLES = (
     "all_proxy",
     "NO_PROXY",
     "no_proxy",
+    "CRAWL4AI_UPSTREAM_PROXY",
 )
 REQUIRED_TMPFS_TARGETS = {
     "/tmp",

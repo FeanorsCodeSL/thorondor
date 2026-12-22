@@ -16,7 +16,7 @@ What `scripts/check_compose_egress.py` requires of a Compose configuration. This
 | Control network | The crawler joins exactly one network with `internal: true`, and its only other member is the control peer |
 | Egress network | The crawler joins exactly one other network, which this Compose project manages and no other service joins |
 | Default gateway | The `gw_priority` of the egress network is higher than that of the control network |
-| Environment | `CRAWL4AI_ALLOW_INTERNAL_URLS` is `false`, `CRAWL4AI_API_TOKEN` is defined, and none of `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY` and `NO_PROXY` is defined, in upper or lower case |
+| Environment | `CRAWL4AI_ALLOW_INTERNAL_URLS` is `false`, `CRAWL4AI_API_TOKEN` is defined, and none of `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY` and `NO_PROXY`, in upper or lower case, and `CRAWL4AI_UPSTREAM_PROXY` is defined |
 | Ports and image | The crawler publishes no port, and its image is pinned by digest |
 | Container | User `appuser`, a read-only root filesystem, all capabilities dropped, `no-new-privileges:true`, `pids_limit` `512`, a `mem_limit` above `0`, and the six writable `tmpfs` paths of `REQUIRED_TMPFS_TARGETS` |
 | Crawler health check | Exactly `curl -f http://localhost:11235/health` |

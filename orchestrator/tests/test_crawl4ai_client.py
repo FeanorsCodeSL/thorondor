@@ -1518,6 +1518,30 @@ def test_challenge_marker_counts_only_on_a_refusal_or_a_short_page(
     assert outcomes[0].code == expected
 
 
+@pytest.mark.parametrize(
+    ("content_type", "status", "expected"),
+    [
+        ("text/plain", 200, FetchOutcomeCode.CONTENT),
+        ("application/json; charset=utf-8", 200, FetchOutcomeCode.CONTENT),
+        ("application/json", 403, FetchOutcomeCode.CHALLENGE),
+        ("text/html", 200, FetchOutcomeCode.CHALLENGE),
+        ("application/xhtml+xml", 200, FetchOutcomeCode.CHALLENGE),
+    ],
+)
+def test_text_file_that_names_a_challenge_marker_is_content(content_type, status, expected):
+    url = "https://a.test/robots.txt"
+    text = "User-agent: * Disallow: /captcha/ Disallow: /private/ Disallow: /search/"
+    extractor = stubbed_extractor(
+        StubbedCrawl4ai(
+            {url: page_answer(url, text, status=status, content_type=content_type)}
+        )
+    )
+
+    outcomes = anyio.run(extractor.fetch, [url], MARKDOWN, False)
+
+    assert outcomes[0].code == expected
+
+
 def test_text_of_scripts_and_styles_does_not_make_a_challenge_page_long():
     url = "https://a.test/check"
     text = "Complete the CAPTCHA to continue."

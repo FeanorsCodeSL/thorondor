@@ -108,11 +108,12 @@ def test_rejects_internal_url_escape_hatch():
     assert _validate(config) == ["crawl4ai must reject internal target URLs"]
 
 
-def test_rejects_external_proxy_environment_variables():
+@pytest.mark.parametrize("variable", ["HTTPS_PROXY", "CRAWL4AI_UPSTREAM_PROXY"])
+def test_rejects_external_proxy_environment_variables(variable):
     config = _config()
-    config["services"]["crawl4ai"]["environment"]["HTTPS_PROXY"] = "http://egress-proxy:8888"
+    config["services"]["crawl4ai"]["environment"][variable] = "http://egress-proxy:8888"
 
-    assert _validate(config) == ["crawl4ai must not define HTTPS_PROXY"]
+    assert _validate(config) == [f"crawl4ai must not define {variable}"]
 
 
 def test_requires_api_token_configuration():

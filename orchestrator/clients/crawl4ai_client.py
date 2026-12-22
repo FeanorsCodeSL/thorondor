@@ -535,16 +535,10 @@ class Crawl4aiExtractor:
         return reason.lstrip(": ") if notice else None
 
     @staticmethod
-    def _is_short_text_file(
-        block_reason: str | None,
-        status_code: int | None,
-        content_type: str | None,
-    ) -> bool:
+    def _is_text_file(status_code: int | None, content_type: str | None) -> bool:
         media_type = _media_type(content_type)
         return (
-            block_reason is not None
-            and block_reason.startswith(LITTLE_TEXT_REASONS)
-            and status_code is not None
+            status_code is not None
             and 200 <= status_code <= 299
             and _is_text(media_type)
             and media_type not in HTML_MEDIA_TYPES
@@ -595,13 +589,11 @@ class Crawl4aiExtractor:
             (*LITTLE_TEXT_REASONS, SERVER_ERROR_REASON)
         ):
             return FetchOutcomeCode.CHALLENGE
-        if self._shows_challenge(status_code, markdown, html):
+        text_file = self._is_text_file(status_code, content_type)
+        if not text_file and self._shows_challenge(status_code, markdown, html):
             return FetchOutcomeCode.CHALLENGE
-        if item.get("success") is False and not self._is_short_text_file(
-            block_reason,
-            status_code,
-            content_type,
-        ):
+        only_little_text = block_reason is not None and block_reason.startswith(LITTLE_TEXT_REASONS)
+        if item.get("success") is False and not (text_file and only_little_text):
             if "Timeout" in error_message and "ms exceeded" in error_message:
                 return FetchOutcomeCode.UPSTREAM_TIMEOUT
             return FetchOutcomeCode.UPSTREAM_FAILURE
