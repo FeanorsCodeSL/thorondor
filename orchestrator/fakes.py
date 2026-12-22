@@ -179,7 +179,7 @@ class FakeExtractor:
         await _async_boundary()
         return [Page(url, url.split("//", 1)[-1], f"Markdown for {url}") for url in urls]
 
-    async def fetch(self, urls, _capabilities, _include_raw_html):
+    async def fetch(self, urls, _capabilities, _include_raw_html, _options):
         pages = await self.extract(urls)
         return [
             FetchStageOutcome(
@@ -462,7 +462,6 @@ def deps(**overrides) -> PipelineDeps:
         "max_sitemap_bytes": 262144,
         "max_sitemap_entries": 500,
         "max_sitemap_documents": 16,
-        "crawl_respect_robots_txt": True,
         "page_cache": DisabledPageCache(),
         "page_refresh": PageRefreshCoordinator(),
         "page_cache_ttl_s": 300,

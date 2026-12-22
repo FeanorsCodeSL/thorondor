@@ -11,6 +11,7 @@ from .types import (
     CleanedPage,
     DiscoveryOutcome,
     DiscoveryResult,
+    FetchOptions,
     FetchStageOutcome,
     Page,
     PrefilteredChunks,
@@ -46,6 +47,7 @@ class ContentExtractor(Protocol):
         urls: list[str],
         capabilities: frozenset[str],
         include_raw_html: bool,
+        options: FetchOptions,
     ) -> list[FetchStageOutcome]: ...
 
 

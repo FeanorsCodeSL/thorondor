@@ -8,8 +8,9 @@ from orchestrator.outcome_codes import FetchOutcomeCode
 from orchestrator.pipeline import build_deps_from_settings
 from orchestrator.resource_policy import ResourcePolicy
 from orchestrator.settings import load_settings
-from orchestrator.tests.crawl4ai_stub import StubbedCrawl4ai
+from orchestrator.tests.crawl4ai_stub import BROWSER, StubbedCrawl4ai, crawler
 from orchestrator.tests.virtual_time import run_in_virtual_time
+from orchestrator.types import FetchIdentity, FetchOptions
 
 COMPOSE_MANIFESTS = (
     "docker-compose.yml",
@@ -23,6 +24,8 @@ CRAWL4AI_IMAGE_COPIES = (
     "thorondor_cli/templates/env.example",
     "thorondor_cli/templates/env.production.example",
 )
+REQUESTED_PAGE = FetchOptions(identity=FetchIdentity.REQUESTED_PAGE)
+SITE_CRAWLER = FetchOptions(identity=FetchIdentity.SITE_CRAWLER)
 
 SHIPPED_ENVIRONMENTS = [
     (".env.example",),
@@ -649,9 +652,32 @@ def test_page_timeout_setting_reaches_the_request(monkeypatch):
         monkeypatch, crawl4ai, CRAWL_PAGE_TIMEOUT_S="7"
     )
 
-    run_in_virtual_time(reader.fetch, [url], frozenset({"markdown"}), False)
+    run_in_virtual_time(reader.fetch, [url], frozenset({"markdown"}), False, REQUESTED_PAGE)
 
     assert crawl4ai.page_timeouts == {url: 7000}
+
+
+@pytest.mark.parametrize("respects_robots", ("true", "false"))
+def test_robots_setting_reaches_only_the_requests_of_the_site_crawler(
+    monkeypatch, respects_robots
+):
+    asked_for, crawled = "https://a.test/page", "https://b.test/page"
+    user_agent = "ThorondorBot/9.4 (+https://operator.test/contact)"
+    crawl4ai = StubbedCrawl4ai()
+    reader = _page_reader_from_environment(
+        monkeypatch,
+        crawl4ai,
+        CRAWL_RESPECT_ROBOTS_TXT=respects_robots,
+        CRAWLER_USER_AGENT=user_agent,
+    )
+
+    for url, options in ((asked_for, REQUESTED_PAGE), (crawled, SITE_CRAWLER)):
+        run_in_virtual_time(reader.fetch, [url], frozenset({"markdown"}), False, options)
+
+    assert crawl4ai.urls_by_identity() == {
+        BROWSER: [asked_for],
+        crawler(respects_robots == "true", user_agent): [crawled],
+    }
 
 
 def test_answer_limit_setting_ends_a_page_as_too_large(monkeypatch):
@@ -660,7 +686,7 @@ def test_answer_limit_setting_ends_a_page_as_too_large(monkeypatch):
     )
 
     outcomes, _ended_at = run_in_virtual_time(
-        reader.fetch, ["https://a.test/page"], frozenset({"markdown"}), False
+        reader.fetch, ["https://a.test/page"], frozenset({"markdown"}), False, REQUESTED_PAGE
     )
 
     assert outcomes[0].code == FetchOutcomeCode.CONTENT_TOO_LARGE
@@ -678,7 +704,7 @@ def test_response_limit_of_thorondor_does_not_limit_an_answer_of_crawl4ai(monkey
     )
 
     outcomes, _ended_at = run_in_virtual_time(
-        reader.fetch, ["https://a.test/page"], frozenset({"markdown"}), False
+        reader.fetch, ["https://a.test/page"], frozenset({"markdown"}), False, REQUESTED_PAGE
     )
 
     assert outcomes[0].code == FetchOutcomeCode.CONTENT
@@ -692,7 +718,7 @@ def test_admission_wait_setting_does_not_limit_the_wait_for_a_page_slot(monkeypa
     )
 
     outcomes, _ended_at = run_in_virtual_time(
-        reader.fetch, [first, second], frozenset({"markdown"}), False
+        reader.fetch, [first, second], frozenset({"markdown"}), False, REQUESTED_PAGE
     )
 
     assert [outcome.code for outcome in outcomes] == [FetchOutcomeCode.CONTENT] * 2

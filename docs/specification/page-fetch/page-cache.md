@@ -16,14 +16,13 @@ The cache is off unless `PAGE_CACHE_ENABLED` is `true`. Only a known-URL fetch r
    | `raw_html_persistence_disabled` | The request asks for `raw_html` and `PAGE_CACHE_RAW_HTML_ENABLED` is `false` |
    | `unsupported_persistent_capability` | The request asks for `pdf` or `document` |
    | `url_credentials` | The URL holds a user name or a password |
-   | `robots_policy` | The robots rules of the site refuse the URL, or cannot be read |
 
-2. The stored page is looked up by its [key](#cache-key). When its final URL differs from the requested one, that final URL must pass the URL check and the robots rules again and hold no credentials. Otherwise the stored page is deleted and the page is fetched live, with the reason `cached_final_url_policy`.
+2. The stored page is looked up by its [key](#cache-key). When its final URL differs from the requested one, that final URL must pass the URL check again and hold no credentials. Otherwise the stored page is deleted and the page is fetched live, with the reason `cached_final_url_policy`.
 3. A stored page younger than `PAGE_CACHE_TTL_S` is returned: state `fresh`, reason `ttl`. `force_refresh` skips this step, and so does a [watch](target-watches.md) without stored history.
 4. An older page is returned with state `stale` and reason `refresh_started` when the request sets `stale_while_revalidate`, does not set `force_refresh`, has no watch, and less than `PAGE_CACHE_STALE_S` has passed since the page stopped being fresh. A background task then refreshes it.
 5. In every other case the whole page is fetched and compared, with state `revalidated`. The reason is `miss` for a page that was not stored and `full_refetch` for one that was. When another request refreshed the same key while this one waited, that result is used and the reason is `coalesced`.
 
-The URL check and the robots rules run before every lookup, so a stored page is not returned once a policy refuses it. The robots step fetches the site's robots file through Crawl4AI and keeps it in the snapshot cache of [Site crawl](../site-crawl/README.md). It is skipped when `CRAWL_RESPECT_ROBOTS_TXT` is `false`.
+The [URL check](../url-safety/README.md) runs before every lookup, so a stored page is not returned once the check refuses its URL. The cache reads no robots rules, because they do not apply to a [requested page](crawl4ai-client.md#identities).
 
 ## Cache key
 
@@ -61,3 +60,4 @@ A stored page is deleted `PAGE_CACHE_RETENTION_S` after its fetch. Reading it do
 - [One refresh per cache key](../../adr/0226-one-refresh-per-cache-key.md)
 - [A refresh fetches the whole page](../../adr/0227-a-refresh-fetches-the-whole-page.md)
 - [An unreadable cache database is set aside](../../adr/0228-an-unreadable-cache-database-is-set-aside.md)
+- [A requested page and a site crawler have two identities](../../adr/0238-a-requested-page-and-a-site-crawler-have-two-identities.md)

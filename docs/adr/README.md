@@ -56,8 +56,6 @@ Numbers `0200` to `0299`.
 
 - [Crawl4AI fetches every page](0200-crawl4ai-fetches-every-page.md)
 - [A failed URL does not fail the batch](0201-a-failed-url-does-not-fail-the-batch.md)
-- [One configured crawler identity](0202-one-configured-crawler-identity.md)
-- [A fetch asks Crawl4AI to check robots rules](0204-a-fetch-asks-crawl4ai-to-check-robots-rules.md)
 - [An unsupported capability is an outcome](0205-an-unsupported-capability-is-an-outcome.md)
 - [Challenges and empty shells are not content](0206-challenges-and-empty-shells-are-not-content.md)
 - [Crawl4AI Markdown replaces empty cleaned text](0207-crawl4ai-markdown-replaces-empty-cleaned-text.md)
@@ -89,6 +87,7 @@ Numbers `0200` to `0299`.
 - [A watch keeps its last found state](0234-a-watch-keeps-its-last-found-state.md)
 - [A page waits for its slots until the batch deadline](0236-a-page-waits-for-its-slots-until-the-batch-deadline.md)
 - [The size limit counts what is returned](0237-the-size-limit-counts-what-is-returned.md)
+- [A requested page and a site crawler have two identities](0238-a-requested-page-and-a-site-crawler-have-two-identities.md)
 
 ## Site crawl
 
