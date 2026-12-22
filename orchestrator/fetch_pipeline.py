@@ -54,11 +54,22 @@ RETRYABLE_FETCH_OUTCOMES = {
 }
 REMOVED_STATUSES = {404, 410}
 FETCH_RESPONSE_ENVELOPE_RESERVE_BYTES = 65_536
-FETCH_OPTIONS = FetchOptions(identity=FetchIdentity.REQUESTED_PAGE)
 
 
 def _elapsed_ms(started: float) -> int:
     return int((time.perf_counter() - started) * 1000)
+
+
+def _fetch_options(request: FetchRequest) -> FetchOptions:
+    return FetchOptions(
+        identity=FetchIdentity.REQUESTED_PAGE,
+        allow_site_api=(
+            "markdown" in request.capabilities
+            and "raw_html" not in request.capabilities
+            and not request.structured_formats
+            and request.watch is None
+        ),
+    )
 
 
 async def _is_safe(deps, url: str) -> bool:
@@ -630,12 +641,17 @@ async def _cached_watch_result(
     return evaluate_watch(request.watch, previous, snapshot)
 
 
-async def _fetch_outcome(url: str, capabilities: frozenset[str], deps) -> FetchStageOutcome:
+async def _fetch_outcome(
+    request: FetchRequest,
+    url: str,
+    capabilities: frozenset[str],
+    deps,
+) -> FetchStageOutcome:
     fetched = await deps.extractor.fetch(
         [url],
         capabilities,
         "raw_html" in capabilities,
-        FETCH_OPTIONS,
+        _fetch_options(request),
     )
     if fetched:
         return fetched[0]
@@ -841,7 +857,7 @@ async def _refresh_one(
                 cache_key,
             )
         if outcome is None:
-            outcome = await _fetch_outcome(url, capabilities, deps)
+            outcome = await _fetch_outcome(request, url, capabilities, deps)
         result, markdown, source_html = materialize_fetch_result(
             outcome,
             capabilities,
@@ -997,7 +1013,7 @@ async def _run_uncached(
         capabilities,
         "raw_html" in capabilities
         or any(format_name != "json_schema" for format_name in request.structured_formats),
-        FETCH_OPTIONS,
+        _fetch_options(request),
     )
     by_url = {item.requested_url: item for item in fetched}
     results: list[FetchResult] = []

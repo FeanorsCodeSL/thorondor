@@ -89,7 +89,10 @@ from .url_safety import (
 logger = logging.getLogger(__name__)
 
 SEARCH_FETCH_CAPABILITIES = frozenset({"markdown", "javascript", "links", "metadata"})
-SEARCH_FETCH_OPTIONS = FetchOptions(identity=FetchIdentity.REQUESTED_PAGE)
+SEARCH_FETCH_OPTIONS = FetchOptions(
+    identity=FetchIdentity.REQUESTED_PAGE,
+    allow_site_api=True,
+)
 RETRYABLE_FETCH_OUTCOMES = {
     FetchOutcomeCode.CAPACITY_UNAVAILABLE,
     FetchOutcomeCode.UPSTREAM_TIMEOUT,

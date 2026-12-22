@@ -26,7 +26,7 @@ from orchestrator.tests.site_api_samples import (
     stored_question,
 )
 
-FILTER_WITH_TEXTS_AND_ANSWERS = "!FyMx1Jb1(((KCB8ELvTryVfizE_yOn2QOVSdA"
+FILTER_WITH_TEXTS_AND_ANSWERS = "!FyMx1Jb1((()KCB8ELvTryVfizE_yOn2QOVSdA"
 SITE_OF_HOST = {
     "stackoverflow.com": "stackoverflow",
     "www.stackoverflow.com": "stackoverflow",
@@ -146,8 +146,9 @@ def test_every_form_of_an_answer_address_asks_for_the_answer(path):
     assert _stack_exchange_request(address) == _expected_request("/2.3/answers/7104")
 
 
-def test_question_address_without_encryption_is_the_same_question():
-    address = site_address_for("http://stackoverflow.com/questions/7001")
+@pytest.mark.parametrize("origin", ("http://stackoverflow.com", "https://stackoverflow.com:443"))
+def test_question_address_without_encryption_or_with_the_usual_port_is_the_same_question(origin):
+    address = site_address_for(f"{origin}/questions/7001")
 
     assert _stack_exchange_request(address) == _expected_request("/2.3/questions/7001")
 
@@ -189,6 +190,9 @@ def test_repository_address_asks_for_its_readme(url, read_instead):
         "https://stackoverflow.com/questions/-7001",
         "https://stackoverflow.com/questions/٧٠٠١",
         "https://stackoverflow.com/questions/7001%2F..%2Fusers",
+        "https://stackoverflow.com/questions/7001/..",
+        "https://stackoverflow.com/questions/7001/%2E%2E",
+        f"https://stackoverflow.com/questions/{'7' * 5_000}",
         "https://api.stackexchange.com/2.3/questions/7001?site=stackoverflow",
     ),
 )
@@ -217,6 +221,7 @@ def test_other_pages_of_a_question_site_are_not_mapped(url):
         "https://reader:secret@stackoverflow.com",
         "https://reader@unix.stackexchange.com",
         "https://stackoverflow.com:port",
+        "https://stackoverflow.com:80",
         "https://[stackoverflow.com",
         "ftp://stackoverflow.com",
     ),
@@ -371,6 +376,21 @@ def test_accepted_answer_that_is_gone_leaves_the_order_of_the_votes():
     page = _read(QUESTION_URL, stored_question(answers=answers))
 
     assert answer_ids_in(page.markdown) == [7103, 7105, 7107, 7101, 7106]
+
+
+def test_text_with_the_line_ends_of_windows_keeps_its_paragraphs():
+    question = _read(QUESTION_URL, stored_question(body_markdown="One.\r\n\r\nTwo.\r\n", answers=[]))
+    readme = _read(REPOSITORY_URL, readme_of(b"# Tidewatch\r\n\r\nTwo.\r\n"))
+
+    assert "One.\n\nTwo." in question.markdown
+    assert readme.markdown == "# Tidewatch\n\nTwo.\n"
+
+
+def test_half_of_a_character_never_leaves_a_text_that_cannot_be_sent():
+    page = _read(QUESTION_URL, stored_question(title="Tide \ud83c?", body_markdown="Half \ud83c."))
+
+    assert page.title.encode("utf-8") == b"Tide ??"
+    assert b"Half ?." in page.markdown.encode("utf-8")
 
 
 def test_repository_becomes_its_readme():

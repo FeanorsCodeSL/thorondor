@@ -156,6 +156,7 @@ FAILED_ADDRESSES = {
     ),
     "HTML instead of JSON": (QUESTION_URL, {QUESTION_API: lambda url: page_answer(url, "Hello")}),
     "JSON that stops halfway": (QUESTION_URL, {QUESTION_API: json_text_answer('{"items": [')}),
+    "JSON nested too deeply": (QUESTION_URL, {QUESTION_API: json_text_answer("[" * 100_000)}),
     "empty text": (REPOSITORY_URL, {README_API: json_text_answer("")}),
     "unexpected JSON": (QUESTION_URL, {QUESTION_API: json_answer(["items"])}),
     "page of the interface that did not load": (
@@ -446,6 +447,15 @@ def test_address_that_never_answers_leaves_a_late_page_its_turn(waited_s):
         sent_at=crawl4ai.sent_at[QUESTION_URL]
     )
     assert outcomes[1].retrieval_method == "crawl4ai_browser"
+
+
+def test_page_with_too_little_time_for_both_is_read_at_its_normal_address():
+    crawl4ai = stubbed_sites(seconds={OTHER_PAGE: 21})
+
+    outcomes = _fetch(crawl4ai, [OTHER_PAGE, QUESTION_URL], concurrency=1, timeout_s=25)
+
+    assert crawl4ai.addresses == [OTHER_PAGE, QUESTION_URL]
+    assert outcomes[1].code == FetchOutcomeCode.CONTENT
 
 
 @pytest.mark.parametrize(
