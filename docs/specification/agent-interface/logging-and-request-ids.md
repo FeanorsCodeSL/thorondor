@@ -10,7 +10,7 @@ This page owns the log lines of the orchestrator and the request ID that joins t
 3. The clients forward it as `X-Request-ID` to SearXNG, Crawl4AI, the chunking service, the reranker, the query planner and the structured extractor. The chunking service forwards it to the embedding endpoint.
 4. The response carries it as `X-Request-ID`. An unhandled error leaves the middleware before this step, so that `500` has no such header.
 
-REST and `/mcp` work the same way. The in-process stdio server and the crawl-job worker have no HTTP request, so their lines have no `request_id`.
+REST and `/mcp` work the same way. A tool call of a [stdio session](stdio-routes.md) reaches the orchestrator as a REST request, so its lines are in the log of the orchestrator with a generated ID. The session itself writes to the standard error of its own command, which the agent client reads. The crawl-job worker has no HTTP request, so its lines have no `request_id`.
 
 ## Format
 

@@ -105,7 +105,7 @@ The process reads these variables from its environment; the defaults are those o
 | `MAX_REQUEST_BODY_BYTES` | `32768` | Largest REST or MCP request body | int, at least 1 | error |
 | `MAX_RESPONSE_BODY_BYTES` | `2097152` | Largest REST or MCP response body, and largest Crawl4AI response read | int, at least 1 | error |
 | `MAX_CONTENT_BYTES` | `262144` | Largest content of one page, Markdown and HTML together | int, 1 to `MAX_RESPONSE_BODY_BYTES` | error |
-| `SEARCH_ROUTE_DEADLINE_S` | `120` | Deadline of a whole search | float, above 0 | error |
+| `SEARCH_ROUTE_DEADLINE_S` | `150` | Deadline of a whole search | float, above 0 | error |
 | `FETCH_ROUTE_DEADLINE_S` | `60` | Deadline of a whole fetch | float, above 0 | error |
 | `MAP_ROUTE_DEADLINE_S` | `90` | Deadline of a whole site map | float, above 0 | error |
 | `SITE_CRAWL_ROUTE_DEADLINE_S` | `120` | Deadline of a whole synchronous crawl | float, above 0 | error |
@@ -116,9 +116,12 @@ The process reads these variables from its environment; the defaults are those o
 | `MAX_INFLIGHT_FETCHES` | `8` | Fetches at once | int, at least 1 | error |
 | `MAX_INFLIGHT_MAPS` | `4` | Site maps at once | int, at least 1 | error |
 | `MAX_INFLIGHT_CRAWLS` | `2` | Synchronous crawls at once | int, at least 1 | error |
-| `ADMISSION_WAIT_S` | `0.05` | Wait for a free slot before a refusal | float, at least 0 | error |
+| `ADMISSION_WAIT_S` | `30` | Longest wait of a search, fetch, site map, crawl or job API request for a free slot, before a refusal | float, at least 0 | error |
 | `ADMISSION_RETRY_AFTER_S` | `1` | `Retry-After` value of a refusal | int, at least 1 | error |
 | `MAX_INTERNAL_FANOUT` | `20` | Cap on the internal requests one call fans out to | int, at least the largest of `MAX_URLS`, `MAX_SUBQUERIES`, `CRAWL_CONCURRENCY`, `CHUNK_CONCURRENCY` and every `SEARCH_PROFILE_*_MAX_URLS` | error |
+
+- Keep `SEARCH_ROUTE_DEADLINE_S` at or above the sum of `DISCOVERY_TIMEOUT_S`, `CRAWL_TIMEOUT_S`, `CHUNK_TIMEOUT_S` and `RERANKER_TIMEOUT_S`, which its default covers. With `LLM_ENDPOINT` and `LLM_MODEL` set, query planning takes up to a further `DISCOVERY_TIMEOUT_S` before discovery: raise the value to cover that too.
+- The [stdio proxy](../agent-interface/stdio-routes.md#wait-for-an-answer) reads the four route deadlines, `ADMISSION_WAIT_S` and `MAX_RESPONSE_BODY_BYTES` from its own environment. Give a proxy on another machine the changed values too.
 
 ### Site map and crawl
 
