@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 
 from .crawl_policy import CrawlFrontier, CrawlPolicy, FrontierRecord
 from .discovery_stage import GENERAL_GROUPS, ask_sources, source_names
-from .fetch_pipeline import apply_schema_extraction, materialize_fetch_result
+from .fetch_pipeline import materialize_fetch_result
 from .models import (
     CrawlRequest,
     CrawlResponse,
@@ -26,6 +26,7 @@ from .outcome_codes import FetchOutcomeCode
 from .politeness import parse_retry_after
 from .resource_policy import RouteDeadlineExceeded
 from .robots_policy import RobotsSnapshot, robots_body, robots_text
+from .schema_extraction import apply_schema_extraction
 from .sitemap_policy import SitemapDocument, parse_sitemap
 from .types import FetchIdentity, FetchOptions, FetchStageOutcome
 

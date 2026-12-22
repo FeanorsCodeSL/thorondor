@@ -36,6 +36,7 @@ Structured output and the cache exclude each other: a request with a structured 
 | Links, tables and JSON-LD | `orchestrator/structured_extraction.py` |
 | The accepted schema and its limits | `orchestrator/schema_contract.py` |
 | The prompt and the model call | `orchestrator/clients/structured_extractor.py` |
+| The evidence check of the values that the model proposes | `orchestrator/schema_extraction.py` |
 | Storage, key, retention and the maintenance command | `orchestrator/page_cache.py` |
 | Line comparison | `orchestrator/diffing.py` |
 | Target lookup and the watch condition | `orchestrator/target_watch.py` |
@@ -49,7 +50,7 @@ Structured output and the cache exclude each other: a request with a structured 
 | [Machine-readable addresses](crawl4ai-client.md#machine-readable-addresses) | `orchestrator/site_addresses.py`, `orchestrator/clients/crawl4ai_client.py`, `orchestrator/fetch_pipeline.py`, `orchestrator/pipeline.py` | `orchestrator/tests/test_site_addresses.py`, `orchestrator/tests/test_site_api.py`, `orchestrator/tests/test_request_identity.py`, `orchestrator/tests/test_settings.py` |
 | [Capabilities and content limits](capabilities-and-content-limits.md) | `orchestrator/clients/crawl4ai_client.py`, `orchestrator/fetch_pipeline.py` | `orchestrator/tests/test_crawl4ai_client.py`, `orchestrator/tests/test_fetch_pipeline.py` |
 | [Structured formats](structured-formats.md) | `orchestrator/structured_extraction.py`, `orchestrator/fetch_pipeline.py` | `orchestrator/tests/test_structured_extraction.py`, `orchestrator/tests/test_models.py`, `orchestrator/tests/test_fetch_pipeline.py` |
-| [Schema extraction](schema-extraction.md) | `orchestrator/schema_contract.py`, `orchestrator/clients/structured_extractor.py`, `orchestrator/fetch_pipeline.py` | `orchestrator/tests/test_schema_contract.py`, `orchestrator/tests/test_structured_extractor_client.py`, `orchestrator/tests/test_fetch_pipeline.py` |
+| [Schema extraction](schema-extraction.md) | `orchestrator/schema_contract.py`, `orchestrator/clients/structured_extractor.py`, `orchestrator/schema_extraction.py`, `orchestrator/fetch_pipeline.py` | `orchestrator/tests/test_schema_contract.py`, `orchestrator/tests/test_structured_extractor_client.py`, `orchestrator/tests/test_fetch_pipeline.py` |
 | [Page cache](page-cache.md) | `orchestrator/page_cache.py`, `orchestrator/fetch_pipeline.py` | `orchestrator/tests/test_page_cache.py` |
 | [Cache maintenance command](cache-maintenance.md) | `orchestrator/page_cache.py` | `orchestrator/tests/test_page_cache.py` for the operations; no test runs the command |
 | [Change detection](change-detection.md) | `orchestrator/diffing.py`, `orchestrator/fetch_pipeline.py` | `orchestrator/tests/test_bounded_diff.py`, `orchestrator/tests/test_page_cache.py` |
