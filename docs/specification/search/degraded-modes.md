@@ -1,0 +1,89 @@
+# Degraded modes
+[Search](README.md) · [System specification](../README.md)
+
+What a search returns when a dependency fails, slows down or gives nothing usable. Read this page before you change an error path, a stage deadline or a reason code.
+
+A failure is **total** when the call fails, and **partial** when the response is successful and `stats` shows the loss. Of the dependencies, only SearXNG and the chunking service can fail a call. `SearchDependencyUnavailable` carries the `dependency` and the `reason`; [Agent interface](../agent-interface/README.md) owns its status code and body.
+
+The tests are in `orchestrator/tests/test_pipeline.py` unless a row names another file.
+
+## Planner
+
+Any failure is partial: the original query becomes the only sub-query. No other field shows it ([Query planning](query-planning.md#fallback)).
+
+| Failure | Proving test |
+|---|---|
+| Error answer | `test_llm_planner_falls_back_on_error` in `orchestrator/tests/test_planner.py` |
+| Slower than `DISCOVERY_TIMEOUT_S` | `test_planner_stage_timeout_falls_back_to_original_query_and_cancels_work` |
+
+## Discovery
+
+| Failure | Effect | Proving test |
+|---|---|---|
+| Every sub-query fails | Total: `searxng`, `searxng_unavailable` | `test_discovery_unavailable_raises_dependency_error` |
+| Every sub-query passes `DISCOVERY_TIMEOUT_S` | Total, as above | `test_discovery_stage_timeout_is_attributed_and_cancels_work` |
+| Some sub-queries fail | Partial: `stats.discovery_status` `degraded`; the failed entry of `stats.subquery_diagnostics` has `status` `failed` and a `failure_reason` | `test_partial_subquery_failure_keeps_results_and_reports_attempts_and_engines` |
+| One sub-query returns malformed data | Partial, with `failure_reason` `malformed_response` | `test_malformed_subquery_response_is_isolated_from_healthy_sibling` |
+| SearXNG reports failed engines and has results | Partial: `stats.discovery_status` `degraded`; `stats.unresponsive_engines` names at most 32 engines and their reasons | `test_partial_engine_failure_returns_results_as_degraded` |
+| Engines or sub-queries fail and nothing is found | Empty: `stats.discovery_status` `unavailable`, `stats.reason` `search_provider_unavailable` | `test_engine_failure_without_results_is_provider_unavailable` |
+| Nothing fails and nothing is found | Empty: `stats.discovery_status` `ok`, `stats.reason` `no_results_from_discovery` | `test_no_discovery_returns_reason` |
+
+`failure_reason` is `timeout`, `transport_error`, `upstream_status_error`, `malformed_response` or `unavailable`.
+
+## Page reading
+
+| Failure | Effect | Proving test |
+|---|---|---|
+| Some pages fail | Partial: the search continues with the others; `stats.urls_crawled_failed` counts them, and `stats.fetch_outcomes` gives the outcome of each URL and whether a retry can help | `test_partial_crawl_and_dedup_counts_are_reported`, `test_search_exposes_bounded_per_url_fetch_outcomes` |
+| Every page fails | Empty: `stats.reason` `all_crawls_failed` | `test_all_crawls_failed_reason` |
+| The stage passes `CRAWL_TIMEOUT_S` | Empty: every selected URL has the outcome `deadline_cancelled`, and `stats.reason` is `all_crawls_failed` | `test_crawl_stage_timeout_returns_per_url_deadline_outcome_and_cancels_work` |
+| trafilatura fails on a page | Partial: Crawl4AI's Markdown is used; no field shows it | `test_cleaner_falls_back_to_crawl4ai_markdown_when_html_extraction_fails` in `orchestrator/tests/test_markdown_cleaner.py` |
+
+[Page fetch](../page-fetch/README.md) owns the outcome codes.
+
+## Chunking service
+
+| Failure | Effect | Proving test |
+|---|---|---|
+| No connection, a 5xx answer or a malformed answer | Total: `chunker`, `chunker_unavailable` | `test_chunker_unavailable_raises_dependency_error`; `test_non_200_raises` in `orchestrator/tests/test_chunker_client.py` |
+| The stage passes `CHUNK_TIMEOUT_S` | Total: `chunker`, `chunker_timeout` | `test_chunk_stage_timeout_is_attributed_and_cancels_work` |
+| Some pages are refused with a 4xx status | Partial: the refused pages give no passages; no field shows it | `test_per_page_4xx_skips_page_and_continues` in `orchestrator/tests/test_chunker_client.py` |
+| Every page is refused with a 4xx status | Total: `chunker`, `chunker_unavailable` | `test_all_pages_rejected_by_chunker_is_an_explicit_dependency_failure` in `orchestrator/tests/test_chunker_client.py` |
+| The embedding server is down | Partial: `stats.embedding_degraded` is `true`, because the chunks were formed without embedding vectors; [Chunking](../chunking/README.md) owns the fallback | `test_partial_crawl_and_dedup_counts_are_reported` |
+
+## Reranker
+
+| Failure | Effect | Proving test |
+|---|---|---|
+| Every batch fails | Partial: `stats.reranked` `false`, `stats.chunks_reranked` `0`; the chunks keep the order the pre-filter gave them, with scores `1`, `1/2`, `1/3` and so on; no relevance floor | `test_reranker_down_degrades_not_fails`, `test_relevance_floor_is_not_applied_to_reranker_degraded_fallback` |
+| The stage passes `RERANKER_TIMEOUT_S` | Partial, as above, and `stats.reranker_batches` is `0` | `test_rerank_stage_timeout_uses_position_fallback_and_cancels_work` |
+| Some batches fail | Partial: `stats.reranked` `true`, `stats.reranker_batches_failed` above `0`, `stats.reranker_floor_filled` `true`; the unscored chunks rank last and the relevance floor can drop them | `test_partial_reranker_batch_failure_reports_stats_and_keeps_results` |
+
+`stats.reranked` is also `false` when a search ends before this stage.
+
+## Empty responses
+
+| `stats.reason` | No result left after | Proving test |
+|---|---|---|
+| `search_provider_unavailable` | Discovery, with failed engines or sub-queries | `test_engine_failure_without_results_is_provider_unavailable` |
+| `no_results_from_discovery` | Discovery, with no failure | `test_no_discovery_returns_reason` |
+| `no_urls_after_selection` | The URL-safety check and URL selection | `test_exclude_domains_merge_with_blocklist` |
+| `all_crawls_failed` | Page reading | `test_all_crawls_failed_reason` |
+| `no_chunks_after_dedup` | Chunking or the pre-filter | No test reaches it |
+| `no_chunks_after_rerank` | The reranker or the relevance floor | `test_empty_reranker_result_returns_reason`, `test_relevance_floor_returns_empty_when_all_reranked_chunks_are_below_floor` |
+| `no_evidence_after_quality_gate` | The evidence-quality gate | `test_quality_gate_has_a_stage_specific_empty_reason` |
+| `no_evidence_after_output_budget` | The evidence byte limits | No test reaches it |
+
+## Limits
+
+- A search retries nothing. The caller decides whether to ask again.
+- A stage that passes its deadline cancels its pending work. `SEARCH_ROUTE_DEADLINE_S` limits the whole search; passing it fails the call.
+
+## Decision
+
+- [Engine failures are not an empty result](../../adr/0105-engine-failures-are-not-an-empty-result.md)
+- [A search continues with the pages it can read](../../adr/0115-a-search-continues-with-the-pages-it-can-read.md)
+- [Discovery and chunking failures fail the call, reranking failures do not](../../adr/0122-discovery-and-chunking-fail-the-call-reranking-does-not.md)
+- [A page the chunker refuses is skipped](../../adr/0123-a-page-the-chunker-refuses-is-skipped.md)
+- [Search does not retry a failed stage](../../adr/0124-search-does-not-retry-a-failed-stage.md)
+- [An empty search is a successful response with a reason](../../adr/0131-an-empty-search-is-a-successful-response-with-a-reason.md)
