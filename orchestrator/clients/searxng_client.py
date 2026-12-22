@@ -6,6 +6,7 @@ from collections.abc import Sequence
 
 import httpx
 
+from ..normalize import is_readable_address
 from ..observability import request_id_headers
 from ..types import DiscoveryContribution, DiscoveryEngineFailure, DiscoveryOutcome, DiscoveryResult
 
@@ -154,7 +155,7 @@ def _parse_results(
                 contributions=contributions,
             )
         )
-    return [result for result in results if result.url]
+    return [result for result in results if result.url and is_readable_address(result.url)]
 
 
 def _parse_failures(payload: dict) -> list[DiscoveryEngineFailure]:
