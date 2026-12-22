@@ -257,3 +257,4 @@ Numbers `0900` to `0999`.
 - [Environment variables are described on one page](0909-environment-variables-are-described-on-one-page.md)
 - [Shared private standards are linked only from the agent and engineering pages](0910-private-standards-are-linked-from-two-places.md)
 - [Pages describe what the code does, and weaknesses are reported privately](0911-pages-describe-what-the-code-does.md)
+- [Updates arrive as one weekly proposal](0912-updates-arrive-as-one-weekly-proposal.md)
