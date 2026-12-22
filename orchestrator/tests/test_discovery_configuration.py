@@ -91,6 +91,7 @@ def test_wikipedia_is_the_full_text_search(searxng_settings):
     ]
 
     assert (wikipedia["engine"], wikipedia["search_type"]) == ("mediawiki", "text")
+    assert wikipedia["language_support"] is True
 
 
 def test_every_copy_of_the_searxng_image_names_the_same_digest():

@@ -41,4 +41,5 @@ server:
 engines:
   - name: wikipedia
     engine: mediawiki
+    language_support: true
     search_type: text

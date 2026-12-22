@@ -600,6 +600,10 @@ def damage_a_name(path):
     path.write_bytes(path.read_bytes().replace(b"yahoo", b"\xff" * 5))
 
 
+def damage_a_column(path):
+    path.write_bytes(path.read_bytes().replace(b"refusals", b"\xff" * 8))
+
+
 def keep_an_older_table(path):
     path.unlink()
     with contextlib.closing(sqlite3.connect(path)) as connection:
@@ -613,6 +617,7 @@ def keep_an_older_table(path):
         damage_the_second_half,
         damage_the_schema,
         damage_a_name,
+        damage_a_column,
         keep_an_older_table,
     ],
 )
