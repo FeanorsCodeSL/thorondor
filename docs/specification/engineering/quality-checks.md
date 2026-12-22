@@ -15,6 +15,7 @@ This page owns what each quality check of the repository verifies and where it r
 | MCP conformance profile | [Agent interface](../agent-interface/README.md) | Job `mcp-conformance` of `release-guard` |
 | [Ruff](#ruff) | Gate 1 | Job `prepare` of `propose-updates` |
 | [SonarQube](#sonarqube) | `scripts/sonar.ps1`, which needs the owner's authorization | Job `scan` of `SonarQube` |
+| [Endurance check](../../agents/verify.md#endurance-check) of a running deployment | `scripts/endurance.py`, which needs the owner's authorization | No |
 
 The job `prepare` of `propose-updates` also runs the release guard, the three suites and the three Compose renders, on the versions it proposes ([update proposals](#update-proposals)).
 

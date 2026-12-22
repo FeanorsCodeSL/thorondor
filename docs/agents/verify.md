@@ -102,6 +102,50 @@ Never run these without the repository owner's authorization for that exact run:
 - `.\scripts\sonar.ps1`, which replaces the analysis on the SonarQube server.
 - The `publish-images` workflow, a release tag, or any other push to the image registry.
 - More than ten live searches in one verification session: each one queries public search engines.
+- The [endurance check](#endurance-check), which asks 112 searches of a deployment that agents use.
+
+### Endurance check
+
+`scripts/endurance.py` proves that a running deployment keeps answering for 48 hours without anyone touching it. It sends ten fixed questions in turn over the [stdio route](../specification/agent-interface/stdio-routes.md) of the agents and starts their command anew for each search. There are 96 starts, one every 30 minutes counted from the first one. Every twelfth start is three searches at once, so the plan has 112 searches.
+
+The bar: at least 107 searches are answered with five or more passages, and the median time of the searches with passages is at most 15 seconds. A search that failed or was missed counts as not answered.
+
+Run it on the Docker host of the deployment. It needs Python 3.11 or later and no package, so the file alone is enough. Pause the job that [updates SearXNG](../specification/deployment/upgrades.md#let-searxng-update-itself) until the check has ended.
+
+1. Name the command that the agents use, and try it with one burst of three searches:
+
+   ```sh
+   COMMAND='sudo -n docker exec -i <container> python -c "from orchestrator.mcp_server import main; main()"'
+   python3 endurance.py run --trial --log trial.jsonl --command "$COMMAND"
+   python3 endurance.py summary trial.jsonl
+   ```
+
+   The summary has to show `answered` `3`. It exits `1`, because three searches cannot meet the bar.
+
+2. Start the check detached, so that it outlives the SSH session. A new run needs a new log file:
+
+   ```sh
+   nohup python3 endurance.py run --log endurance.jsonl --command "$COMMAND" > endurance.out 2>&1 < /dev/null &
+   ```
+
+3. After a restart of the host, set `COMMAND` again and go on with the plan of the log. Starts whose time has passed are missed, and no search is asked twice:
+
+   ```sh
+   nohup python3 endurance.py run --resume --log endurance.jsonl --command "$COMMAND" >> endurance.out 2>&1 < /dev/null &
+   ```
+
+4. Read the result at any time with `python3 endurance.py summary endurance.jsonl`, or with `--json` for an agent:
+
+   | Exit code | Meaning |
+   |---|---|
+   | `0` | The run is finished and meets the bar |
+   | `1` | The bar is not met, or is out of reach before the end |
+   | `2` | The log is missing or has no plan |
+   | `3` | The run is not finished |
+
+Go back to the previous version of the deployment as soon as the summary says `rollback advised`. It does so when, at any point from the 20th search on, fewer than 80 of 100 searches had been answered; the advice stays when the share recovers. Between that and the bar, keep the version and work on the cause.
+
+The first line of the log is the plan. Each further line is one search, written when it ends: its planned and real start, `seconds` from the call to the answer, and `passages`, `cited_urls` and the source fields of `stats`, or `error`. The time limit of a search is four minutes, longer than the stdio route waits with the default deadlines. A search without a line counts as missed when that time has passed since its planned start. A run refuses a log that another run writes.
 
 ## Gate 1 deterministic checks reference
 
