@@ -9,6 +9,7 @@ How to change this repository: the rules to read for each kind of change, when t
 - The seams of the orchestrator pipeline: `orchestrator/interfaces.py`, `orchestrator/types.py`, `orchestrator/fakes.py` and the empty package files `orchestrator/__init__.py` and `orchestrator/clients/__init__.py`.
 - The orchestrator suite `orchestrator/tests`. [Chunking](../chunking/README.md) and [Configurator](../configurator/README.md) own the suites of their packages.
 - The checks and the workflows `.github/workflows/release-guard.yml` and `.github/workflows/sonar.yml`: [Quality checks](quality-checks.md) says what each check verifies and where it runs.
+- The [endurance check](../../agents/verify.md#endurance-check) of a running deployment: `scripts/endurance.py`.
 - The weekly [update proposals](quality-checks.md#update-proposals): `scripts/propose_updates.py` and `.github/workflows/propose-updates.yml`. [Deployment](../deployment/README.md) owns `.github/workflows/publish-images.yml`.
 
 Rules that every repository of the organization shares are linked, never copied: the [engineering standards](https://github.com/FeanorsCodeSL/feanors-dev-environment/blob/5d1d8010de938ac5260cf751e39528129a5c0a43/docs/engineering/README.md) (organization members only), with their pages on [principles](https://github.com/FeanorsCodeSL/feanors-dev-environment/blob/5d1d8010de938ac5260cf751e39528129a5c0a43/docs/engineering/principles.md), [testing](https://github.com/FeanorsCodeSL/feanors-dev-environment/blob/5d1d8010de938ac5260cf751e39528129a5c0a43/docs/engineering/testing.md) and [Python](https://github.com/FeanorsCodeSL/feanors-dev-environment/blob/5d1d8010de938ac5260cf751e39528129a5c0a43/docs/engineering/languages/python.md) (organization members only). A contributor without access needs only this page and the pages it links in this repository.
@@ -60,13 +61,13 @@ The row "Any change" applies to every change, together with the row of its kind.
 
 ### Tests
 
-Run `python -m pytest` from the repository root: some tests open files by a path relative to it, and `test_requirement_locks.py` and `test_propose_updates.py` in `thorondor_cli/tests/` import the `scripts` folder. [verify.md](../../agents/verify.md#prerequisites-and-environment-setupteardown) has the environment, and its [Gate 1 commands](../../agents/verify.md#gate-1-deterministic-checks-reference) have the commands.
+Run `python -m pytest` from the repository root: some tests open files by a path relative to it, and `test_requirement_locks.py`, `test_propose_updates.py` and `test_endurance.py` in `thorondor_cli/tests/` import the `scripts` folder. [verify.md](../../agents/verify.md#prerequisites-and-environment-setupteardown) has the environment, and its [Gate 1 commands](../../agents/verify.md#gate-1-deterministic-checks-reference) have the commands.
 
 | Suite | Covers |
 |---|---|
 | `orchestrator/tests` | The orchestrator, `ssrf-proxy/proxy.py`, `scripts/check_compose_egress.py` and the MCP conformance profile |
 | `semantic-chunking-service/tests` | The chunking service and its golden files |
-| `thorondor_cli/tests` | The command, the dashboard, `thorondor-mcp`, `scripts/check_requirement_locks.py`, `scripts/propose_updates.py`, and two parts that are skipped where no `sh` exists: the job `publish` of `propose-updates`, and `scripts/update-searxng.sh` against a fake Docker command |
+| `thorondor_cli/tests` | The command, the dashboard, `thorondor-mcp`, `scripts/check_requirement_locks.py`, `scripts/propose_updates.py`, `scripts/endurance.py` against a fake MCP command, and two parts that are skipped where no `sh` exists: the job `publish` of `propose-updates`, and `scripts/update-searxng.sh` against a fake Docker command |
 
 - Put a test in the suite of the code it covers, and name it after the condition and the outcome.
 - Test pure policy with a unit test and no fake, an HTTP contract with the FastAPI `TestClient`, and code that calls another service with a fake or a stubbed HTTP transport.
