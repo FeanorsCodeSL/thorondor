@@ -1,6 +1,6 @@
 """Pydantic request/response models for the /chunk endpoint."""
 from enum import Enum
-from typing import Any, Dict, List, Optional
+from typing import Any, Optional
 
 from pydantic import BaseModel, Field
 
@@ -24,7 +24,7 @@ class ChunkRequest(BaseModel):
     source_type: SourceType = SourceType.DOCUMENT
     strategy_version: Optional[str] = None
     params: Optional[ChunkParams] = None
-    metadata: Dict[str, Any] = Field(default_factory=dict)
+    metadata: dict[str, Any] = Field(default_factory=dict)
 
 
 class ChunkOut(BaseModel):
@@ -34,11 +34,11 @@ class ChunkOut(BaseModel):
     start_index: int
     end_index: int
     verbatim: bool = False
-    metadata: Dict[str, Any] = Field(default_factory=dict)
+    metadata: dict[str, Any] = Field(default_factory=dict)
 
 
 class ChunkResponse(BaseModel):
-    chunks: List[ChunkOut]
+    chunks: list[ChunkOut]
     strategy_version: str
     chunk_count: int
     chunk_strategy: str

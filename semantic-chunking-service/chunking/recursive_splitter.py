@@ -10,9 +10,14 @@ implementation and does not vendor LangChain source.
 """
 import logging
 import re
-from typing import Callable, List, Optional, Tuple
+from collections.abc import Callable
+from typing import Optional
 
 logger = logging.getLogger(__name__)
+
+
+def count_words(text: str) -> int:
+    return len(text.split())
 
 
 class RecursiveCharacterTextSplitter:
@@ -25,31 +30,30 @@ class RecursiveCharacterTextSplitter:
     """
 
     DEFAULT_SEPARATORS = [
-        "\n\n",     # Paragraph break
-        "\n",       # Line break
-        ". ",       # Sentence ending
-        "! ",       # Exclamation
-        "? ",       # Question
-        "; ",       # Semicolon
-        ", ",       # Comma
-        " ",        # Word boundary
-        ""          # Character level (last resort)
+        "\n\n",
+        "\n",
+        ". ",
+        "! ",
+        "? ",
+        "; ",
+        ", ",
+        " ",
+        ""
     ]
 
     def __init__(
         self,
         chunk_size: int = 50,
         chunk_overlap: int = 0,
-        separators: Optional[List[str]] = None,
+        separators: Optional[list[str]] = None,
         length_function: Optional[Callable[[str], int]] = None
-    ):
+    ) -> None:
         self.chunk_size = chunk_size
         self.chunk_overlap = chunk_overlap
         self.separators = separators or self.DEFAULT_SEPARATORS.copy()
 
-        # Default length function: simple word count
         if length_function is None:
-            self.length_function = lambda text: len(text.split())
+            self.length_function: Callable[[str], int] = count_words
         else:
             self.length_function = length_function
 
@@ -58,13 +62,13 @@ class RecursiveCharacterTextSplitter:
         """Whether to keep separators in the output."""
         return True
 
-    def split_text(self, text: str) -> List[str]:
+    def split_text(self, text: str) -> list[str]:
         """Split text into chunks using recursive character splitting."""
         if not text or not text.strip():
             return []
         return self._split_text_recursive(text, self.separators)
 
-    def split_text_with_spans(self, text: str) -> List[Tuple[str, int, int]]:
+    def split_text_with_spans(self, text: str) -> list[tuple[str, int, int]]:
         segments = self.split_text(text)
         spans = []
         offset = 0
@@ -81,15 +85,15 @@ class RecursiveCharacterTextSplitter:
     def _split_text_recursive(
         self,
         text: str,
-        separators: List[str]
-    ) -> List[str]:
+        separators: list[str]
+    ) -> list[str]:
         """Recursively split text using the separator hierarchy."""
-        final_chunks: List[str] = []
+        final_chunks: list[str] = []
         separator, new_separators = self._find_best_separator(text, separators)
 
         splits = self._split_with_separator(text, separator) if separator else list(text)
 
-        good_splits: List[str] = []
+        good_splits: list[str] = []
 
         for split in splits:
             if not split:
@@ -115,8 +119,8 @@ class RecursiveCharacterTextSplitter:
     def _find_best_separator(
         self,
         text: str,
-        separators: List[str]
-    ) -> Tuple[str, List[str]]:
+        separators: list[str]
+    ) -> tuple[str, list[str]]:
         """Select the most specific separator that appears in text."""
         default = separators[-1] if separators else ""
         for i, sep in enumerate(separators):
@@ -130,7 +134,7 @@ class RecursiveCharacterTextSplitter:
         self,
         text: str,
         separator: str
-    ) -> List[str]:
+    ) -> list[str]:
         """Split text using a separator, optionally keeping the separator."""
         if not separator:
             return [text]
@@ -153,15 +157,15 @@ class RecursiveCharacterTextSplitter:
 
     def _merge_splits(
         self,
-        splits: List[str],
+        splits: list[str],
         _separator: str
-    ) -> List[str]:
+    ) -> list[str]:
         """Merge small splits into chunks up to chunk_size."""
         if not splits:
             return []
 
-        merged_chunks: List[str] = []
-        current_chunk: List[str] = []
+        merged_chunks: list[str] = []
+        current_chunk: list[str] = []
         current_length = 0
 
         for split in splits:
@@ -190,12 +194,12 @@ class RecursiveCharacterTextSplitter:
 
         return merged_chunks
 
-    def _get_overlap(self, chunks: List[str]) -> List[str]:
+    def _get_overlap(self, chunks: list[str]) -> list[str]:
         """Get the overlap portion from the end of chunks."""
         if not chunks or self.chunk_overlap <= 0:
             return []
 
-        overlap_pieces: List[str] = []
+        overlap_pieces: list[str] = []
         overlap_length = 0
 
         for chunk in reversed(chunks):
@@ -208,9 +212,9 @@ class RecursiveCharacterTextSplitter:
 
         return overlap_pieces
 
-    def _force_split_by_size(self, text: str) -> List[str]:
+    def _force_split_by_size(self, text: str) -> list[str]:
         """Force split text by character count when no separators work."""
-        chunks: List[str] = []
+        chunks: list[str] = []
 
         chars_per_token = max(1, len(text) // max(1, self.length_function(text)))
         target_chars = self.chunk_size * chars_per_token

@@ -1,6 +1,6 @@
 """Chunking strategy registry and version pinning."""
 from dataclasses import dataclass
-from typing import Dict, Optional
+from typing import Optional
 
 
 @dataclass(frozen=True)
@@ -10,7 +10,7 @@ class StrategyParams:
     initial_segment_tokens: int
 
 
-_STRATEGIES: Dict[str, StrategyParams] = {
+_STRATEGIES: dict[str, StrategyParams] = {
     "cluster-semantic@1": StrategyParams(
         max_chunk_tokens=400,
         min_chunk_tokens=50,
@@ -21,7 +21,7 @@ _STRATEGIES: Dict[str, StrategyParams] = {
 
 def resolve_strategy(
     version: str,
-    overrides: Optional[Dict[str, int]] = None,
+    overrides: Optional[dict[str, int]] = None,
 ) -> StrategyParams:
     """Resolve a strategy version to its params, applying optional overrides."""
     base = _STRATEGIES.get(version)
