@@ -31,8 +31,9 @@ OOM Prevention:
 import gc
 import logging
 import time
+from collections.abc import Callable
 from functools import lru_cache
-from typing import Any, Callable, List, Optional, Tuple
+from typing import Any, Optional
 
 import numpy as np
 
@@ -66,7 +67,7 @@ class ClusterSemanticChunker:
 
     def __init__(
         self,
-        embedding_function: Callable[[List[str]], List[List[float]]],
+        embedding_function: Callable[[list[str]], list[list[float]]],
         max_chunk_size: int = 400,
         min_chunk_size: int = 50,
         initial_segment_size: int = 50,
@@ -78,7 +79,7 @@ class ClusterSemanticChunker:
         Args:
             embedding_function: Function that takes a list of strings and
                               returns a list of embedding vectors.
-                              Signature: (List[str]) -> List[List[float]]
+                              Signature: (list[str]) -> list[list[float]]
             max_chunk_size: Maximum number of tokens per final chunk.
                           Chroma recommends 400 for recall, 200 for precision.
             min_chunk_size: Soft minimum token target per chunk. Final and
@@ -105,7 +106,7 @@ class ClusterSemanticChunker:
     def min_chunk_size(self) -> int:
         return self._min_chunk_size
 
-    def split_text(self, text: str) -> List[str]:
+    def split_text(self, text: str) -> list[str]:
         """Split text into semantically coherent chunks (text only)."""
         results = self.split_text_with_metadata(text)
         return [r.text for r in results]
@@ -115,7 +116,7 @@ class ClusterSemanticChunker:
         text: str,
         progress_callback: Optional[Callable[[int, int, str], None]] = None,
         preserve_offsets: bool = False,
-    ) -> List[ChunkResult]:
+    ) -> list[ChunkResult]:
         """
         Split text into chunks with full metadata.
 
@@ -190,7 +191,7 @@ class ClusterSemanticChunker:
 
     def _segment_text(
         self, text: str, preserve_offsets: bool
-    ) -> tuple[List[str], List[Tuple[int, int]], bool, float]:
+    ) -> tuple[list[str], list[tuple[int, int]], bool, float]:
         start_time = time.perf_counter()
         splitter = RecursiveCharacterTextSplitter(
             chunk_size=self._initial_segment_size,
@@ -216,9 +217,9 @@ class ClusterSemanticChunker:
         self,
         text: str,
         segment: str,
-        segment_positions: List[Tuple[int, int]],
+        segment_positions: list[tuple[int, int]],
         preserve_offsets: bool,
-    ) -> List[ChunkResult]:
+    ) -> list[ChunkResult]:
         logger.info(
             f"[ClusterSemantic] Single segment document ({len(text):,} chars), "
             f"returning as single chunk"
@@ -234,7 +235,7 @@ class ClusterSemanticChunker:
             verbatim=preserve_offsets,
         )]
 
-    def _log_segmentation(self, text: str, segments: List[str], segment_time: float) -> None:
+    def _log_segmentation(self, text: str, segments: list[str], segment_time: float) -> None:
         logger.info(
             f"[ClusterSemantic] Step 1/5 - Segmentation: "
             f"{len(text):,} chars -> {len(segments)} segments "
@@ -244,11 +245,11 @@ class ClusterSemanticChunker:
     def _large_document_result(
         self,
         text: str,
-        segments: List[str],
-        segment_positions: List[Tuple[int, int]],
+        segments: list[str],
+        segment_positions: list[tuple[int, int]],
         preserve_offsets: bool,
         progress_callback: Optional[Callable[[int, int, str], None]],
-    ) -> Optional[List[ChunkResult]]:
+    ) -> Optional[list[ChunkResult]]:
         if len(segments) <= MAX_SEGMENTS_FOR_DP:
             return None
         estimated_memory_gb = (len(segments) ** 2 * 4) / (1024 ** 3)
@@ -269,7 +270,7 @@ class ClusterSemanticChunker:
             text if preserve_offsets else None,
         )
 
-    def _segment_lengths(self, segments: List[str]) -> List[int]:
+    def _segment_lengths(self, segments: list[str]) -> list[int]:
         segment_lengths = [self._length_function(s) for s in segments]
         total_tokens = sum(segment_lengths)
         avg_tokens = total_tokens / len(segment_lengths)
@@ -280,7 +281,7 @@ class ClusterSemanticChunker:
         )
         return segment_lengths
 
-    def _embeddings(self, segments: List[str]) -> tuple[Optional[List[List[float]]], float]:
+    def _embeddings(self, segments: list[str]) -> tuple[Optional[list[list[float]]], float]:
         logger.info(
             f"[ClusterSemantic] Step 3/5 - Generating embeddings for {len(segments)} segments..."
         )
@@ -297,8 +298,8 @@ class ClusterSemanticChunker:
 
     def _similarities(
         self,
-        segments: List[str],
-        embeddings: List[List[float]],
+        segments: list[str],
+        embeddings: list[list[float]],
         progress_callback: Optional[Callable[[int, int, str], None]],
     ) -> tuple[np.ndarray, float]:
         estimated_memory_mb = (len(segments) ** 2 * 4) / (1024 ** 2)
@@ -324,10 +325,10 @@ class ClusterSemanticChunker:
 
     def _optimal_groupings(
         self,
-        segments: List[str],
+        segments: list[str],
         similarity_matrix: np.ndarray,
-        segment_lengths: List[int],
-    ) -> tuple[List[Tuple[int, int]], float]:
+        segment_lengths: list[int],
+    ) -> tuple[list[tuple[int, int]], float]:
         logger.info(
             f"[ClusterSemantic] Step 5/5 - Running DP optimization "
             f"(max_chunk={self._max_chunk_size}, min_chunk={self._min_chunk_size})..."
@@ -346,7 +347,7 @@ class ClusterSemanticChunker:
         return groupings, dp_time
 
     def _log_results(
-        self, results: List[ChunkResult], segments: List[str], total_time: float
+        self, results: list[ChunkResult], segments: list[str], total_time: float
     ) -> None:
         logger.info(
             f"[ClusterSemantic] COMPLETE: {len(segments)} segments -> {len(results)} chunks "
@@ -362,7 +363,7 @@ class ClusterSemanticChunker:
                 f"segments/chunk avg={len(segments)/len(results):.1f}"
             )
 
-    def _generate_embeddings_for_segments(self, segments: List[str], log: Any):
+    def _generate_embeddings_for_segments(self, segments: list[str], log: Any):
         """
         Call embedding function and return (embeddings, elapsed_seconds).
 
@@ -391,8 +392,8 @@ class ClusterSemanticChunker:
     def _calculate_segment_positions(
         self,
         text: str,
-        segments: List[str]
-    ) -> List[Tuple[int, int]]:
+        segments: list[str]
+    ) -> list[tuple[int, int]]:
         """Calculate start and end positions of segments in original text."""
         positions = []
         current_pos = 0
@@ -418,7 +419,7 @@ class ClusterSemanticChunker:
 
     def _compute_similarity_matrix(
         self,
-        embeddings: List[List[float]]
+        embeddings: list[list[float]]
     ) -> np.ndarray:
         """
         Compute NxN cosine similarity matrix between all embedding pairs.
@@ -462,10 +463,10 @@ class ClusterSemanticChunker:
 
     def _dynamic_programming_chunking(
         self,
-        segments: List[str],
+        segments: list[str],
         similarity_matrix: np.ndarray,
-        segment_lengths: List[int]
-    ) -> List[Tuple[int, int]]:
+        segment_lengths: list[int]
+    ) -> list[tuple[int, int]]:
         """
         Find optimal chunk boundaries using dynamic programming.
 
@@ -541,8 +542,8 @@ class ClusterSemanticChunker:
 
     def _fill_dp_table(
         self,
-        dp: List[float],
-        parent: List[int],
+        dp: list[float],
+        parent: list[int],
         n: int,
         get_token_count: Any,
         get_reward: Any,
@@ -563,8 +564,8 @@ class ClusterSemanticChunker:
 
     def _evaluate_chunk_candidate(
         self,
-        dp: List[float],
-        parent: List[int],
+        dp: list[float],
+        parent: list[int],
         i: int,
         j: int,
         n: int,
@@ -589,8 +590,8 @@ class ClusterSemanticChunker:
 
     def _greedy_fallback_chunking(
         self,
-        segment_lengths: List[int]
-    ) -> List[Tuple[int, int]]:
+        segment_lengths: list[int]
+    ) -> list[tuple[int, int]]:
         """Greedy fallback when DP finds no valid solution."""
         groupings = []
         current_start = 0
@@ -616,12 +617,12 @@ class ClusterSemanticChunker:
 
     def _build_chunk_results(
         self,
-        segments: List[str],
-        groupings: List[Tuple[int, int]],
-        segment_positions: List[Tuple[int, int]],
-        segment_lengths: List[int],
+        segments: list[str],
+        groupings: list[tuple[int, int]],
+        segment_positions: list[tuple[int, int]],
+        segment_lengths: list[int],
         source_text: str | None = None,
-    ) -> List[ChunkResult]:
+    ) -> list[ChunkResult]:
         """Build ChunkResult objects from segment groupings."""
         results = []
 
@@ -655,10 +656,10 @@ class ClusterSemanticChunker:
     def _greedy_merge_by_similarity(
         self,
         n: int,
-        segment_lengths: List[int],
+        segment_lengths: list[int],
         adjacent_sims: Any,
         similarity_threshold: float,
-    ) -> List[Tuple[int, int]]:
+    ) -> list[tuple[int, int]]:
         groupings = []
         current_start = 0
         current_tokens = segment_lengths[0]
@@ -686,11 +687,11 @@ class ClusterSemanticChunker:
 
     def _fallback_chunking(
         self,
-        segments: List[str],
-        segment_positions: List[Tuple[int, int]],
-        segment_lengths: List[int],
+        segments: list[str],
+        segment_positions: list[tuple[int, int]],
+        segment_lengths: list[int],
         source_text: str | None = None,
-    ) -> List[ChunkResult]:
+    ) -> list[ChunkResult]:
         """
         Simple fallback chunking when embedding fails.
 
@@ -714,12 +715,12 @@ class ClusterSemanticChunker:
 
     def _greedy_semantic_chunking(
         self,
-        segments: List[str],
-        segment_positions: List[Tuple[int, int]],
-        segment_lengths: List[int],
+        segments: list[str],
+        segment_positions: list[tuple[int, int]],
+        segment_lengths: list[int],
         progress_callback: Optional[Callable[[int, int, str], None]] = None,
         source_text: str | None = None,
-    ) -> List[ChunkResult]:
+    ) -> list[ChunkResult]:
         """
         Greedy semantic chunking for large documents (OOM prevention).
 

@@ -10,7 +10,7 @@ import asyncio
 import logging
 import threading
 import time
-from typing import List, Optional
+from typing import Optional
 from urllib.parse import urlparse, urlunparse
 
 import httpx
@@ -119,7 +119,7 @@ class EmbeddingFunction:
         self._thread.join()
         self._loop.close()
 
-    def __call__(self, input: List[str]) -> List[List[float]]:
+    def __call__(self, input: list[str]) -> list[list[float]]:
         """Generate embeddings for a list of texts."""
         if not input:
             return []
@@ -163,10 +163,10 @@ class EmbeddingFunction:
 
     async def _embed_batches(
         self,
-        batches: List[List[str]],
+        batches: list[list[str]],
         headers: dict[str, str] | None,
-    ) -> List[List[float]]:
-        requests: list[asyncio.Task[List[List[float]]]] = []
+    ) -> list[list[float]]:
+        requests: list[asyncio.Task[list[list[float]]]] = []
         try:
             async with asyncio.timeout(self._timeout_s), asyncio.TaskGroup() as text_requests:
                 for batch_num, batch in enumerate(batches, start=1):
@@ -186,11 +186,11 @@ class EmbeddingFunction:
 
     async def _call_embedding_api(
         self,
-        texts: List[str],
+        texts: list[str],
         batch_num: int,
         total_batches: int,
         headers: dict[str, str] | None,
-    ) -> List[List[float]]:
+    ) -> list[list[float]]:
         """Call the OpenAI-compatible /v1/embeddings API."""
         batch_start_time = time.perf_counter()
 
@@ -221,7 +221,7 @@ class EmbeddingFunction:
 
         return embeddings
 
-    def embed_single(self, text: str) -> List[float]:
+    def embed_single(self, text: str) -> list[float]:
         """Generate embedding for a single text."""
         result = self([text])
         return result[0] if result else []
