@@ -13,7 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).parents[1]
 RUNNER = ROOT / "tools" / "mcp-conformance" / "node_modules" / ".bin" / "conformance"
-SERVER = ROOT / "scripts" / "mcp-conformance-server.py"
+SERVER = ROOT / "scripts" / "mcp_conformance_server.py"
 
 sys.path.insert(0, str(ROOT))
 
@@ -177,7 +177,7 @@ def main() -> int:
     )
     evaluation_command = [
         sys.executable,
-        str(ROOT / "scripts" / "evaluate-mcp-conformance.py"),
+        str(ROOT / "scripts" / "evaluate_mcp_conformance.py"),
         str(args.output_dir),
         "--manifest",
         str(manifest_path),

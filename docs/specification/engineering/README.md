@@ -56,7 +56,7 @@ The row "Any change" applies to every change, together with the row of its kind.
 - `orchestrator/interfaces.py` holds one small `Protocol` per replaceable part: `QueryPlanner`, `SearchDiscovery`, `DiscoverySchedule`, `DiscoveryBackup`, `SelectionPolicy`, `ContentExtractor`, `StructuredDataExtractor`, `PageCacheRepository`, `MarkdownCleaner`, `SemanticChunker`, `CandidatePrefilter`, `Reranker` and `ResultAssembler`. Decision 0900 in [Architectural decisions](#architectural-decisions) has the reason.
 - `PipelineDeps` in `orchestrator/pipeline.py` carries one object per seam. `build_deps_from_settings` in the same file builds the production objects, and `deps(**overrides)` in `orchestrator/fakes.py` builds the test objects.
 - `orchestrator/fakes.py` holds deterministic fakes. The prefix says how a fake behaves: `Fake` succeeds, `Empty` returns nothing, `Partial` returns part of the result, and `Down` raises.
-- `scripts/mcp-conformance-server.py` serves the same fakes, so a change to a fake also changes the MCP conformance run and the [application with faked dependencies](../../agents/verify.md#application-with-faked-dependencies).
+- `scripts/mcp_conformance_server.py` serves the same fakes, so a change to a fake also changes the MCP conformance run and the [application with faked dependencies](../../agents/verify.md#application-with-faked-dependencies).
 - No type checker runs in this repository. A fake or an implementation that does not match its `Protocol` fails only in a test that calls it.
 
 ### Tests
