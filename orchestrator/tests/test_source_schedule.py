@@ -18,6 +18,7 @@ from orchestrator.source_schedule import (
     configured_sources,
 )
 from orchestrator.tests.discovery_stub import (
+    BROWSER,
     ENGINES,
     PAUSE_AFTER_AN_ENGINE_S,
     REFUSAL,
@@ -38,7 +39,6 @@ DAY_S = 86_400
 FIRST_REST_S, SECOND_REST_S, THIRD_REST_S = REST_S
 AFTER_THE_FIRST_REST_S = FIRST_REST_S + 1
 AFTER_A_PAUSE_S = PAUSE_AFTER_AN_ENGINE_S + 1
-BROWSER = Source("duckduckgo-browser", "backup", pause_s=30, provider="duckduckgo")
 
 
 @pytest.fixture
@@ -210,17 +210,17 @@ def test_two_sources_of_one_provider_share_the_open_request_and_the_pause(
     assert_waited(waited_s, pause_s)
 
 
-def test_refusal_rests_only_the_source_and_not_the_other_one_of_its_provider(state_path):
+def test_refusal_of_an_engine_does_not_rest_the_backup_of_its_provider(state_path):
     async def scenario():
         schedule = make_schedule(state_path, make_sources(extra=[BROWSER]))
         await refuse(schedule, "duckduckgo")
         await asyncio.sleep(AFTER_A_PAUSE_S)
         return set(await schedule.resting()), await is_free(schedule, BROWSER.name)
 
-    (resting, browser_is_free), _ = run_in_virtual_time(scenario)
+    (resting, backup_is_free), _ = run_in_virtual_time(scenario)
 
     assert resting == {"duckduckgo"}
-    assert browser_is_free
+    assert backup_is_free
 
 
 def test_wait_ends_with_the_first_source_that_becomes_free(state_path):

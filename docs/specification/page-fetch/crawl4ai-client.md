@@ -1,7 +1,7 @@
 # Crawl4AI client
 [Page fetch](README.md) · [System specification](../README.md)
 
-How a page is requested from Crawl4AI: the request, its two identities, the machine-readable addresses of some sites, the crawl slots and the batch deadline. Read this page before you change `orchestrator/clients/crawl4ai_client.py`, `orchestrator/site_addresses.py` or a `CRAWL_*` variable. Search, known-URL fetch, site map and site crawl all fetch pages through this client.
+How a page is requested from Crawl4AI: the request, its two identities, the machine-readable addresses of some sites, the crawl slots and the batch deadline. Read this page before you change `orchestrator/clients/crawl4ai_client.py`, `orchestrator/site_addresses.py` or a `CRAWL_*` variable. Search, known-URL fetch, site map and site crawl all fetch pages through this client, and the [browser backup](../search/browser-backup.md) opens the result page of DuckDuckGo with it.
 
 `Crawl4aiExtractor` sends one `POST <CRAWL4AI_URL>/crawl` per URL. The request holds the exact URL, or a [machine-readable address](#machine-readable-addresses) for it, `cache_mode` `bypass`, `stream` `false`, `page_timeout`, the time in milliseconds that the browser may take, and the user agent and `check_robots_txt` of its [identity](#identities). It carries the request ID, and a bearer token when `CRAWL4AI_API_KEY` has a value. The orchestrator sends nothing to the target site itself. The networks between the services belong to [URL safety](../url-safety/README.md), and the defaults of the variables to [Deployment](../deployment/README.md).
 
@@ -11,13 +11,13 @@ The caller of `fetch` passes `FetchOptions` from `orchestrator/types.py`. Its fi
 
 | `FetchIdentity` | Used for | User agent | `check_robots_txt` |
 |---|---|---|---|
-| `REQUESTED_PAGE` | The pages of a search and of a known-URL fetch, and every page of `extract` | None is named. Crawl4AI sends its [default](../deployment/upstream-components.md#crawl4ai), the name of an ordinary Chrome | `false` |
+| `REQUESTED_PAGE` | The pages of a search and of a known-URL fetch, the result page of the browser backup, and every page of `extract` | None is named. Crawl4AI sends its [default](../deployment/upstream-components.md#crawl4ai), the name of an ordinary Chrome | `false` |
 | `SITE_CRAWLER` | The pages of a site map, a site crawl and a crawl job, and the `robots.txt` and sitemap files they read | `CRAWLER_USER_AGENT` | The value of `CRAWL_RESPECT_ROBOTS_TXT` |
 
 - With `check_robots_txt` `true`, Crawl4AI refuses a page that `robots.txt` forbids before it opens it, and the outcome is `robots_refused`. Site map and site crawl also apply the robots rules themselves, as [Robots policy](../site-crawl/robots-policy.md) describes.
 - Thorondor makes up and rotates no user agent, and uses no proxy pool. A fetch request has no field for headers, cookies, a user agent or a script, so a caller cannot add one.
 
-The other two fields of `FetchOptions` are optional. `settle_s` is sent as `delay_before_return_html`: the seconds that Crawl4AI waits after the page has loaded and before it reads it. No caller sets it. `allow_site_api` permits the [machine-readable addresses](#machine-readable-addresses), and is `false` by default.
+The other two fields of `FetchOptions` are optional. `settle_s` is sent as `delay_before_return_html`: the seconds that Crawl4AI waits after the page has loaded and before it reads it. Only the browser backup sets it. `allow_site_api` permits the [machine-readable addresses](#machine-readable-addresses), and is `false` by default.
 
 ## Machine-readable addresses
 
@@ -57,7 +57,7 @@ An unexpected error in one task becomes `local_processing_failure` for that URL 
 
 ## Limits
 
-- `CRAWL_CONCURRENCY` is the number of slots for the whole process, and `CRAWL_PER_HOST_CONCURRENCY` the number per host name. Every operation shares them.
+- `CRAWL_CONCURRENCY` is the number of slots for the whole process, and `CRAWL_PER_HOST_CONCURRENCY` the number per host name. Every operation shares them, except the browser backup, whose own client has one slot.
 - A task waits for its slots until the batch deadline. While it waits for its host, it holds no process slot, so other hosts are read meanwhile. `ADMISSION_WAIT_S` does not apply here; it belongs to [whole requests](../agent-interface/request-limits.md).
 - `CRAWL_TIMEOUT_S` limits the whole batch, not each URL. No caller adds a deadline of its own to the page stage.
 - `MAX_CRAWL_RESPONSE_BYTES` limits the answer for one URL, which repeats the page in several forms. [Capabilities and content limits](capabilities-and-content-limits.md#limits) has the limit of the page itself.

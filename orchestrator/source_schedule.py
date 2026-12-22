@@ -21,7 +21,7 @@ OPEN_SOURCE_PAUSE_S = 1
 ENGINE_MAX_JITTER_S = 4
 MAX_ENGINES_PER_REQUEST = 2
 OPEN_REQUEST_POLL_S = 0.5
-REFUSAL_REASONS = ("captcha", "too many requests", "access denied")
+REFUSAL_REASONS = ("captcha", "too many requests", "access denied", "challenge", "rate_limited")
 TIMEOUT_REASON = "timeout"
 FAILURES_PER_REFUSAL = 3
 UNREADABLE_STATE_ERRORS = frozenset(
@@ -78,6 +78,7 @@ TOPIC_SOURCES = (
     Source("arxiv", "science", pause_s=3),
     Source("wikipedia", "science", pause_s=3),
 )
+BROWSER_SOURCE = Source("duckduckgo-browser", "backup", pause_s=30, provider="duckduckgo")
 
 _CREATE_TABLE_SQL = """
     CREATE TABLE IF NOT EXISTS discovery_sources (
@@ -134,7 +135,7 @@ def _is_unreadable(error: Exception) -> bool:
     return code & 0xFF in UNREADABLE_STATE_ERRORS
 
 
-def _provider(source: Source) -> str:
+def provider_of(source: Source) -> str:
     return source.provider or source.name
 
 
@@ -235,7 +236,7 @@ class SourceSchedule:
             engines = sum(item.group == "engine" for item in chosen)
             if source.group == "engine" and engines == MAX_ENGINES_PER_REQUEST:
                 continue
-            if _provider(source) not in map(_provider, chosen):
+            if provider_of(source) not in map(provider_of, chosen):
                 chosen.append(source)
         return chosen
 
@@ -245,9 +246,7 @@ class SourceSchedule:
             now + OPEN_REQUEST_POLL_S
             if other.reservation_id is not None and other.reserved_until > now
             else other.pause_ends_at
-            for other in (
-                states[item.name] for item in self.sources if _provider(item) == _provider(source)
-            )
+            for other in (states[name] for name in self._sources_of_the_provider(source))
         )
         allowance = source.allowance
         allowance_is_back_at = (
@@ -256,6 +255,9 @@ class SourceSchedule:
             else now
         )
         return max(provider_is_free_at, state.rest_ends_at, allowance_is_back_at)
+
+    def _sources_of_the_provider(self, source: Source) -> list[str]:
+        return [item.name for item in self.sources if provider_of(item) == provider_of(source)]
 
     def _start_request(
         self, state: _SourceState, source: Source, reservation_id: str, now: float
@@ -289,20 +291,34 @@ class SourceSchedule:
             state.pause_ends_at = now + self._pause_s(self._by_name[name])
             if failures is not None:
                 self._count_answer(
-                    state, [failure.reason for failure in failures if failure.engine == name], now
+                    states,
+                    self._by_name[name],
+                    [failure.reason for failure in failures if failure.engine == name],
+                    now,
                 )
 
-    def _count_answer(self, state: _SourceState, reasons: Sequence[str], now: float) -> None:
+    def _count_answer(
+        self, states: _States, source: Source, reasons: Sequence[str], now: float
+    ) -> None:
+        state = states[source.name]
         if not reasons:
             state.refusals = 0
             state.failures = 0
             return
-        if not any(map(_is_refusal, reasons)):
-            if all(map(_is_timeout, reasons)):
-                return
-            state.failures += 1
-            if state.failures < FAILURES_PER_REFUSAL:
-                return
+        if any(map(_is_refusal, reasons)):
+            for name in self._refused_with(source):
+                self._start_rest(states[name], now)
+            return
+        if all(map(_is_timeout, reasons)):
+            return
+        state.failures += 1
+        if state.failures >= FAILURES_PER_REFUSAL:
+            self._start_rest(state, now)
+
+    def _refused_with(self, source: Source) -> list[str]:
+        return self._sources_of_the_provider(source) if source.group == "backup" else [source.name]
+
+    def _start_rest(self, state: _SourceState, now: float) -> None:
         state.failures = 0
         state.refusals += 1
         state.rest_ends_at = now + self._rest_s[min(state.refusals, len(self._rest_s)) - 1]

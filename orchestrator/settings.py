@@ -160,6 +160,7 @@ class Settings:
     discovery_engine_pause_s: float
     discovery_rest_s: tuple[float, ...]
     discovery_state_path: str
+    discovery_browser_backup_enabled: bool
     chunk_timeout_s: float
     max_inflight_searches: int
     max_inflight_fetches: int
@@ -434,6 +435,7 @@ def load_settings() -> Settings:
         discovery_engine_pause_s=_float_env("DISCOVERY_ENGINE_PAUSE_S"),
         discovery_rest_s=_float_tuple_env("DISCOVERY_REST_S"),
         discovery_state_path=_required("DISCOVERY_STATE_PATH"),
+        discovery_browser_backup_enabled=_bool_env("DISCOVERY_BROWSER_BACKUP_ENABLED"),
         chunk_timeout_s=_float_env("CHUNK_TIMEOUT_S"),
         max_inflight_searches=_int_env("MAX_INFLIGHT_SEARCHES"),
         max_inflight_fetches=_int_env("MAX_INFLIGHT_FETCHES"),

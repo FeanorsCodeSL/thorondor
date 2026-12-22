@@ -13,9 +13,11 @@ from orchestrator.discovery_stage import discover
 from orchestrator.models import SearchRequest, SearchStats
 from orchestrator.observability import query_hash
 from orchestrator.pipeline import SearchDependencyUnavailable, run_search
+from orchestrator.resource_policy import ResourcePolicy
 from orchestrator.source_schedule import Source, SourceSchedule
 from orchestrator.tests.discovery_stub import (
     BACKUP_SOURCE,
+    BROWSER,
     ENGINES,
     EPOCH,
     PAUSE_AFTER_AN_ENGINE_S,
@@ -531,6 +533,22 @@ def test_slow_second_step_ends_in_time_and_keeps_the_first_results(searxng, deps
     assert stage_ended_at == pytest.approx(ended_at, abs=CLOCK_TOLERANCE_S)
 
 
+def test_address_that_cannot_be_read_costs_only_itself(searxng, deps):
+    readable = on_topic("yahoo", QUESTION, 5)
+    searxng.engines["yahoo"].results = [web_result("https://[half/page", QUESTION), *readable]
+
+    async def scenario():
+        return await discover_urls(deps)
+
+    discovered, _ = run_in_virtual_time(scenario)
+
+    assert discovered.urls == {
+        *found(searxng, "mwmbl"),
+        *found(searxng, "duckduckgo"),
+        *urls_of(readable),
+    }
+
+
 def test_failed_second_step_keeps_the_first_results(searxng, deps):
     give_few_results(searxng, "mwmbl", "duckduckgo", "yahoo")
     searxng.refused_queries = {QUESTION}
@@ -617,11 +635,82 @@ def test_resting_backup_is_not_asked_and_leaves_its_time_to_the_steps(searxng, s
     assert stage_ended_at == pytest.approx(STAGE_DEADLINE_S, abs=CLOCK_TOLERANCE_S)
 
 
-def test_backup_keeps_the_pause_of_the_provider_that_it_shares(searxng, state_path):
-    browser = Source("duckduckgo-browser", "backup", pause_s=30, provider="duckduckgo")
-    schedule = make_schedule(state_path, make_sources(extra=[browser]))
+@pytest.mark.parametrize(
+    ("deadline_s", "steps_end_at"), [(60, 50), (30, 20), (24, 16), (6, 4)]
+)
+def test_steps_leave_the_backup_ten_seconds_or_a_third_of_a_shorter_deadline(
+    searxng, schedule, deadline_s, steps_end_at
+):
+    for engine in searxng.engines.values():
+        engine.seconds = NEVER
+    policy = ResourcePolicy(discovery_stage_deadline_s=deadline_s)
+    deps = discovery_deps(searxng, schedule, resource_policy=policy)
+    backup = StubbedBackup(seconds=1)
+
+    async def scenario():
+        return await discover_urls(deps, backup=backup)
+
+    discovered, _ = run_in_virtual_time(scenario)
+
+    assert backup.asked_at == pytest.approx([steps_end_at], abs=CLOCK_TOLERANCE_S)
+    assert discovered.urls == backup.urls()
+
+
+@pytest.mark.parametrize(
+    ("backup", "backup_rests", "second_step"),
+    [
+        (StubbedBackup(source=BROWSER.name), False, {"yahoo", "seznam"}),
+        (StubbedBackup(source=BROWSER.name), True, {"duckduckgo"}),
+        (None, False, {"duckduckgo"}),
+    ],
+    ids=["free", "resting", "off"],
+)
+def test_second_step_leaves_duckduckgo_to_the_backup_that_can_be_asked(
+    searxng, state_path, backup, backup_rests, second_step
+):
+    engines = ("yahoo", "seznam", "duckduckgo")
     give_few_results(searxng, *searxng.engines, count=0)
-    backup = StubbedBackup(source=browser.name)
+    schedule = make_schedule(state_path, make_sources(engines, extra=[BROWSER]))
+    same_state_without_a_provider = make_schedule(
+        state_path, [Source(BROWSER.name, "open", pause_s=0)]
+    )
+
+    async def scenario():
+        if backup_rests:
+            await refuse(same_state_without_a_provider, BROWSER.name)
+        await discover_urls(discovery_deps(searxng, schedule), OTHER_QUERY, backup=backup)
+
+    run_in_virtual_time(scenario)
+
+    assert [(request.query, set(request.sources)) for request in searxng.requests] == [
+        (OTHER_QUERY, {"mwmbl", "yahoo", "seznam"}),
+        (QUESTION, second_step),
+    ]
+
+
+def test_backup_follows_the_first_step_when_its_provider_is_the_only_engine(searxng, state_path):
+    sources = make_sources(("duckduckgo",), extra=[BROWSER])
+    deps = discovery_deps(searxng, make_schedule(state_path, sources))
+    give_few_results(searxng, "mwmbl", "duckduckgo")
+    backup = StubbedBackup(source=BROWSER.name)
+
+    async def scenario():
+        return await discover_urls(deps, OTHER_QUERY, backup=backup)
+
+    discovered, _ = run_in_virtual_time(scenario)
+
+    assert [request.query for request in searxng.requests] == [OTHER_QUERY]
+    assert backup.queries == [(QUESTION, None)]
+    assert discovered.urls == backup.urls() | {
+        *found(searxng, "mwmbl", OTHER_QUERY),
+        *found(searxng, "duckduckgo", OTHER_QUERY),
+    }
+
+
+def test_backup_keeps_the_pause_of_the_provider_that_it_shares(searxng, state_path):
+    schedule = make_schedule(state_path, make_sources(extra=[BROWSER]))
+    give_few_results(searxng, *searxng.engines, count=0)
+    backup = StubbedBackup(source=BROWSER.name)
 
     async def scenario():
         return await discover_urls(discovery_deps(searxng, schedule), backup=backup)
@@ -1091,6 +1180,49 @@ def test_results_are_compared_with_the_subquery_and_not_with_the_question(
     results = [web_result(f"https://a.test/{index}", title) for index in range(5)]
 
     judgement(judge(searxng, state_path, results, query=OTHER_QUERY), results)
+
+
+@pytest.mark.parametrize(
+    ("first_query", "is_dropped"), [(QUESTION, True), (OTHER_QUERY, False)]
+)
+def test_off_topic_answer_of_the_second_step_is_dropped_beside_sources_with_the_same_question(
+    searxng, state_path, first_query, is_dropped
+):
+    engines = ("duckduckgo", "yahoo", "seznam")
+    deps = discovery_deps(searxng, make_schedule(state_path, make_sources(engines)))
+    give_few_results(searxng, "mwmbl", "duckduckgo", "yahoo")
+    unrelated = off_topic("seznam", 10)
+    searxng.engines["seznam"].results = unrelated
+
+    async def scenario():
+        return await discover_urls(deps, first_query)
+
+    discovered, _ = run_in_virtual_time(scenario)
+
+    assert searxng.asked_sources()[1] == {"seznam"}
+    assert discovered.urls == {
+        *found(searxng, "mwmbl", first_query),
+        *found(searxng, "duckduckgo", first_query),
+        *found(searxng, "yahoo", first_query),
+        *(() if is_dropped else urls_of(unrelated)),
+    }
+    assert discovered.unresponsive == ({("seznam", "off_topic")} if is_dropped else set())
+
+
+def test_answer_of_the_second_step_shows_that_the_first_one_was_off_topic(searxng, state_path):
+    sources = make_sources(("yahoo", "seznam", "bing"), open_sources=())
+    deps = discovery_deps(searxng, make_schedule(state_path, sources))
+    searxng.engines["yahoo"].results = off_topic("yahoo", 10)
+    searxng.engines["seznam"].results = off_topic("seznam", 10)
+
+    async def scenario():
+        return await discover_urls(deps, domains=["bing-0.test"])
+
+    discovered, _ = run_in_virtual_time(scenario)
+
+    assert searxng.asked_sources() == [{"yahoo", "seznam"}, {"bing"}]
+    assert discovered.urls == found(searxng, "bing")
+    assert discovered.unresponsive == {("yahoo", "off_topic"), ("seznam", "off_topic")}
 
 
 def test_off_topic_urls_do_not_count_as_found(searxng, deps):

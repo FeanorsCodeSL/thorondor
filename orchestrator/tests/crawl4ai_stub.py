@@ -13,13 +13,17 @@ from orchestrator.clients.crawl4ai_client import Crawl4aiExtractor
 NEVER = float("inf")
 CRAWLER_USER_AGENT = "ThorondorBot/1.0 (+https://example.test/contact)"
 SITE_API_HOSTS = frozenset({"api.stackexchange.com", "api.github.com"})
+RESULT_PAGE_ADDRESS = "https://duckduckgo.com/"
+HOSTS_KNOWN_WITHOUT_THE_QUERY = SITE_API_HOSTS | {urlsplit(RESULT_PAGE_ADDRESS).hostname}
 
 type StubbedAnswer = dict | Callable[[str], dict | httpx.Response]
 
 
 def address_of(url: str) -> str:
     parts = urlsplit(url)
-    return parts._replace(query="").geturl() if parts.hostname in SITE_API_HOSTS else url
+    if parts.hostname in HOSTS_KNOWN_WITHOUT_THE_QUERY:
+        return parts._replace(query="").geturl()
+    return url
 
 
 @dataclass(frozen=True)

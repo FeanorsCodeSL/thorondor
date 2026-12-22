@@ -44,3 +44,11 @@ def normalize_url(url: str) -> str:
     )
     path = parsed.path.rstrip("/") or ""
     return urlunparse((scheme, netloc, path, "", query, ""))
+
+
+def is_readable_address(url: str) -> bool:
+    try:
+        normalize_url(url)
+    except ValueError:
+        return False
+    return True
