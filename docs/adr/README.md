@@ -91,6 +91,7 @@ Numbers `0200` to `0299`.
 - [A page waits for its slots until the batch deadline](0236-a-page-waits-for-its-slots-until-the-batch-deadline.md)
 - [The size limit counts what is returned](0237-the-size-limit-counts-what-is-returned.md)
 - [A requested page and a site crawler have two identities](0238-a-requested-page-and-a-site-crawler-have-two-identities.md)
+- [Some sites are read at their machine-readable address](0239-some-sites-are-read-at-their-machine-readable-address.md)
 
 ## Site crawl
 

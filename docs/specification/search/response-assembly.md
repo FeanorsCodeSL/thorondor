@@ -22,14 +22,14 @@ The profiles are `quick`, `research` and `deep`. The variables `SEARCH_PROFILE_<
 1. `_bound_evidence` orders the chunks by score, then source URL, then position. It keeps at most 50 chunks and 262,144 bytes of JSON. A chunk over 65,536 bytes is shortened to fit. `stats.evidence_items_omitted` and `stats.evidence_bytes_omitted` count what is left out.
 2. `ResultAssemblerImpl` in `orchestrator/assembly.py` takes chunks by score until `max_passages` is reached, and adds each one that fits the rest of `token_budget`.
 3. A chunk that does not fit is shortened to the remaining tokens, at the end of a word. When its token count is not its count of words separated by whitespace, it is skipped instead.
-4. Each passage points to a citation. Passages of the same `document_id` share one citation, whose `url` is the final URL of the page. Citations are numbered from 1 in the order of first use. `evidence_spans` of a citation lists the spans of its passages.
+4. Each passage points to a citation. Passages of the same `document_id` share one citation, whose `url` is the final URL of the page. For a page read at its [machine-readable address](../page-fetch/crawl4ai-client.md#machine-readable-addresses), that is the normal address. Citations are numbered from 1 in the order of first use. `evidence_spans` of a citation lists the spans of its passages.
 5. `stats.tokens_returned` is the sum of the passages' tokens.
 
 A shortened passage keeps its [evidence identity](evidence-identity.md): its span and ID are computed again.
 
 ## Raw Markdown
 
-With `include_raw_markdown`, the response has one item per citation: `markdown` is what Crawl4AI returned and `cleaned_markdown` is the text the evidence offsets refer to. Pages without a citation are not returned. The list has at most 20 items, 262,144 bytes per item and 524,288 bytes in total; an item over a limit is left out whole and counted in `stats.raw_markdown_omitted`.
+With `include_raw_markdown`, the response has one item per citation: `markdown` is what Crawl4AI returned, or the text built from the answer of a [machine-readable address](../page-fetch/crawl4ai-client.md#machine-readable-addresses), and `cleaned_markdown` is the text the evidence offsets refer to. Pages without a citation are not returned. The list has at most 20 items, 262,144 bytes per item and 524,288 bytes in total; an item over a limit is left out whole and counted in `stats.raw_markdown_omitted`.
 
 Evidence, URL diagnostics and raw Markdown have separate limits, so a long list of one does not shorten another.
 

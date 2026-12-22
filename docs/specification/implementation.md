@@ -28,6 +28,7 @@ Source path → owning capability. `KB-MAP` fails when a path that a `source_are
 | `orchestrator/structured_extraction.py` | [Page fetch](page-fetch/README.md) |
 | `orchestrator/schema_contract.py` | [Page fetch](page-fetch/README.md) |
 | `orchestrator/clients/crawl4ai_client.py` | [Page fetch](page-fetch/README.md) |
+| `orchestrator/site_addresses.py` | [Page fetch](page-fetch/README.md) |
 | `orchestrator/clients/structured_extractor.py` | [Page fetch](page-fetch/README.md) |
 | `orchestrator/site_pipeline.py` | [Site crawl](site-crawl/README.md) |
 | `orchestrator/crawl_policy.py` | [Site crawl](site-crawl/README.md) |

@@ -18,13 +18,13 @@ A page that fails is a result with another outcome than `content`; the response 
 | Field | Type | Meaning |
 |---|---|---|
 | `requested_url` | string | URL of the request |
-| `final_url` | string, or `null` | URL after redirects |
+| `final_url` | string, or `null` | URL after redirects; with `retrieval_method` `site_api`, the requested URL |
 | `outcome` | [fetch outcome code](outcome-codes.md#fetch-outcome-codes) | What happened to the page; only `content` carries text |
 | `retryable` | boolean | Whether a later attempt can succeed |
 | `status_code` | integer, 100 to 599, or `null` | HTTP status of the page |
 | `content_type` | string, or `null` | Media type of the page |
 | `title` | string, or `null` | Title of the page |
-| `retrieval_method` | string, or `null` | How the page was read; `null` when no request was made |
+| `retrieval_method` | string, or `null` | How the page was read: `crawl4ai_browser`, or `site_api` for the [machine-readable address](../page-fetch/crawl4ai-client.md#machine-readable-addresses) of a page; `null` when no request was made |
 | `elapsed_ms` | integer, 0 or more | Duration of the page request; `0` for a cached result |
 | `capabilities` | list of values: `markdown`, `javascript`, `links`, `metadata`, `raw_html`, `pdf` or `document` | Capabilities of the request, sorted |
 | `markdown` | string, or `null` | Cleaned Markdown, with the capability `markdown` |
@@ -104,4 +104,5 @@ A page that fails is a result with another outcome than `content`; the response 
 
 - `links` holds up to 64 items and 8192 bytes, and `metadata` up to 32 items and 4096 bytes (`orchestrator/clients/crawl4ai_client.py`).
 - `response_headers` never holds another header of the page.
+- With `retrieval_method` `site_api`, `status_code` and `content_type` are `null`, and `links`, `metadata` and `response_headers` are empty.
 - When a fetch response would exceed the response limit, the largest structured results lose items first ([Request limits](request-limits.md)).

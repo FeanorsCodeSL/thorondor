@@ -1,4 +1,5 @@
 import asyncio
+from urllib.parse import urlsplit
 
 import anyio
 import anyio.lowlevel
@@ -12,11 +13,13 @@ from orchestrator.pipeline import run_search
 from orchestrator.site_pipeline import run_crawl, run_crawl_job, run_map
 from orchestrator.tests.crawl4ai_stub import (
     BROWSER,
+    SITE_API_HOSTS,
     StubbedCrawl4ai,
     crawler,
     page_answer,
     stubbed_extractor,
 )
+from orchestrator.tests.site_api_samples import READ_INSTEAD, stubbed_sites
 
 PAGE = fakes.FAKE_ARTICLE_URL
 FOUND_PAGES = [PAGE, "https://b.test/article"]
@@ -56,17 +59,17 @@ def _deps(crawl4ai: StubbedCrawl4ai, respects_robots: bool = True, **overrides):
     )
 
 
-async def _map(deps):
-    response = await run_map(MapRequest(url=SEED, max_pages=5), deps)
+async def _map(deps, seed=SEED):
+    response = await run_map(MapRequest(url=seed, max_pages=5), deps)
     return response, [(record.url, record.reason) for record in response.urls if record.reason]
 
 
-async def _crawl(deps):
-    response = await run_crawl(CrawlRequest(url=SEED, max_pages=5), deps)
+async def _crawl(deps, seed=SEED):
+    response = await run_crawl(CrawlRequest(url=seed, max_pages=5), deps)
     return response, [(record.url, record.reason) for record in response.urls if record.reason]
 
 
-async def _crawl_job(deps):
+async def _crawl_job(deps, seed=SEED):
     failures = []
 
     async def on_result(_result):
@@ -76,7 +79,7 @@ async def _crawl_job(deps):
         failures.append((url, reason))
 
     response = await run_crawl_job(
-        CrawlRequest(url=SEED, max_pages=5), deps, on_result, on_failure, lambda: False, 120
+        CrawlRequest(url=seed, max_pages=5), deps, on_result, on_failure, lambda: False, 120
     )
     failures += [(record.url, record.reason) for record in response.urls if record.reason]
     return response, failures
@@ -184,6 +187,19 @@ def test_site_operation_ends_at_a_first_page_that_is_closed_to_robots(site_opera
     assert (SEED, "robots_refused") in refused
     assert response.stats.pages_succeeded == 0
     assert crawl4ai.urls_by_identity() == {crawler(): [SEED]}
+
+
+@each_site_operation
+@pytest.mark.parametrize("seed", READ_INSTEAD)
+def test_site_operation_never_reads_a_site_api(site_operation, seed):
+    crawl4ai = stubbed_sites()
+
+    response, _refused = anyio.run(site_operation, _deps(crawl4ai), seed)
+
+    assert response.stats.pages_succeeded == 1
+    assert seed in crawl4ai.sent_at
+    assert not any(urlsplit(url).hostname in SITE_API_HOSTS for url in crawl4ai.addresses)
+    assert set(crawl4ai.urls_by_identity()) == {crawler()}
 
 
 def test_fetch_reads_a_page_that_is_closed_to_robots(page_cache):

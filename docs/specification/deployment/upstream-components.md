@@ -1,7 +1,7 @@
 # Upstream components
 [Deployment](README.md) · [System specification](../README.md)
 
-Facts about third-party images, models and tools that this repository cannot check by itself, with the source of each. Read this page before you replace a pinned image or model, or rely on how one behaves. Every fact is about the pinned version.
+Facts about third-party images, models, tools and site interfaces that this repository cannot check by itself, with the source of each. Read this page before you replace a pinned image or model, or rely on how one behaves. Every fact is about the pinned version.
 
 Last verified: 2026-12-22
 
@@ -97,6 +97,22 @@ The SHA-256 of both GGUF files on Hugging Face equals the value in `thorondor_cl
 | `gw_priority` in a Compose file needs Compose 2.33.1 and Docker Engine 28 | [Compose v2.33.1 release notes](https://github.com/docker/compose/releases/tag/v2.33.1), [Engine 28 release notes](https://docs.docker.com/engine/release-notes/28/) |
 | `docker compose restart` does not apply a changed environment | [`docker compose restart`](https://docs.docker.com/reference/cli/docker/compose/restart/) |
 | `${NAME?}` stops Compose when the variable is unset, and `${NAME:?}` also when it is empty | [Compose interpolation](https://docs.docker.com/reference/compose-file/interpolation/) |
+
+## Site interfaces
+
+The APIs that the [machine-readable addresses](../page-fetch/crawl4ai-client.md#machine-readable-addresses) use. Thorondor sends no key to them.
+
+| Fact | Source |
+|---|---|
+| The Stack Exchange API `2.3` answers 300 requests a day for one IP address without a key. `quota_max` and `quota_remaining` of an answer show it | `https://api.stackexchange.com/2.3/info?site=stackoverflow`, [Throttles](https://api.stackexchange.com/docs/throttle) |
+| It drops the requests of an IP address that sends more than 30 a second, and an answer with `backoff` asks for a pause of that many seconds | [Throttles](https://api.stackexchange.com/docs/throttle) |
+| A filter names the fields of an answer, and never expires or changes | [Custom filters](https://api.stackexchange.com/docs/filters) |
+| The filter `STACK_EXCHANGE_FILTER` of `orchestrator/site_addresses.py` holds `items`, `quota_remaining`, `backoff`, `error_id` and `error_message`; of a question `title`, `link`, `question_id`, `score`, `accepted_answer_id`, `body_markdown` and `answers`; of an answer `answer_id`, `question_id`, `score`, `is_accepted` and `body_markdown`. One request returns a question with all its answers | `https://api.stackexchange.com/2.3/filters/<filter, percent-encoded>` |
+| `https://api.stackexchange.com/2.3/filters/create?base=none&unsafe=false&include=<fields>` makes such a filter again. `include` lists the fields above, separated by `;`, with a type before the dot: `.items`, `question.title`, `answer.score` | [Create a filter](https://api.stackexchange.com/docs/create-filter) |
+| The texts of a safe filter (`unsafe=false`) are HTML-escaped once | [Custom filters](https://api.stackexchange.com/docs/filters) |
+| The GitHub API answers 60 requests an hour for one IP address without a token, and then `403` or `429` | [Rate limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api) |
+| `/repos/<owner>/<repository>/readme` returns the README in Base64. Above 1 MB, the answer holds no text | [Repository contents](https://docs.github.com/en/rest/repos/contents) |
+| Crawl4AI returns the JSON of such an address as an HTML page with the text in `<pre>` | An answer of the pinned image |
 
 ## GitHub
 

@@ -46,9 +46,10 @@ An IPv6 address that embeds an IPv4 address is checked as itself and as the embe
 | Map and crawl, `orchestrator/site_pipeline.py` | The seed | Outcome `unsafe_seed`, without a crawler request |
 | Map and crawl, `orchestrator/site_pipeline.py` | Each URL inside the crawl scope that a link, a sitemap or a search adds | The URL is recorded as `filtered` with the reason `unsafe_target` |
 | Map and crawl, `orchestrator/site_pipeline.py` | Each `robots.txt` URL and each sitemap URL | The document is not requested |
+| `_read_site_address` in `orchestrator/clients/crawl4ai_client.py`, for a search and a fetch | The [machine-readable address](../page-fetch/crawl4ai-client.md#machine-readable-addresses) of a page | The address is not requested, and the normal page is read |
 | Every caller of the crawler | The final URL | [Final-URL check](final-url-check.md) |
 
-Fetch, map and crawl call `crawl_url_safety`, which applies the operator's [domain lists](domain-lists.md) before the address rule. Search applies the domain lists during selection.
+Fetch, map, crawl and the Crawl4AI client call `crawl_url_safety`, which applies the operator's [domain lists](domain-lists.md) before the address rule. Search applies the domain lists during selection.
 
 ## Limits
 

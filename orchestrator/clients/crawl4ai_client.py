@@ -6,7 +6,7 @@ import math
 import re
 import time
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from html import unescape
 from inspect import isawaitable
 from urllib.parse import urlparse
@@ -16,6 +16,7 @@ import httpx
 
 from ..observability import redact_url, request_id_headers
 from ..outcome_codes import FetchOutcomeCode
+from ..site_addresses import SiteAddress, read_site_answer, site_address_for
 from ..types import FetchIdentity, FetchOptions, FetchStageOutcome, JsonValue, Page
 from thorondor_contracts import FETCH_CAPABILITIES
 
@@ -59,6 +60,7 @@ _SCRIPT_STYLE = re.compile(
     re.IGNORECASE | re.DOTALL,
 )
 _HTML_TAG = re.compile(r"<[^>]+>")
+_PREFORMATTED = re.compile(r"<pre\b[^>]*>(.*?)</pre>", re.IGNORECASE | re.DOTALL)
 
 
 def _json_size(value: object) -> int | None:
@@ -388,11 +390,10 @@ class Crawl4aiExtractor:
         started: float,
     ) -> FetchStageOutcome:
         async with self._host_semaphore(request.url), self._global_semaphore:
-            time_to_load_s = (
-                request.deadline
-                - asyncio.get_running_loop().time()
-                - (request.options.settle_s or 0)
-            )
+            site_outcome = await self._site_api_outcome(request, capabilities, started)
+            if site_outcome is not None:
+                return site_outcome
+            time_to_load_s = self._time_to_load_s(request)
             if time_to_load_s < MIN_TIME_TO_SEND_S:
                 return self._failure_outcome(
                     request.url,
@@ -407,6 +408,72 @@ class Crawl4aiExtractor:
                 min(self.page_timeout_s, time_to_load_s - TIME_TO_RETURN_S),
                 started,
             )
+
+    @staticmethod
+    def _time_to_load_s(request: _PageRequest) -> float:
+        return (
+            request.deadline
+            - asyncio.get_running_loop().time()
+            - (request.options.settle_s or 0)
+        )
+
+    async def _site_api_outcome(
+        self,
+        request: _PageRequest,
+        capabilities: frozenset[str],
+        started: float,
+    ) -> FetchStageOutcome | None:
+        options = request.options
+        if not options.allow_site_api or options.identity != FetchIdentity.REQUESTED_PAGE:
+            return None
+        step = site_address_for(request.url)
+        if step is None:
+            return None
+        time_to_load_s = self._time_to_load_s(request)
+        deadline = asyncio.get_running_loop().time() + min(
+            time_to_load_s / 2,
+            time_to_load_s - MIN_TIME_TO_SEND_S - TIME_TO_RETURN_S,
+        )
+        api_request = replace(request, deadline=deadline)
+        try:
+            async with asyncio.timeout_at(deadline):
+                while isinstance(step, SiteAddress):
+                    step = await self._read_site_address(step, api_request, capabilities, started)
+        except TimeoutError:
+            return None
+        if step is None:
+            return None
+        page = replace(step, title=_bounded_utf8(step.title, MAX_TITLE_BYTES))
+        return FetchStageOutcome(
+            requested_url=request.url,
+            final_url=page.final_url,
+            code=FetchOutcomeCode.CONTENT,
+            retrieval_method="site_api",
+            elapsed_ms=int((time.perf_counter() - started) * 1000),
+            title=page.title,
+            page=page,
+        )
+
+    async def _read_site_address(
+        self,
+        address: SiteAddress,
+        request: _PageRequest,
+        capabilities: frozenset[str],
+        started: float,
+    ) -> SiteAddress | Page | None:
+        if not await self._is_safe(address.url):
+            return None
+        time_to_load_s = self._time_to_load_s(request)
+        if time_to_load_s < MIN_TIME_TO_SEND_S:
+            return None
+        outcome = await self._crawl(
+            address.url,
+            capabilities,
+            request.options,
+            min(self.page_timeout_s, time_to_load_s - TIME_TO_RETURN_S),
+            started,
+        )
+        return read_site_answer(address, self._json_answer(outcome.page))
 
     async def _crawl(
         self,
@@ -556,6 +623,16 @@ class Crawl4aiExtractor:
             and _is_text(media_type)
             and media_type not in HTML_MEDIA_TYPES
         )
+
+    @staticmethod
+    def _json_answer(page: Page | None) -> object:
+        if page is None or not Crawl4aiExtractor._is_text_file(page.status_code, page.content_type):
+            return None
+        shown = _PREFORMATTED.search(page.raw_html or "")
+        try:
+            return json.loads(unescape(shown[1])) if shown else None
+        except (ValueError, RecursionError):
+            return None
 
     @staticmethod
     def _unsupported_content_code(
@@ -856,16 +933,19 @@ class Crawl4aiExtractor:
             )
         )
 
-    async def _has_unsafe_final_url(self, source_url: str, final_url: str) -> bool:
-        if final_url == source_url:
-            return False
+    async def _is_safe(self, url: str) -> bool:
         try:
-            is_safe = self.url_safety(final_url)
+            is_safe = self.url_safety(url)
             if isawaitable(is_safe):
                 is_safe = await is_safe
         except Exception:
-            is_safe = False
-        if is_safe is not True:
+            return False
+        return is_safe is True
+
+    async def _has_unsafe_final_url(self, source_url: str, final_url: str) -> bool:
+        if final_url == source_url:
+            return False
+        if not await self._is_safe(final_url):
             logger.warning("Crawl dropped for %s: unsafe final URL", redact_url(source_url))
             return True
         return False
