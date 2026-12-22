@@ -102,7 +102,7 @@ def test_request_over_the_limit_waits_for_a_free_slot_and_then_runs(serve, opera
             await occupied.release_one()
             return await request
 
-    body = run_in_virtual_time(exercise)
+    body, _ = run_in_virtual_time(exercise)
 
     assert body.get("schema_version") == f"thorondor.{operation.route}.v1", body
 
@@ -118,7 +118,7 @@ def test_request_that_outlasts_the_admission_wait_gets_the_capacity_error(
             body = await call(operation)
             return body, _now() - started
 
-    body, waited_s = run_in_virtual_time(exercise)
+    (body, waited_s), _ = run_in_virtual_time(exercise)
 
     assert body == {
         "error": "capacity_unavailable",
@@ -166,7 +166,7 @@ def test_fifth_search_runs_after_one_of_four_running_searches_ends(serve):
             gate.set()
         return await asyncio.gather(*running, fifth)
 
-    answers = run_in_virtual_time(exercise)
+    answers, _ = run_in_virtual_time(exercise)
 
     assert [answer["query"] for answer in answers] == list(discovery.gates)
     assert all(answer["passages"] for answer in answers)
@@ -195,7 +195,7 @@ def test_time_spent_waiting_for_a_slot_does_not_shorten_the_route_time(serve):
             await occupied.release_one()
             return await request
 
-    body = run_in_virtual_time(exercise)
+    body, _ = run_in_virtual_time(exercise)
 
     assert [result["outcome"] for result in body["results"]] == ["content"]
 
@@ -215,7 +215,7 @@ def test_waiting_requests_run_in_arrival_order_without_the_callers_that_left():
             waiting["a"].cancel()
         return await asyncio.gather(*waiting.values(), return_exceptions=True)
 
-    outcomes = run_in_virtual_time(exercise)
+    outcomes, _ = run_in_virtual_time(exercise)
 
     assert isinstance(outcomes[0], asyncio.CancelledError)
     assert outcomes[1:] == [None, None]

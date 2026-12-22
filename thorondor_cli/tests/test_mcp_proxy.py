@@ -51,7 +51,8 @@ def _call_service_that_answers_after(monkeypatch, route: str, answer_after_s: fl
             result = await mcp_proxy.mcp.call_tool(f"web_{route}", TOOL_CALLS[route])
         return result.structured_content
 
-    return run_in_virtual_time(exercise)
+    result, _ = run_in_virtual_time(exercise)
+    return result
 
 
 @pytest.fixture
