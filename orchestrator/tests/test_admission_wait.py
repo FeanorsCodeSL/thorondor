@@ -177,9 +177,9 @@ def test_time_spent_waiting_for_a_slot_does_not_shorten_the_route_time(serve):
     work_s = 40
 
     class SlowExtractor(fakes.FakeExtractor):
-        async def fetch(self, urls, capabilities, include_raw_html):
+        async def fetch(self, urls, capabilities, include_raw_html, options):
             await asyncio.sleep(work_s)
-            return await super().fetch(urls, capabilities, include_raw_html)
+            return await super().fetch(urls, capabilities, include_raw_html, options)
 
     fetch = next(operation for operation in OPERATIONS if operation.route == "fetch")
     policy = ResourcePolicy(max_inflight_fetches=fetch.slots)

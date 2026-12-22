@@ -20,18 +20,23 @@ from orchestrator.clients.crawl4ai_client import (
 from orchestrator.observability import reset_request_id, set_request_id
 from orchestrator.outcome_codes import FetchOutcomeCode
 from orchestrator.tests.crawl4ai_stub import (
+    BROWSER,
     NEVER,
     StubbedCrawl4ai,
+    crawler,
     page_answer,
     short_file_answer,
     stubbed_extractor,
 )
 from orchestrator.tests.virtual_time import run_in_virtual_time
+from orchestrator.types import FetchIdentity, FetchOptions
 from orchestrator.url_safety import UrlSafetyPolicy, is_safe_crawl_url
 
 
 FIXTURE_ROOT = Path(__file__).parent / "fixtures" / "web_intelligence"
 MARKDOWN = frozenset({"markdown"})
+REQUESTED_PAGE = FetchOptions(identity=FetchIdentity.REQUESTED_PAGE)
+SITE_CRAWLER = FetchOptions(identity=FetchIdentity.SITE_CRAWLER)
 
 
 def _extractor(**kwargs) -> Crawl4aiExtractor:
@@ -109,7 +114,7 @@ def test_partial_failures_do_not_sink_batch(monkeypatch):
     assert out[0].url == "https://good"
 
 
-def test_uses_crawl4ai_docker_api_payload(monkeypatch):
+def test_site_crawler_sends_the_crawl4ai_docker_api_payload(monkeypatch):
     seen = []
 
     def handler(req):
@@ -136,16 +141,19 @@ def test_uses_crawl4ai_docker_api_payload(monkeypatch):
     real_async_client = httpx.AsyncClient
     monkeypatch.setattr(httpx, "AsyncClient", lambda *a, **k: real_async_client(transport=transport))
 
-    out = anyio.run(
+    outcomes = anyio.run(
         _extractor(
             api_key="crawl-secret",
             crawler_user_agent="ThorondorBot/9.4 (+https://example.test/contact)",
-        ).extract,
+        ).fetch,
         ["https://good"],
+        MARKDOWN,
+        False,
+        SITE_CRAWLER,
     )
 
-    assert out and out[0].markdown == "content"
-    assert out[0].html == "<article>content</article>"
+    assert outcomes[0].page.markdown == "content"
+    assert outcomes[0].page.html == "<article>content</article>"
     assert seen == [
         {"authorization": "Bearer crawl-secret"},
         {
@@ -165,6 +173,103 @@ def test_uses_crawl4ai_docker_api_payload(monkeypatch):
             },
         }
     ]
+
+
+@pytest.mark.parametrize("respects_robots", (True, False))
+def test_requested_page_names_no_user_agent_and_asks_for_no_robots_check(respects_robots):
+    url = "https://a.test/page"
+    crawl4ai = StubbedCrawl4ai()
+    extractor = stubbed_extractor(crawl4ai, respect_robots_txt=respects_robots)
+
+    outcomes = anyio.run(extractor.fetch, [url], MARKDOWN, False, REQUESTED_PAGE)
+
+    assert outcomes[0].code == FetchOutcomeCode.CONTENT
+    assert crawl4ai.urls_by_identity() == {BROWSER: [url]}
+    assert crawl4ai.payloads[0]["crawler_config"] == {
+        "type": "CrawlerRunConfig",
+        "params": {
+            "stream": False,
+            "cache_mode": "bypass",
+            "check_robots_txt": False,
+            "page_timeout": 15000,
+        },
+    }
+
+
+@pytest.mark.parametrize("respects_robots", (True, False))
+def test_site_crawler_names_itself_and_follows_the_robots_setting(respects_robots):
+    url = "https://a.test/page"
+    crawl4ai = StubbedCrawl4ai()
+    extractor = stubbed_extractor(crawl4ai, respect_robots_txt=respects_robots)
+
+    anyio.run(extractor.fetch, [url], MARKDOWN, False, SITE_CRAWLER)
+
+    assert crawl4ai.urls_by_identity() == {crawler(respects_robots): [url]}
+
+
+def test_page_reader_has_no_identity_of_its_own_choice():
+    extractor = stubbed_extractor(StubbedCrawl4ai())
+
+    with pytest.raises(TypeError, match="identity"):
+        FetchOptions()
+    with pytest.raises(TypeError, match="options"):
+        anyio.run(extractor.fetch, ["https://a.test/page"], MARKDOWN, False)
+
+
+def test_extract_opens_its_pages_as_requested_pages():
+    url = "https://a.test/page"
+    crawl4ai = StubbedCrawl4ai()
+
+    pages = anyio.run(stubbed_extractor(crawl4ai).extract, [url])
+
+    assert [page.url for page in pages] == [url]
+    assert crawl4ai.urls_by_identity() == {BROWSER: [url]}
+
+
+@pytest.mark.parametrize("identity", tuple(FetchIdentity))
+@pytest.mark.parametrize("settle_s", (2, 0.5))
+def test_settle_time_is_sent_in_seconds_as_the_delay_before_the_page_is_read(
+    identity, settle_s
+):
+    url = "https://a.test/page"
+    waiting, plain = StubbedCrawl4ai(), StubbedCrawl4ai()
+
+    for crawl4ai, options in (
+        (waiting, FetchOptions(identity=identity, settle_s=settle_s)),
+        (plain, FetchOptions(identity=identity)),
+    ):
+        anyio.run(stubbed_extractor(crawl4ai).fetch, [url], MARKDOWN, False, options)
+
+    sent = waiting.payloads[0]["crawler_config"]["params"]
+    assert sent.pop("delay_before_return_html") == settle_s
+    assert waiting.payloads == plain.payloads
+
+
+@pytest.mark.parametrize(
+    "url",
+    (
+        "https://stackoverflow.com/questions/231767/what-does-yield-do",
+        "https://github.com/searxng/searxng",
+    ),
+)
+def test_permission_for_a_site_api_changes_nothing_yet(url):
+    allowed, plain = StubbedCrawl4ai(), StubbedCrawl4ai()
+
+    outcomes = [
+        anyio.run(
+            stubbed_extractor(crawl4ai).fetch,
+            [url],
+            MARKDOWN,
+            False,
+            FetchOptions(identity=FetchIdentity.REQUESTED_PAGE, allow_site_api=allow_site_api),
+        )[0]
+        for crawl4ai, allow_site_api in ((allowed, True), (plain, False))
+    ]
+
+    assert allowed.urls_by_identity() == {BROWSER: [url]}
+    assert allowed.payloads == plain.payloads
+    assert [outcome.retrieval_method for outcome in outcomes] == ["crawl4ai_browser"] * 2
+    assert outcomes[0].page == outcomes[1].page
 
 
 def test_request_id_is_forwarded_to_crawl4ai(monkeypatch):
@@ -202,38 +307,6 @@ def test_request_id_is_forwarded_to_crawl4ai(monkeypatch):
         reset_request_id(token)
 
     assert seen["request_id"] == "req-crawl"
-
-
-def test_can_disable_crawl4ai_robots_flag(monkeypatch):
-    seen = []
-
-    def handler(req):
-        seen.append(json.loads(req.content))
-        return httpx.Response(
-            200,
-            json={
-                "success": True,
-                "results": [
-                    {
-                        "success": True,
-                        "url": "https://good",
-                        "metadata": {"title": "Good"},
-                        "markdown": {"raw_markdown": "content"},
-                    }
-                ],
-            },
-        )
-
-    transport = httpx.MockTransport(handler)
-    real_async_client = httpx.AsyncClient
-    monkeypatch.setattr(httpx, "AsyncClient", lambda *a, **k: real_async_client(transport=transport))
-
-    anyio.run(
-        _extractor(respect_robots_txt=False).extract,
-        ["https://good"],
-    )
-
-    assert seen[0]["crawler_config"]["params"]["check_robots_txt"] is False
 
 
 def test_unsafe_redirected_url_is_dropped(monkeypatch):
@@ -885,7 +958,7 @@ def test_finished_pages_are_kept_when_another_page_never_ends():
     crawl4ai = StubbedCrawl4ai(seconds={urls[3]: NEVER})
 
     outcomes, ended_at = run_in_virtual_time(
-        stubbed_extractor(crawl4ai, timeout_s=25).fetch, urls, MARKDOWN, False
+        stubbed_extractor(crawl4ai, timeout_s=25).fetch, urls, MARKDOWN, False, REQUESTED_PAGE
     )
 
     assert [outcome.requested_url for outcome in outcomes] == urls
@@ -912,6 +985,7 @@ def test_page_whose_answer_stops_halfway_is_an_upstream_timeout():
         ["https://a.test/stalled"],
         MARKDOWN,
         False,
+        REQUESTED_PAGE,
     )
 
     assert outcomes[0].code == FetchOutcomeCode.UPSTREAM_TIMEOUT
@@ -923,7 +997,7 @@ def test_twelve_pages_are_all_read_through_four_slots():
     crawl4ai = StubbedCrawl4ai(seconds=dict.fromkeys(urls, 3))
 
     outcomes, ended_at = run_in_virtual_time(
-        stubbed_extractor(crawl4ai, concurrency=4).fetch, urls, MARKDOWN, False
+        stubbed_extractor(crawl4ai, concurrency=4).fetch, urls, MARKDOWN, False, REQUESTED_PAGE
     )
 
     assert [outcome.code for outcome in outcomes] == [FetchOutcomeCode.CONTENT] * 12
@@ -940,6 +1014,7 @@ def test_two_pages_of_one_host_are_read_one_after_the_other_through_one_host_slo
         [first, second],
         MARKDOWN,
         False,
+        REQUESTED_PAGE,
     )
 
     assert [outcome.code for outcome in outcomes] == [FetchOutcomeCode.CONTENT] * 2
@@ -956,6 +1031,7 @@ def test_page_that_waits_for_its_host_leaves_the_process_slot_to_another_host():
         ["https://a.test/1", "https://a.test/2", "https://b.test/1"],
         MARKDOWN,
         False,
+        REQUESTED_PAGE,
     )
 
     assert [outcome.code for outcome in outcomes] == [FetchOutcomeCode.CONTENT] * 3
@@ -982,6 +1058,7 @@ def test_page_that_never_got_a_slot_is_capacity_unavailable(
         [endless, waiting],
         MARKDOWN,
         False,
+        REQUESTED_PAGE,
     )
 
     assert [outcome.code for outcome in outcomes] == [
@@ -1008,6 +1085,7 @@ def test_page_timeout_is_the_smaller_of_its_limit_and_the_batch_time_less_a_seco
         [url],
         MARKDOWN,
         False,
+        REQUESTED_PAGE,
     )
 
     assert crawl4ai.page_timeouts == {url: expected_ms}
@@ -1038,6 +1116,7 @@ def test_page_that_waited_for_a_slot_gets_a_page_timeout_from_the_time_left(
         [first, second],
         MARKDOWN,
         False,
+        REQUESTED_PAGE,
     )
 
     assert [outcome.code for outcome in outcomes] == [FetchOutcomeCode.CONTENT] * 2
@@ -1054,6 +1133,7 @@ def test_page_is_not_sent_with_less_than_two_seconds_left():
         [first, second],
         MARKDOWN,
         False,
+        REQUESTED_PAGE,
     )
 
     assert [outcome.code for outcome in outcomes] == [
@@ -1081,8 +1161,8 @@ def test_fetch_waits_for_the_slot_that_another_fetch_holds(
 
     async def fetch_both():
         return await asyncio.gather(
-            extractor.fetch([first], MARKDOWN, False),
-            extractor.fetch([second], MARKDOWN, False),
+            extractor.fetch([first], MARKDOWN, False, REQUESTED_PAGE),
+            extractor.fetch([second], MARKDOWN, False, REQUESTED_PAGE),
         )
 
     batches, _ended_at = run_in_virtual_time(fetch_both)
@@ -1101,9 +1181,10 @@ def test_every_slot_is_free_again_after_a_batch_deadline():
             [endless, "https://a.test/waiting", "https://b.test/waiting"],
             MARKDOWN,
             False,
+            REQUESTED_PAGE,
         )
         return await extractor.fetch(
-            ["https://a.test/later", "https://b.test/later"], MARKDOWN, False
+            ["https://a.test/later", "https://b.test/later"], MARKDOWN, False, REQUESTED_PAGE
         )
 
     outcomes, ended_at = run_in_virtual_time(fetch_after_a_deadline)
@@ -1220,6 +1301,7 @@ def test_fetch_returns_typed_content_outcome(monkeypatch):
         ["https://a.test/start"],
         frozenset({"markdown", "links", "metadata", "raw_html"}),
         True,
+        REQUESTED_PAGE,
     )
 
     assert len(outcomes) == 1
@@ -1258,6 +1340,7 @@ def test_fetch_maps_upstream_failures_to_closed_outcomes(monkeypatch, response, 
         ["https://a.test"],
         frozenset({"markdown"}),
         False,
+        REQUESTED_PAGE,
     )
 
     assert outcomes[0].code == expected
@@ -1276,6 +1359,7 @@ def test_fetch_maps_transport_timeout_to_closed_outcome():
         ["https://a.test"],
         frozenset({"markdown"}),
         False,
+        REQUESTED_PAGE,
     )
 
     assert outcomes[0].code == FetchOutcomeCode.UPSTREAM_TIMEOUT
@@ -1334,6 +1418,7 @@ def test_fetch_classifies_non_content_outcomes(item, expected):
         ["https://a.test"],
         frozenset({"markdown", "javascript"}),
         False,
+        REQUESTED_PAGE,
     )
 
     assert outcomes[0].code == expected
@@ -1373,6 +1458,7 @@ def test_fetch_classifies_checked_in_shell_fixtures(fixture_name, expected):
         ["https://fixtures.thorondor.test/page"],
         frozenset({"markdown", "javascript"}),
         False,
+        REQUESTED_PAGE,
     )
 
     assert outcomes[0].code == expected
@@ -1433,6 +1519,7 @@ def test_fetch_enforces_document_capabilities(content_type, capabilities, expect
         ["https://a.test/document"],
         capabilities,
         False,
+        REQUESTED_PAGE,
     )
 
     assert outcomes[0].code == expected
@@ -1512,7 +1599,7 @@ def test_challenge_marker_counts_only_on_a_refusal_or_a_short_page(
         StubbedCrawl4ai({url: page_answer(url, text, status=status)})
     )
 
-    outcomes = anyio.run(extractor.fetch, [url], MARKDOWN, False)
+    outcomes = anyio.run(extractor.fetch, [url], MARKDOWN, False, REQUESTED_PAGE)
 
     assert len(text) == visible_characters
     assert outcomes[0].code == expected
@@ -1537,7 +1624,7 @@ def test_text_file_that_names_a_challenge_marker_is_content(content_type, status
         )
     )
 
-    outcomes = anyio.run(extractor.fetch, [url], MARKDOWN, False)
+    outcomes = anyio.run(extractor.fetch, [url], MARKDOWN, False, REQUESTED_PAGE)
 
     assert outcomes[0].code == expected
 
@@ -1554,7 +1641,7 @@ def test_text_of_scripts_and_styles_does_not_make_a_challenge_page_long():
         StubbedCrawl4ai({url: page_answer(url, text, html=html)})
     )
 
-    outcomes = anyio.run(extractor.fetch, [url], MARKDOWN, False)
+    outcomes = anyio.run(extractor.fetch, [url], MARKDOWN, False, REQUESTED_PAGE)
 
     assert outcomes[0].code == FetchOutcomeCode.CHALLENGE
 
@@ -1570,7 +1657,7 @@ def test_article_whose_form_loads_a_captcha_script_is_content():
         StubbedCrawl4ai({url: page_answer(url, text, html=html)})
     )
 
-    outcomes = anyio.run(extractor.fetch, [url], MARKDOWN, False)
+    outcomes = anyio.run(extractor.fetch, [url], MARKDOWN, False, REQUESTED_PAGE)
 
     assert outcomes[0].code == FetchOutcomeCode.CONTENT
 
@@ -1584,7 +1671,7 @@ def test_error_page_with_text_is_content_with_its_status(status):
         )
     )
 
-    outcomes = anyio.run(extractor.fetch, [url], MARKDOWN, False)
+    outcomes = anyio.run(extractor.fetch, [url], MARKDOWN, False, REQUESTED_PAGE)
 
     assert outcomes[0].code == FetchOutcomeCode.CONTENT
     assert outcomes[0].status_code == status
@@ -1635,7 +1722,7 @@ def test_reason_of_a_failed_page_decides_its_outcome(status, error_message, expe
         )
     )
 
-    outcomes = anyio.run(extractor.fetch, [url], MARKDOWN, False)
+    outcomes = anyio.run(extractor.fetch, [url], MARKDOWN, False, REQUESTED_PAGE)
 
     assert outcomes[0].code == expected
     assert outcomes[0].status_code == status
@@ -1693,7 +1780,7 @@ def test_first_matching_condition_decides_the_outcome(answer, expected):
         url_safety=lambda final_url: "unsafe" not in final_url,
     )
 
-    outcomes = anyio.run(extractor.fetch, [url], MARKDOWN, False)
+    outcomes = anyio.run(extractor.fetch, [url], MARKDOWN, False, REQUESTED_PAGE)
 
     assert outcomes[0].code == expected
 
@@ -1722,7 +1809,7 @@ def test_text_file_marked_as_failed_for_its_little_text_is_content(
         )
     )
 
-    outcomes = anyio.run(extractor.fetch, [url], MARKDOWN, False)
+    outcomes = anyio.run(extractor.fetch, [url], MARKDOWN, False, REQUESTED_PAGE)
 
     assert outcomes[0].code == FetchOutcomeCode.CONTENT
     assert outcomes[0].status_code == status
@@ -1762,7 +1849,7 @@ def test_other_failed_page_with_little_text_stays_a_failure(
         )
     )
 
-    outcomes = anyio.run(extractor.fetch, [url], MARKDOWN, False)
+    outcomes = anyio.run(extractor.fetch, [url], MARKDOWN, False, REQUESTED_PAGE)
 
     assert outcomes[0].code == expected
     assert outcomes[0].page is None
@@ -1781,7 +1868,7 @@ def test_failed_page_is_a_timeout_before_its_content_type_counts():
     )
     extractor = stubbed_extractor(StubbedCrawl4ai({url: answer}))
 
-    outcomes = anyio.run(extractor.fetch, [url], MARKDOWN, False)
+    outcomes = anyio.run(extractor.fetch, [url], MARKDOWN, False, REQUESTED_PAGE)
 
     assert outcomes[0].code == FetchOutcomeCode.UPSTREAM_TIMEOUT
 
@@ -1810,6 +1897,7 @@ def test_unsafe_redirect_takes_precedence_over_page_classification():
         ["https://a.test/start"],
         frozenset({"markdown"}),
         False,
+        REQUESTED_PAGE,
     )
 
     assert outcomes[0].code == FetchOutcomeCode.UNSAFE_REDIRECT
@@ -1821,7 +1909,7 @@ def test_fetch_leaves_the_size_of_a_page_to_its_caller():
     text = "x" * 300_000
     extractor = stubbed_extractor(StubbedCrawl4ai({url: page_answer(url, text)}))
 
-    outcomes = anyio.run(extractor.fetch, [url], MARKDOWN, False)
+    outcomes = anyio.run(extractor.fetch, [url], MARKDOWN, False, REQUESTED_PAGE)
 
     assert outcomes[0].code == FetchOutcomeCode.CONTENT
     assert outcomes[0].page is not None
@@ -1846,7 +1934,7 @@ def test_answer_of_one_page_is_limited_by_its_own_byte_limit(
         max_crawl_response_bytes=len(body) - bytes_over_the_limit,
     )
 
-    outcomes = anyio.run(extractor.fetch, [url], MARKDOWN, False)
+    outcomes = anyio.run(extractor.fetch, [url], MARKDOWN, False, REQUESTED_PAGE)
 
     assert outcomes[0].code == expected
 
@@ -1877,6 +1965,7 @@ def test_fetch_stops_reading_an_answer_at_its_byte_limit():
         ["https://a.test"],
         frozenset({"markdown"}),
         False,
+        REQUESTED_PAGE,
     )
 
     assert outcomes[0].code == FetchOutcomeCode.CONTENT_TOO_LARGE
@@ -1902,6 +1991,7 @@ def test_fetch_maps_unexpected_local_processing_failure_per_url():
         ["https://a.test"],
         frozenset({"markdown"}),
         False,
+        REQUESTED_PAGE,
     )
 
     assert outcomes[0].code == FetchOutcomeCode.LOCAL_PROCESSING_FAILURE

@@ -82,7 +82,7 @@ class SiteExtractor:
         self.outcomes = outcomes
         self.calls = []
 
-    async def fetch(self, urls, capabilities, include_raw_html):
+    async def fetch(self, urls, capabilities, include_raw_html, options):
         self.calls.append((list(urls), frozenset(capabilities), include_raw_html))
         return [self.outcomes.get(url, _failure(url)) for url in urls]
 
@@ -381,9 +381,9 @@ def test_async_crawl_observer_emits_final_target_rejections():
 
 def test_async_crawl_job_uses_its_own_attempt_deadline():
     class SlowExtractor(SiteExtractor):
-        async def fetch(self, urls, capabilities, include_raw_html):
+        async def fetch(self, urls, capabilities, include_raw_html, options):
             await anyio.sleep(1)
-            return await super().fetch(urls, capabilities, include_raw_html)
+            return await super().fetch(urls, capabilities, include_raw_html, options)
 
     async def exercise():
         deps, extractor = _site_deps()
@@ -1127,15 +1127,9 @@ def test_sitemap_over_its_own_limit_is_refused_for_that_limit():
 
 def test_crawl_of_a_page_closed_to_robots_ends_as_robots_refused():
     url = "https://example.com/deny"
-    answer = page_answer(
-        url,
-        "",
-        html="",
-        status=403,
-        success=False,
-        error_message="Access denied by robots.txt",
+    deps = fakes.deps(
+        extractor=stubbed_extractor(StubbedCrawl4ai(closed_to_robots={url}))
     )
-    deps = fakes.deps(extractor=stubbed_extractor(StubbedCrawl4ai({url: answer})))
 
     response = anyio.run(run_crawl, CrawlRequest(url=url), deps)
 

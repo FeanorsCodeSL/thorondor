@@ -190,9 +190,9 @@ def test_search_answers_from_finished_pages_when_another_page_never_ends():
 
 def test_search_leaves_the_deadline_of_the_page_stage_to_the_page_reader():
     class PatientFetcher(fakes.FakeExtractor):
-        async def fetch(self, urls, capabilities, include_raw_html):
+        async def fetch(self, urls, capabilities, include_raw_html, options):
             await asyncio.sleep(100)
-            return await super().fetch(urls, capabilities, include_raw_html)
+            return await super().fetch(urls, capabilities, include_raw_html, options)
 
     deps = fakes.deps(
         discovery=_StaticDiscovery(["https://a.test/article"]),
@@ -1458,7 +1458,7 @@ def test_search_exposes_bounded_per_url_fetch_outcomes():
         async def extract(self, _urls):
             raise AssertionError("search must consume typed fetch outcomes")
 
-        async def fetch(self, urls, capabilities, include_raw_html):
+        async def fetch(self, urls, capabilities, include_raw_html, options):
             assert capabilities == frozenset({"markdown", "javascript", "links", "metadata"})
             assert include_raw_html is False
             return [

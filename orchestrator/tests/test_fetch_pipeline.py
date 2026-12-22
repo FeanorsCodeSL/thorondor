@@ -27,7 +27,7 @@ class RecordingFetcher:
         self.outcomes = outcomes
         self.calls = []
 
-    async def fetch(self, urls, capabilities, include_raw_html):
+    async def fetch(self, urls, capabilities, include_raw_html, options):
         self.calls.append((urls, capabilities, include_raw_html))
         return self.outcomes
 
