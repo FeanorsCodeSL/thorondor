@@ -30,7 +30,7 @@ What an operation does with a request belongs to [Search](../search/README.md), 
 | Change | Start in |
 |---|---|
 | A route, its statuses or the middleware | `orchestrator/app.py` |
-| A request or response field, or its limit | `orchestrator/models.py`; for a type that the proxy also needs, `thorondor_contracts.py` |
+| A request or response field, or its limit | `orchestrator/models.py`; for the entries of the list `structured`, `orchestrator/structured_models.py`; for a type that the proxy also needs, `thorondor_contracts.py` |
 | An outcome code | `orchestrator/outcome_codes.py` and the `Literal` in `orchestrator/models.py` |
 | A tool, its arguments or its HTTP transport | `orchestrator/mcp_server.py`, with the same signature in `thorondor_cli/mcp_proxy.py` |
 | A tool description or a default of the resource policy | `thorondor_contracts.py` |
@@ -39,7 +39,7 @@ What an operation does with a request belongs to [Search](../search/README.md), 
 | How long the stdio proxy waits for an answer | `thorondor_cli/mcp_proxy.py` |
 | A log field, the request ID or redaction | `orchestrator/observability.py` |
 | The conformance profile or its scoring | `tools/mcp-conformance/profile.json`, `orchestrator/mcp_conformance_profile.py` |
-| The conformance run | `scripts/run-mcp-conformance.py`, `scripts/evaluate-mcp-conformance.py`, `scripts/mcp-conformance-server.py` |
+| The conformance run | `scripts/run_mcp_conformance.py`, `scripts/evaluate_mcp_conformance.py`, `scripts/mcp_conformance_server.py` |
 
 A change to a route or a tool updates the field table, the error table and the `Surface` table below in the same change.
 
@@ -48,7 +48,7 @@ A change to a route or a tool updates the field table, the error table and the `
 | Behavior | Implementation | Tests |
 |---|---|---|
 | [REST routes](rest-routes.md), [Errors and status codes](errors-and-status-codes.md) | `orchestrator/app.py` | `orchestrator/tests/test_app_rest.py`, `orchestrator/tests/test_crawl_job_api.py` |
-| [Request fields](request-fields.md) and the response pages | `orchestrator/models.py`, `thorondor_contracts.py` | `orchestrator/tests/test_models.py`, `orchestrator/tests/test_phase0_compatibility.py`, `orchestrator/tests/test_search_topics.py` |
+| [Request fields](request-fields.md) and the response pages | `orchestrator/models.py`, `orchestrator/structured_models.py`, `thorondor_contracts.py` | `orchestrator/tests/test_models.py`, `orchestrator/tests/test_phase0_compatibility.py`, `orchestrator/tests/test_search_topics.py` |
 | [Outcome codes](outcome-codes.md) | `orchestrator/outcome_codes.py`, `orchestrator/models.py` | `orchestrator/tests/test_outcome_codes.py` |
 | [MCP tools](mcp-tools.md) | `orchestrator/mcp_server.py`, `thorondor_mcp.py` | `orchestrator/tests/test_mcp.py` |
 | [MCP protocol](mcp-protocol.md) | `orchestrator/app.py`, `orchestrator/mcp_server.py` | `orchestrator/tests/test_mcp_wire.py` |
@@ -56,7 +56,7 @@ A change to a route or a tool updates the field table, the error table and the `
 | [Request limits](request-limits.md) | `orchestrator/resource_policy.py`, `orchestrator/app.py` | `orchestrator/tests/test_resource_policy.py`, `orchestrator/tests/test_admission_wait.py`, `orchestrator/tests/test_app_rest.py` |
 | [Health](health.md) | `orchestrator/app.py`, `semantic-chunking-service/chunking/app.py` | `orchestrator/tests/test_app_rest.py` |
 | [Access](access.md) | `orchestrator/mcp_server.py`, `docker-compose.yml` | `orchestrator/tests/test_mcp.py` |
-| [Untrusted content](untrusted-content.md) | `orchestrator/models.py` | `orchestrator/tests/test_models.py`, `orchestrator/tests/test_structured_extraction.py` |
+| [Untrusted content](untrusted-content.md) | `orchestrator/models.py`, `orchestrator/structured_models.py` | `orchestrator/tests/test_models.py`, `orchestrator/tests/test_structured_extraction.py` |
 | [Logging and request IDs](logging-and-request-ids.md) | `orchestrator/observability.py`, `orchestrator/pipeline.py`, `orchestrator/discovery_stage.py` | `orchestrator/tests/test_observability.py`, `orchestrator/tests/test_app_rest.py`, `orchestrator/tests/test_discovery_stage.py` |
 | [MCP conformance](mcp-conformance.md) | `orchestrator/mcp_conformance_profile.py`, `tools/mcp-conformance/` | `orchestrator/tests/test_mcp_conformance_profile.py` |
 
@@ -112,7 +112,7 @@ No entry point authenticates its caller ([Access](access.md)); the column Author
 | MCP tool `web_crawl` | That of its transport | As `POST /v1/crawl` | [MCP tools](mcp-tools.md) |
 | `thorondor-mcp` | The user who starts the process; sends `THORONDOR_API_KEY` as a bearer token when it is set | REST calls to `THORONDOR_BASE_URL` | JSON-RPC over stdio ([Stdio routes](stdio-routes.md#thorondor-mcp)) |
 | `main()` in `orchestrator/mcp_server.py` | Access to the orchestrator container | REST calls to the service in the same container, or to `THORONDOR_BASE_URL` when it is set | JSON-RPC over stdio ([Stdio routes](stdio-routes.md#in-the-orchestrator-container)) |
-| `python scripts/run-mcp-conformance.py`, `python scripts/evaluate-mcp-conformance.py` | A developer or the CI job `mcp-conformance` | Writes the output folder; the first starts a loopback server | Exit code and `evaluation.json` ([MCP conformance](mcp-conformance.md)) |
+| `python scripts/run_mcp_conformance.py`, `python scripts/evaluate_mcp_conformance.py` | A developer or the CI job `mcp-conformance` | Writes the output folder; the first starts a loopback server | Exit code and `evaluation.json` ([MCP conformance](mcp-conformance.md)) |
 
 ## Architectural decisions
 

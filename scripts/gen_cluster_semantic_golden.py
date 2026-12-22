@@ -8,13 +8,13 @@ from pathlib import Path
 
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[1]
-SERVICE = ROOT / "semantic-chunking-service"
-GOLDEN_DIR = SERVICE / "tests" / "golden"
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "semantic-chunking-service"))
 
-sys.path.insert(0, str(SERVICE))
+from chunking.cluster_semantic import ClusterSemanticChunker
 
-from chunking.cluster_semantic import ClusterSemanticChunker  # noqa: E402
+GOLDEN_DIR = (
+    Path(__file__).resolve().parents[1] / "semantic-chunking-service" / "tests" / "golden"
+)
 
 
 def fake_embed(texts: list[str]) -> list[list[float]]:

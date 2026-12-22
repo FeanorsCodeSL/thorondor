@@ -28,6 +28,7 @@ Source path → owning capability. `KB-MAP` fails when a path that a `source_are
 | `orchestrator/target_watch.py` | [Page fetch](page-fetch/README.md) |
 | `orchestrator/structured_extraction.py` | [Page fetch](page-fetch/README.md) |
 | `orchestrator/schema_contract.py` | [Page fetch](page-fetch/README.md) |
+| `orchestrator/schema_extraction.py` | [Page fetch](page-fetch/README.md) |
 | `orchestrator/clients/crawl4ai_client.py` | [Page fetch](page-fetch/README.md) |
 | `orchestrator/site_addresses.py` | [Page fetch](page-fetch/README.md) |
 | `orchestrator/clients/structured_extractor.py` | [Page fetch](page-fetch/README.md) |
@@ -51,6 +52,7 @@ Source path → owning capability. `KB-MAP` fails when a path that a `source_are
 | `orchestrator/app.py` | [Agent interface](agent-interface/README.md) |
 | `orchestrator/mcp_server.py` | [Agent interface](agent-interface/README.md) |
 | `orchestrator/models.py` | [Agent interface](agent-interface/README.md) |
+| `orchestrator/structured_models.py` | [Agent interface](agent-interface/README.md) |
 | `orchestrator/outcome_codes.py` | [Agent interface](agent-interface/README.md) |
 | `orchestrator/observability.py` | [Agent interface](agent-interface/README.md) |
 | `orchestrator/resource_policy.py` | [Agent interface](agent-interface/README.md) |
@@ -59,9 +61,9 @@ Source path → owning capability. `KB-MAP` fails when a path that a `source_are
 | `thorondor_mcp.py` | [Agent interface](agent-interface/README.md) |
 | `thorondor_cli/mcp_proxy.py` | [Agent interface](agent-interface/README.md) |
 | `tools/mcp-conformance` | [Agent interface](agent-interface/README.md) |
-| `scripts/evaluate-mcp-conformance.py` | [Agent interface](agent-interface/README.md) |
-| `scripts/mcp-conformance-server.py` | [Agent interface](agent-interface/README.md) |
-| `scripts/run-mcp-conformance.py` | [Agent interface](agent-interface/README.md) |
+| `scripts/evaluate_mcp_conformance.py` | [Agent interface](agent-interface/README.md) |
+| `scripts/mcp_conformance_server.py` | [Agent interface](agent-interface/README.md) |
+| `scripts/run_mcp_conformance.py` | [Agent interface](agent-interface/README.md) |
 | `thorondor_cli/__init__.py` | [Configurator](configurator/README.md) |
 | `thorondor_cli/app.py` | [Configurator](configurator/README.md) |
 | `thorondor_cli/catalog.py` | [Configurator](configurator/README.md) |

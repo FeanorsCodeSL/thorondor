@@ -1,8 +1,9 @@
 """FastAPI wrapper for the semantic chunking service."""
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 import logging
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Response
 
 from .settings import load_settings
 from .cluster_semantic import ClusterSemanticChunker
@@ -18,7 +19,7 @@ logger = logging.getLogger("chunking-service")
 
 
 @asynccontextmanager
-async def lifespan(_app: FastAPI):
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     yield
     _embedder.close()
 
@@ -37,7 +38,9 @@ _embedder = EmbeddingFunction(
 
 
 @app.middleware("http")
-async def request_id_middleware(request: Request, call_next):
+async def request_id_middleware(
+    request: Request, call_next: Callable[[Request], Awaitable[Response]]
+) -> Response:
     request_id = request.headers.get("X-Request-ID") or new_request_id()
     token = set_request_id(request_id)
     try:
@@ -54,8 +57,8 @@ def _length(text: str) -> int:
     return len(text.split())
 
 
-@app.get("/health")
-def health():
+@app.get("/health", response_model=None)
+def health() -> dict[str, str]:
     return {"status": "ok"}
 
 

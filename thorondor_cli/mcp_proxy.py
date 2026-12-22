@@ -138,7 +138,7 @@ async def web_search(
     max_passages: int | None = None,
     include_raw_markdown: bool | None = None,
     topic: SearchTopic | None = None,
-) -> dict:
+) -> dict[str, object]:
     """Search the live web and return source-cited evidence passages.
 
     Use for current or external information that requires verification.
@@ -173,7 +173,7 @@ async def web_fetch(
     force_refresh: bool | None = None,
     stale_while_revalidate: bool | None = None,
     watch: TargetWatch | None = None,
-) -> dict:
+) -> dict[str, object]:
     """Fetch evidence from one to four known URLs.
 
     Use this when an agent already knows the target URLs. Each URL returns a
@@ -221,7 +221,7 @@ async def web_map(
     query_parameters: Literal["preserve", "strip", "exclude"] | None = None,
     allowed_file_extensions: list[str] | None = None,
     include_search: bool | None = None,
-) -> dict:
+) -> dict[str, object]:
     """Discover a bounded, robots-aware URL map for one site."""
     request_data = {
         "url": url,
@@ -257,7 +257,7 @@ async def web_crawl(
     capabilities: list[FetchCapability] | None = None,
     structured_formats: list[StructuredFormat] | None = None,
     extraction_schema: dict[str, object] | None = None,
-) -> dict:
+) -> dict[str, object]:
     """Crawl a small, bounded part of one site and return typed evidence."""
     request_data = {
         "url": url,

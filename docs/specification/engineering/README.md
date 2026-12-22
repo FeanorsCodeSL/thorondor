@@ -46,7 +46,7 @@ The row "Any change" applies to every change, together with the row of its kind.
 ### Python code
 
 - Python 3.13, four-space indentation, `snake_case` functions and modules, `PascalCase` classes, and type annotations on functions and data.
-- The request and response bodies of the REST routes, the MCP tools and the chunking service are Pydantic models in `orchestrator/models.py` and `semantic-chunking-service/chunking/models.py`; `thorondor_contracts.py` holds the types that the orchestrator and `thorondor-mcp` share. A value that passes between pipeline stages is a dataclass in `orchestrator/types.py`.
+- The request and response bodies of the REST routes, the MCP tools and the chunking service are Pydantic models in `orchestrator/models.py`, `orchestrator/structured_models.py` and `semantic-chunking-service/chunking/models.py`; `thorondor_contracts.py` holds the types that the orchestrator and `thorondor-mcp` share. A value that passes between pipeline stages is a dataclass in `orchestrator/types.py`.
 - `thorondor_cli/` imports nothing from `orchestrator/`; only its tests do. Code that both need is in `thorondor_contracts.py` or `thorondor_mcp.py`.
 - Write no explanatory comment: names, types and tests carry the intent, and explanations go in the documentation. The comments in `semantic-chunking-service/`, in some scripts and in some YAML files are not a model for new code. Decision 0904 in [Architectural decisions](#architectural-decisions) has the reason.
 - `thorondor_cli/` passes Ruff ([Ruff](quality-checks.md#ruff)). The other Python folders do not pass its rules, so do not reformat them as part of another change.
@@ -57,7 +57,7 @@ The row "Any change" applies to every change, together with the row of its kind.
 - `PipelineDeps` in `orchestrator/pipeline.py` carries one object per seam. `build_deps_from_settings` in `orchestrator/pipeline_seams.py` builds the production objects, and `deps(**overrides)` in `orchestrator/fakes.py` builds the test objects.
 - `DiscoveryDeps` and `SourceDeps` in `orchestrator/discovery_stage.py` and `OperatorDomainLists` in `orchestrator/selection.py` name the fields of `PipelineDeps` that those stages read. A caller that is not the pipeline, such as `orchestrator/discovery_check.py`, passes an object with only these fields.
 - `orchestrator/fakes.py` holds deterministic fakes. The prefix says how a fake behaves: `Fake` succeeds, `Empty` returns nothing, `Partial` returns part of the result, and `Down` raises.
-- `scripts/mcp-conformance-server.py` serves the same fakes, so a change to a fake also changes the MCP conformance run and the [application with faked dependencies](../../agents/verify.md#application-with-faked-dependencies).
+- `scripts/mcp_conformance_server.py` serves the same fakes, so a change to a fake also changes the MCP conformance run and the [application with faked dependencies](../../agents/verify.md#application-with-faked-dependencies).
 - No type checker runs in this repository. A fake or an implementation that does not match its `Protocol` fails only in a test that calls it.
 
 ### Tests

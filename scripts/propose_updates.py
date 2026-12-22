@@ -79,8 +79,11 @@ ACTION_PATTERN = re.compile(
     r"^\s*(?:-\s+)?uses:\s*(?P<repository>[\w.-]+/[\w.-]+)(?:/[\w./-]+)?@(?P<reference>[\w./-]+)",
     re.MULTILINE,
 )
-TEST_RESULT_PATTERN = re.compile(r"^## Test result\n.*?(?=^## )", re.MULTILINE | re.DOTALL)
+TEST_RESULT_PATTERN = re.compile(r"^## Test result\n(?:(?!## ).*\n)*(?=## )", re.MULTILINE)
 OUTCOMES = {"success": "Passed", "failure": "**Failed**"}
+
+VERSION_PLACEHOLDER = "{version}"
+IMAGE_VERSION_LABEL = "org.opencontainers.image.version"
 
 
 class UpdateError(Exception):
@@ -122,27 +125,29 @@ IMAGES = (
     TrackedImage(
         "Python base image", "Python base image", "python", "3.13-slim", "PYTHON_VERSION"
     ),
-    TrackedImage("Crawl4AI", "Crawl4AI", "unclecode/crawl4ai", "{version}", "c4ai.version"),
+    TrackedImage(
+        "Crawl4AI", "Crawl4AI", "unclecode/crawl4ai", VERSION_PLACEHOLDER, "c4ai.version"
+    ),
     TrackedImage(
         "Text Embeddings Inference",
         "Hugging Face Text Embeddings Inference",
         "ghcr.io/huggingface/text-embeddings-inference",
-        "{version}",
-        "org.opencontainers.image.version",
+        VERSION_PLACEHOLDER,
+        IMAGE_VERSION_LABEL,
     ),
     TrackedImage(
         "llama.cpp",
         "llama.cpp server",
         "ghcr.io/ggml-org/llama.cpp",
-        "server-{version}",
-        "org.opencontainers.image.version",
+        f"server-{VERSION_PLACEHOLDER}",
+        IMAGE_VERSION_LABEL,
     ),
     TrackedImage(
         "SearXNG",
         "SearXNG",
         "searxng/searxng",
         "latest",
-        "org.opencontainers.image.version",
+        IMAGE_VERSION_LABEL,
     ),
 )
 
@@ -187,7 +192,8 @@ def run_command(command: Sequence[str], folder: Path) -> str:
 
 
 def _read(path: Path) -> str:
-    return path.read_text(encoding="utf-8", newline="")
+    with path.open(encoding="utf-8", newline="") as file:
+        return file.read()
 
 
 def _write(path: Path, text: str) -> None:
@@ -288,7 +294,8 @@ class Upstream:
             manifest = self._registry_request(image.repository, f"manifests/{platform}").json()
         blob = self._registry_request(image.repository, f"blobs/{manifest['config']['digest']}")
         settings = blob.json()["config"]
-        facts = dict(item.partition("=")[::2] for item in settings.get("Env") or [])
+        variables = (item.partition("=") for item in settings.get("Env") or [])
+        facts = {name: value for name, _, value in variables}
         facts |= settings.get("Labels") or {}
         version = facts.get(image.version_key, "")
         if not VERSION_TEXT_PATTERN.fullmatch(version):
@@ -336,7 +343,7 @@ def _tracked_texts(root: Path, run: Run) -> dict[str, str]:
 
 
 def _followed_tag(image: TrackedImage, upstream: Upstream) -> tuple[str, str | None]:
-    prefix, placeholder, suffix = image.followed_tag.partition("{version}")
+    prefix, placeholder, suffix = image.followed_tag.partition(VERSION_PLACEHOLDER)
     if not placeholder:
         return image.followed_tag, None
     pattern = re.compile(
@@ -493,9 +500,7 @@ def _remaining_packages(
             yield RemainingVersion(name, version, str(newest), place)
 
 
-def _remaining_actions(
-    root: Path, texts: Mapping[str, str], upstream: Upstream
-) -> Iterable[RemainingVersion]:
+def _action_places(texts: Mapping[str, str]) -> dict[tuple[str, str], list[str]]:
     places: dict[tuple[str, str], list[str]] = {}
     for path, text in texts.items():
         if path.startswith(WORKFLOWS):
@@ -503,6 +508,13 @@ def _remaining_actions(
                 paths = places.setdefault((match["repository"], match["reference"]), [])
                 if path not in paths:
                     paths.append(path)
+    return places
+
+
+def _remaining_actions(
+    root: Path, texts: Mapping[str, str], upstream: Upstream
+) -> Iterable[RemainingVersion]:
+    places = _action_places(texts)
     tags = {name: upstream.release_tags(name, root) for name in sorted({key[0] for key in places})}
     for (repository, reference), paths in sorted(places.items()):
         releases = tags[repository]
@@ -760,7 +772,9 @@ def update(root: Path, proposal: Path, upstream: Upstream, run: Run) -> None:
 
 
 def add_results(proposal: Path, run_url: str, results: Sequence[str]) -> None:
-    outcomes = dict(item.rpartition("=")[::2] for item in results)
+    outcomes = {
+        check: outcome for check, _, outcome in (item.rpartition("=") for item in results)
+    }
     passed = sum(outcome == "success" for outcome in outcomes.values())
     section = [
         "## Test result",

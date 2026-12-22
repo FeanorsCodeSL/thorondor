@@ -38,7 +38,7 @@ class _Node:
 
 
 class _TreeParser(HTMLParser):
-    def __init__(self, max_nodes: int, max_depth: int):
+    def __init__(self, max_nodes: int, max_depth: int) -> None:
         super().__init__(convert_charrefs=True)
         self.root = _Node("document", {}, None)
         self.stack = [self.root]
@@ -47,7 +47,7 @@ class _TreeParser(HTMLParser):
         self.max_depth = max_depth
         self.truncated = False
 
-    def handle_starttag(self, tag: str, attrs) -> None:
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if len(self.nodes) >= self.max_nodes or len(self.stack) > self.max_depth:
             self.truncated = True
             return
@@ -78,7 +78,7 @@ class _TreeParser(HTMLParser):
         }:
             self.stack.append(node)
 
-    def handle_startendtag(self, tag: str, attrs) -> None:
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         self.handle_starttag(tag, attrs)
         if self.stack[-1].tag == tag.casefold():
             self.stack.pop()

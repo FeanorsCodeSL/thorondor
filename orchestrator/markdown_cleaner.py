@@ -29,7 +29,7 @@ class MarkdownCleanerImpl:
         include_comments: bool,
         include_tables: bool,
         deduplicate: bool,
-    ):
+    ) -> None:
         self._extractor = extractor
         self._extractor_name = extractor_name
         self._extractor_version = extractor_version

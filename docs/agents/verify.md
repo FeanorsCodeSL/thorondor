@@ -19,7 +19,7 @@ How to prove a change against the running system. `verify` reads this page for G
   |---|---|---|
   | `THORONDOR_HOME` | A new temporary directory | The CLI and its tests otherwise create `~/.thorondor` |
   | `COMPOSE_PROJECT_NAME` | `thorondor-verify` | The deployable Compose files name their project `thorondor`, so an unset value acts on a real deployment |
-  | `PYTHONPATH` | The repository root | `scripts/mcp-conformance-server.py` imports `orchestrator` |
+  | `PYTHONPATH` | The repository root | `scripts/mcp_conformance_server.py` imports `orchestrator` |
 
 - Teardown: stop the processes you started and delete the temporary directory. For the full stack, run the `down` command of [the full stack check](#full-stack) in the shell that started it, because `COMPOSE_PROJECT_NAME` selects the project.
 
@@ -40,7 +40,7 @@ Pick the row that covers the changed behavior. Record the command, the response 
 The server runs the real REST and MCP application; discovery, crawling, chunking and reranking are faked. The page cache and crawl jobs are disabled in it, so check an enabled cache or job in the full stack.
 
 ```powershell
-python scripts/mcp-conformance-server.py --port 18091
+python scripts/mcp_conformance_server.py --port 18091
 ```
 
 ```powershell

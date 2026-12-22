@@ -19,11 +19,13 @@ from orchestrator.models import (
     SearchResponse,
     SearchStats,
     SiteStats,
+)
+from orchestrator.outcome_codes import FetchOutcomeCode
+from orchestrator.structured_models import (
     StructuredExtraction,
     StructuredLink,
     StructuredSourceReference,
 )
-from orchestrator.outcome_codes import FetchOutcomeCode
 
 
 def test_search_request_defaults():

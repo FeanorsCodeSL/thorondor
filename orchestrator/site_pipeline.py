@@ -1,15 +1,17 @@
+from __future__ import annotations
+
 import asyncio
 import time
 from collections import Counter, deque
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 from inspect import isawaitable
-from typing import cast
+from typing import TYPE_CHECKING, cast
 from urllib.parse import urlsplit
 
 from .crawl_policy import CrawlFrontier, CrawlPolicy, FrontierRecord
 from .discovery_stage import GENERAL_GROUPS, ask_sources, source_names
-from .fetch_pipeline import apply_schema_extraction, materialize_fetch_result
+from .fetch_pipeline import materialize_fetch_result
 from .models import (
     CrawlRequest,
     CrawlResponse,
@@ -26,8 +28,12 @@ from .outcome_codes import FetchOutcomeCode
 from .politeness import parse_retry_after
 from .resource_policy import RouteDeadlineExceeded
 from .robots_policy import RobotsSnapshot, robots_body, robots_text
+from .schema_extraction import apply_schema_extraction
 from .sitemap_policy import SitemapDocument, parse_sitemap
 from .types import FetchIdentity, FetchOptions, FetchStageOutcome
+
+if TYPE_CHECKING:
+    from .pipeline import PipelineDeps
 
 MAX_SITEMAP_DEPTH = 3
 MAP_CAPABILITIES = frozenset({"markdown", "javascript", "links", "metadata", "raw_html"})
@@ -109,13 +115,13 @@ class _SiteOperation:
     def __init__(
         self,
         request: MapRequest | CrawlRequest,
-        deps,
+        deps: PipelineDeps,
         *,
         return_content: bool,
         on_result: Callable[[FetchResult], Awaitable[None]] | None = None,
         on_failure: Callable[[str, str], Awaitable[None]] | None = None,
         cancel_requested: Callable[[], bool] | None = None,
-    ):
+    ) -> None:
         self.request = request
         self.deps = deps
         self.return_content = return_content
@@ -710,7 +716,7 @@ class _SiteOperation:
             return "partial"
         return "completed"
 
-    async def run(self):
+    async def run(self) -> MapResponse | CrawlResponse:
         self._check_cancelled()
         seed_capabilities, seed, robots, early_response = await self._prepare_seed()
         if early_response is not None:
@@ -819,7 +825,7 @@ class _SiteOperation:
             elapsed_ms=_elapsed_ms(self.started),
         )
 
-    def _response(self, outcome: str):
+    def _response(self, outcome: str) -> MapResponse | CrawlResponse:
         records = self._records()
         results = self._results() if self.return_content else []
         values = {
@@ -837,7 +843,7 @@ class _SiteOperation:
         return MapResponse(**values)
 
 
-async def run_map(req: MapRequest, deps) -> MapResponse:
+async def run_map(req: MapRequest, deps: PipelineDeps) -> MapResponse:
     async with deps.admission.map_slot():
         try:
             async with asyncio.timeout(deps.resource_policy.map_route_deadline_s):
@@ -846,7 +852,7 @@ async def run_map(req: MapRequest, deps) -> MapResponse:
             raise RouteDeadlineExceeded("map") from exc
 
 
-async def run_crawl(req: CrawlRequest, deps) -> CrawlResponse:
+async def run_crawl(req: CrawlRequest, deps: PipelineDeps) -> CrawlResponse:
     async with deps.admission.crawl_slot():
         try:
             async with asyncio.timeout(deps.resource_policy.site_crawl_route_deadline_s):
@@ -857,7 +863,7 @@ async def run_crawl(req: CrawlRequest, deps) -> CrawlResponse:
 
 async def run_crawl_job(
     req: CrawlRequest,
-    deps,
+    deps: PipelineDeps,
     on_result: Callable[[FetchResult], Awaitable[None]],
     on_failure: Callable[[str, str], Awaitable[None]],
     cancel_requested: Callable[[], bool],

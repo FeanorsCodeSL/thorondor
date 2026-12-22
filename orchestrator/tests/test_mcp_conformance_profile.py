@@ -389,7 +389,7 @@ def test_source_shaped_sse_success_is_a_clean_direct_gate():
 
 def test_evaluator_script_is_directly_runnable():
     result = subprocess.run(
-        [sys.executable, "scripts/evaluate-mcp-conformance.py", "--help"],
+        [sys.executable, "scripts/evaluate_mcp_conformance.py", "--help"],
         check=False,
         capture_output=True,
         text=True,
@@ -405,7 +405,7 @@ def test_runner_rejects_nonempty_output_directory(tmp_path):
     (output_dir / "stale.json").write_text("{}", encoding="utf-8")
 
     result = subprocess.run(
-        [sys.executable, "scripts/run-mcp-conformance.py", "--output-dir", str(output_dir)],
+        [sys.executable, "scripts/run_mcp_conformance.py", "--output-dir", str(output_dir)],
         cwd=ROOT,
         check=False,
         capture_output=True,
@@ -420,7 +420,7 @@ def test_runner_rejects_unknown_scenario_before_starting_server(tmp_path):
     result = subprocess.run(
         [
             sys.executable,
-            "scripts/run-mcp-conformance.py",
+            "scripts/run_mcp_conformance.py",
             "--output-dir",
             str(tmp_path / "evidence"),
             "--scenario",

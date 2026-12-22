@@ -4,7 +4,7 @@ Base classes and protocols for text chunking.
 Provides the foundational types used by all chunker implementations.
 """
 from dataclasses import dataclass, field
-from typing import List, Protocol, runtime_checkable
+from typing import Protocol, runtime_checkable
 
 
 @dataclass
@@ -24,7 +24,7 @@ class ChunkResult:
     start_index: int
     end_index: int
     token_count: int = 0
-    segment_indices: List[int] = field(default_factory=list)
+    segment_indices: list[int] = field(default_factory=list)
     chunk_strategy: str = "cluster-semantic-dp"
     embedding_degraded: bool = False
     verbatim: bool = False
@@ -47,6 +47,6 @@ class ChunkResult:
 class BaseChunker(Protocol):
     """Protocol for text chunkers."""
 
-    def split_text(self, text: str) -> List[str]:
+    def split_text(self, text: str) -> list[str]:
         """Split text into chunks."""
         ...

@@ -1,7 +1,7 @@
 # Schema extraction
 [Page fetch](README.md) · [System specification](../README.md)
 
-How the structured format `json_schema` turns a page into an object that matches the caller's schema, and when the result is refused. Read this page before you change `orchestrator/schema_contract.py`, `orchestrator/clients/structured_extractor.py` or the evidence check. The rules shared by all formats are in [Structured formats](structured-formats.md).
+How the structured format `json_schema` turns a page into an object that matches the caller's schema, and when the result is refused. Read this page before you change `orchestrator/schema_contract.py`, `orchestrator/clients/structured_extractor.py` or the evidence check in `orchestrator/schema_extraction.py`. The rules shared by all formats are in [Structured formats](structured-formats.md).
 
 A language model proposes the values and Thorondor checks them. The model is the one that `LLM_ENDPOINT`, `LLM_MODEL` and `LLM_API_KEY` configure for query planning; there is no separate setting. `LLM_ENDPOINT` and `LLM_MODEL` must both have a value. Otherwise the `json_schema` entry of a `content` page has the status `unsupported` with the failure `model_unavailable`, and the rest of the fetch is unaffected.
 
