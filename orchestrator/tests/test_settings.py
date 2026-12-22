@@ -445,6 +445,7 @@ def test_compose_manifests_forward_resource_policy(path):
     ("name", "value", "match"),
     [
         ("CRAWL_PAGE_TIMEOUT_S", "0", "(?i)crawl_page_timeout_s"),
+        ("CRAWL_TIMEOUT_S", "1", "CRAWL_TIMEOUT_S"),
         ("MAX_CRAWL_RESPONSE_BYTES", "0", "(?i)max_crawl_response_bytes"),
         ("MAX_REQUEST_BODY_BYTES", "0", "max_request_body_bytes"),
         ("SEARCH_ROUTE_DEADLINE_S", "0", "search_route_deadline_s"),

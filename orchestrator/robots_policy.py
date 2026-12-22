@@ -5,10 +5,20 @@ from typing import Literal
 from urllib.parse import urljoin, urlsplit
 from weakref import WeakValueDictionary
 
+from .outcome_codes import FetchOutcomeCode
+from .types import FetchStageOutcome
+
 UNRESERVED = frozenset(
     "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
 )
 ROBOTS_FAILURE_CACHE_TTL_S = 60.0
+UNREAD_ROBOTS_OUTCOMES = frozenset(
+    {
+        FetchOutcomeCode.CONTENT_TOO_LARGE,
+        FetchOutcomeCode.CHALLENGE,
+        FetchOutcomeCode.UPSTREAM_FAILURE,
+    }
+)
 
 
 class _PreTextParser(HTMLParser):
@@ -41,6 +51,18 @@ def robots_body(markdown: str | None, html: str | None, content_type: str | None
         if body:
             return body
     return html or markdown or ""
+
+
+def robots_text(outcome: FetchStageOutcome) -> str | None:
+    if outcome.code in UNREAD_ROBOTS_OUTCOMES:
+        return None
+    if outcome.page is None:
+        return ""
+    return robots_body(
+        outcome.page.markdown,
+        outcome.page.raw_html or outcome.page.html,
+        outcome.content_type or outcome.page.content_type,
+    )
 
 
 def _normalize_octets(value: str) -> str:
@@ -140,7 +162,7 @@ class RobotsSnapshot:
         origin: str,
         user_agent: str,
         status_code: int | None,
-        body: str,
+        body: str | None,
         fetched_at: float,
         max_bytes: int = 524288,
         cached: "RobotsSnapshot | None" = None,
@@ -168,6 +190,17 @@ class RobotsSnapshot:
                 None,
                 fetched_at,
                 "upstream_unreachable",
+            )
+        if body is None:
+            return cls(
+                origin,
+                user_agent,
+                "unreachable",
+                (),
+                (),
+                None,
+                fetched_at,
+                "body_unread",
             )
         if len(body.encode("utf-8")) > max_bytes:
             return cls(

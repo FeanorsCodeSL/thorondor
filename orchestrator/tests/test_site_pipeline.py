@@ -13,6 +13,7 @@ from orchestrator.site_pipeline import run_crawl, run_crawl_job, run_map
 from orchestrator.tests.crawl4ai_stub import (
     StubbedCrawl4ai,
     page_answer,
+    short_file_answer,
     stubbed_extractor,
 )
 from orchestrator.types import (
@@ -931,7 +932,7 @@ def test_site_response_envelopes_omit_items_deterministically():
         {
             seed: _content(
                 seed,
-                body="y" * 80000,
+                body="y" * 40000,
                 links={"internal": [{"href": link} for link in links]},
             )
         }
@@ -1139,3 +1140,117 @@ def test_crawl_of_a_page_closed_to_robots_ends_as_robots_refused():
 
     assert response.outcome == "robots_refused"
     assert response.results == []
+
+
+ROBOTS_URL = "https://example.com/robots.txt"
+
+
+def _crawl_with_robots(answer: dict, **extractor_options):
+    seed = "https://example.com/docs/start"
+    extractor = stubbed_extractor(
+        StubbedCrawl4ai({ROBOTS_URL: answer, seed: page_answer(seed, "Start page.")}),
+        **extractor_options,
+    )
+    return anyio.run(
+        run_crawl,
+        CrawlRequest(url=seed, sitemap="skip", max_pages=1),
+        fakes.deps(extractor=extractor),
+    )
+
+
+@pytest.mark.parametrize(
+    ("rules", "outcome", "pages"),
+    [
+        ("User-agent: *\nDisallow: /", "robots_refused", 0),
+        ("User-agent: *\nDisallow: /docs/", "robots_refused", 0),
+        ("User-agent: *\nDisallow: /deny\n", "completed", 1),
+        ("User-agent: *\nDisallow:", "completed", 1),
+        ("", "completed", 1),
+    ],
+    ids=("whole-site", "seed-folder", "other-folder", "nothing", "empty-file"),
+)
+def test_crawl_follows_a_robots_file_that_crawl4ai_marks_as_failed(rules, outcome, pages):
+    response = _crawl_with_robots(short_file_answer(ROBOTS_URL, rules))
+
+    assert response.outcome == outcome
+    assert response.stats.robots_state == "available"
+    assert len(response.results) == pages
+
+
+@pytest.mark.parametrize(
+    ("answer", "extractor_options"),
+    [
+        (
+            page_answer(
+                ROBOTS_URL,
+                "User-agent: *\nAllow: /\n" + "# note\n" * 1000,
+                content_type="text/plain",
+            ),
+            {"max_crawl_response_bytes": 5000},
+        ),
+        (page_answer(ROBOTS_URL, "Complete the CAPTCHA to continue."), {}),
+        (short_file_answer(ROBOTS_URL, "Loading", content_type="text/html"), {}),
+    ],
+    ids=("content_too_large", "challenge", "upstream_failure"),
+)
+def test_crawl_treats_an_unread_robots_file_as_a_closed_site(answer, extractor_options):
+    response = _crawl_with_robots(answer, **extractor_options)
+
+    assert response.outcome == "robots_refused"
+    assert response.stats.robots_state == "unreachable"
+    assert response.results == []
+    assert "robots_unreachable:https://example.com" in response.warnings
+
+
+def test_crawl_reads_a_site_whose_missing_robots_file_has_no_text():
+    response = _crawl_with_robots(
+        short_file_answer(ROBOTS_URL, "", content_type="text/html", status=404)
+    )
+
+    assert response.outcome == "completed"
+    assert response.stats.robots_state == "unavailable"
+
+
+@pytest.mark.parametrize("crawl", (_crawl_as_request, _crawl_as_job), ids=("crawl", "job"))
+def test_oversized_first_page_ends_a_crawl_like_one_that_cannot_be_read(crawl):
+    seed = "https://example.com/docs/start"
+    deps, extractor = _site_deps({seed: _content(seed, body="x" * 1001)})
+    deps.resource_policy = replace(deps.resource_policy, max_content_bytes=1000)
+
+    response, results, failures = anyio.run(
+        crawl, CrawlRequest(url=seed, max_pages=3), deps
+    )
+
+    assert response.outcome == "upstream_failure"
+    assert results == []
+    assert failures == [(seed, "content_too_large")]
+    assert response.stats.pages_failed == 1
+    assert [urls for urls, _capabilities, _raw_html in extractor.calls] == [[seed]]
+
+
+def test_oversized_page_behind_a_redirect_leaves_its_target_to_its_own_request():
+    seed = "https://example.com/docs/start"
+    alias = "https://example.com/docs/alias"
+    large = "https://example.com/docs/large"
+    deps, _extractor = _site_deps(
+        {
+            seed: _content(
+                seed,
+                body="# Start",
+                links={"internal": [{"href": alias}, {"href": large}]},
+            ),
+            alias: _content(alias, final_url=large, body="x" * 1001),
+            large: _content(large, body="x" * 1001),
+        }
+    )
+    deps.resource_policy = replace(deps.resource_policy, max_content_bytes=1000)
+
+    response = anyio.run(
+        run_crawl, CrawlRequest(url=seed, sitemap="skip", max_pages=3), deps
+    )
+
+    assert {record.url: (record.states[-1], record.reason) for record in response.urls} == {
+        seed: ("fetched", None),
+        alias: ("failed", "content_too_large"),
+        large: ("failed", "content_too_large"),
+    }

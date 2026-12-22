@@ -50,6 +50,7 @@ services:
       CRAWL_CONCURRENCY: "${CRAWL_CONCURRENCY}"
       CRAWL_TIMEOUT_S: "${CRAWL_TIMEOUT_S}"
       CRAWL_PER_HOST_CONCURRENCY: "${CRAWL_PER_HOST_CONCURRENCY}"
+      CRAWL_PAGE_TIMEOUT_S: "${CRAWL_PAGE_TIMEOUT_S}"
       CRAWL_RESPECT_ROBOTS_TXT: "${CRAWL_RESPECT_ROBOTS_TXT}"
       CRAWLER_USER_AGENT: "${CRAWLER_USER_AGENT}"
       CRAWLER_ROBOTS_USER_AGENT: "${CRAWLER_ROBOTS_USER_AGENT}"
@@ -86,6 +87,7 @@ services:
       ADMISSION_RETRY_AFTER_S: "${ADMISSION_RETRY_AFTER_S}"
       MAX_INTERNAL_FANOUT: "${MAX_INTERNAL_FANOUT}"
       MAX_CONTENT_BYTES: "${MAX_CONTENT_BYTES}"
+      MAX_CRAWL_RESPONSE_BYTES: "${MAX_CRAWL_RESPONSE_BYTES}"
       CHUNK_CONCURRENCY: "${CHUNK_CONCURRENCY}"
       SITE_DEFAULT_DELAY_S: "${SITE_DEFAULT_DELAY_S}"
       SITE_MAX_JITTER_S: "${SITE_MAX_JITTER_S}"
@@ -201,6 +203,7 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     pids_limit: 512
+    mem_limit: "${CRAWL4AI_MEM_LIMIT}"
     shm_size: "1g"
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:11235/health"]

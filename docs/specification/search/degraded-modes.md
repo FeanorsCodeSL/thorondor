@@ -36,10 +36,10 @@ Any failure is partial: the original query becomes the only sub-query. No other 
 |---|---|---|
 | Some pages fail | Partial: the search continues with the others; `stats.urls_crawled_failed` counts them, and `stats.fetch_outcomes` gives the outcome of each URL and whether a retry can help | `test_partial_crawl_and_dedup_counts_are_reported`, `test_search_exposes_bounded_per_url_fetch_outcomes` |
 | Every page fails | Empty: `stats.reason` `all_crawls_failed` | `test_all_crawls_failed_reason` |
-| The stage passes `CRAWL_TIMEOUT_S` | Empty: every selected URL has the outcome `deadline_cancelled`, and `stats.reason` is `all_crawls_failed` | `test_crawl_stage_timeout_returns_per_url_deadline_outcome_and_cancels_work` |
+| Some pages are not finished after `CRAWL_TIMEOUT_S` | Partial: the search continues with the finished pages; the others have the outcome `upstream_timeout` or `capacity_unavailable` | `test_search_answers_from_finished_pages_when_another_page_never_ends` |
 | trafilatura fails on a page | Partial: Crawl4AI's Markdown is used; no field shows it | `test_cleaner_falls_back_to_crawl4ai_markdown_when_html_extraction_fails` in `orchestrator/tests/test_markdown_cleaner.py` |
 
-[Page fetch](../page-fetch/README.md) owns the outcome codes.
+[Page fetch](../page-fetch/README.md) owns the outcome codes and the deadline of this stage.
 
 ## Chunking service
 

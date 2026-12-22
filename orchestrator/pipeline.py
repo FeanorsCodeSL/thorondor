@@ -553,24 +553,10 @@ async def _legacy_fetch_outcomes(deps: PipelineDeps, urls: list[str]) -> tuple[l
 
 
 async def _typed_fetch_outcomes(
-    deps: PipelineDeps,
     urls: list[str],
     fetch,
 ) -> tuple[list[FetchStageOutcome], list[Page]]:
-    try:
-        async with asyncio.timeout(deps.resource_policy.crawl_stage_deadline_s):
-            outcomes = await fetch(urls, SEARCH_FETCH_CAPABILITIES, False)
-    except TimeoutError:
-        outcomes = [
-            FetchStageOutcome(
-                requested_url=url,
-                final_url=None,
-                code=FetchOutcomeCode.DEADLINE_CANCELLED,
-                retrieval_method="crawl4ai_browser",
-                elapsed_ms=int(deps.resource_policy.crawl_stage_deadline_s * 1000),
-            )
-            for url in urls
-        ]
+    outcomes = await fetch(urls, SEARCH_FETCH_CAPABILITIES, False)
     pages = [
         item.page
         for item in outcomes
@@ -588,7 +574,7 @@ async def _fetch_pages(
     if fetch is None:
         outcomes, pages = await _legacy_fetch_outcomes(deps, urls)
     else:
-        outcomes, pages = await _typed_fetch_outcomes(deps, urls, fetch)
+        outcomes, pages = await _typed_fetch_outcomes(urls, fetch)
     _set_fetch_diagnostics(stats, outcomes)
     stats.urls_crawled_ok = sum(
         item.code == FetchOutcomeCode.CONTENT for item in outcomes
@@ -1153,7 +1139,6 @@ def build_deps_from_settings(settings) -> PipelineDeps:
         map_route_deadline_s=settings.map_route_deadline_s,
         site_crawl_route_deadline_s=settings.site_crawl_route_deadline_s,
         discovery_stage_deadline_s=settings.discovery_timeout_s,
-        crawl_stage_deadline_s=settings.crawl_timeout_s,
         chunk_stage_deadline_s=settings.chunk_timeout_s,
         rerank_stage_deadline_s=settings.reranker_timeout_s,
         max_inflight_searches=settings.max_inflight_searches,
@@ -1227,9 +1212,8 @@ def build_deps_from_settings(settings) -> PipelineDeps:
             crawler_user_agent=settings.crawler_user_agent,
             url_safety=crawl_url_safety,
             api_key=settings.crawl4ai_api_key,
-            max_content_bytes=settings.max_content_bytes,
-            max_response_body_bytes=settings.max_response_body_bytes,
-            admission_wait_s=settings.admission_wait_s,
+            page_timeout_s=settings.crawl_page_timeout_s,
+            max_crawl_response_bytes=settings.max_crawl_response_bytes,
         ),
         structured_extractor=structured_extractor,
         markdown_cleaner=MarkdownCleanerImpl(

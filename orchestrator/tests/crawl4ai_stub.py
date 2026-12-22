@@ -43,6 +43,35 @@ def page_answer(
     }
 
 
+def short_file_answer(
+    url: str,
+    text: str,
+    *,
+    content_type: str = "text/plain",
+    status: int | None = 200,
+    reason: str | None = None,
+) -> dict:
+    html = (
+        '<html><head><meta name="color-scheme" content="light dark"></head><body>'
+        '<pre style="word-wrap: break-word; white-space: pre-wrap;">'
+        f"{text}</pre></body></html>"
+    )
+    return page_answer(
+        url,
+        f"```\n{text}\n```\n" if text else "",
+        html=html,
+        cleaned_html=f"<html><body><pre>{text}</pre></body></html>",
+        status=status,
+        content_type=content_type,
+        success=False,
+        error_message="Blocked by anti-bot protection: "
+        + (
+            reason
+            or f"Structural: minimal_text on small page ({len(html)} bytes, {len(text)} chars visible)"
+        ),
+    )
+
+
 class StubbedCrawl4ai:
     def __init__(
         self,

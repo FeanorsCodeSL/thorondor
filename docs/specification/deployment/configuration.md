@@ -89,9 +89,10 @@ The process reads these variables from its environment; the defaults are those o
 
 | Variable | Default | Purpose | Validation | Blank |
 |---|---|---|---|---|
-| `CRAWL_CONCURRENCY` | `4` | Pages requested from Crawl4AI at once, in the whole process | int, 1 to 20 | error |
-| `CRAWL_PER_HOST_CONCURRENCY` | `1` | Pages requested at once from one host | int, at least 1 | error |
-| `CRAWL_TIMEOUT_S` | `15` | Deadline of the crawl stage and of each Crawl4AI request | int, at least 1 | error |
+| `CRAWL_CONCURRENCY` | `12` | Pages requested from Crawl4AI at once, in the whole process | int, 1 to 20 | error |
+| `CRAWL_PER_HOST_CONCURRENCY` | `3` | Pages requested at once from one host | int, at least 1 | error |
+| `CRAWL_PAGE_TIMEOUT_S` | `15` | Longest time the browser may take for one page; [Crawl4AI](upstream-components.md#crawl4ai) caps it at 60 seconds | int, at least 1 | error |
+| `CRAWL_TIMEOUT_S` | `25` | Deadline of all pages that one call requests together, the wait for a slot included | int, at least 2 | error |
 | `CRAWL_RESPECT_ROBOTS_TXT` | `true` | Sent to Crawl4AI as `check_robots_txt` with every page; also decides whether a cached page is checked against `robots.txt` | bool | error |
 | `CRAWLER_USER_AGENT` | `ThorondorBot/1.0 (+https://github.com/FeanorsCodeSL/thorondor)` | User agent sent to Crawl4AI with every page | One line with an `http` or `https` contact URL | error |
 | `CRAWLER_ROBOTS_USER_AGENT` | `ThorondorBot` | Token matched against `robots.txt` groups | `[A-Za-z][A-Za-z0-9._-]*`, contained in `CRAWLER_USER_AGENT` | error |
@@ -103,8 +104,9 @@ The process reads these variables from its environment; the defaults are those o
 | Variable | Default | Purpose | Validation | Blank |
 |---|---|---|---|---|
 | `MAX_REQUEST_BODY_BYTES` | `32768` | Largest REST or MCP request body | int, at least 1 | error |
-| `MAX_RESPONSE_BODY_BYTES` | `2097152` | Largest REST or MCP response body, and largest Crawl4AI response read | int, at least 1 | error |
-| `MAX_CONTENT_BYTES` | `262144` | Largest content of one page, Markdown and HTML together | int, 1 to `MAX_RESPONSE_BODY_BYTES` | error |
+| `MAX_RESPONSE_BODY_BYTES` | `2097152` | Largest REST or MCP response body | int, at least 1 | error |
+| `MAX_CONTENT_BYTES` | `262144` | Largest content that a fetch, crawl or crawl job returns for one page: Markdown, and raw HTML when it was requested | int, 1 to `MAX_RESPONSE_BODY_BYTES` | error |
+| `MAX_CRAWL_RESPONSE_BYTES` | `40000000` | Largest Crawl4AI answer read for one page | int, at least 1 | error |
 | `SEARCH_ROUTE_DEADLINE_S` | `120` | Deadline of a whole search | float, above 0 | error |
 | `FETCH_ROUTE_DEADLINE_S` | `60` | Deadline of a whole fetch | float, above 0 | error |
 | `MAP_ROUTE_DEADLINE_S` | `90` | Deadline of a whole site map | float, above 0 | error |
@@ -241,6 +243,7 @@ No process receives these variables. "Base" is `docker-compose.yml`, "production
 | `ORCHESTRATOR_HOST` | `127.0.0.1` | Base, managed | Host address on which port `8080` of the orchestrator is published; `deploy.ps1`, `smoke.ps1` and the dashboard also connect to it | Always set it: `deploy.ps1` and `smoke.ps1` stop on a blank value |
 | `ORCHESTRATOR_PORT` | `8080` | Base, managed | Host port of the orchestrator | Always set it: `deploy.ps1` and `smoke.ps1` stop on a blank value |
 | `CHUNKER_MEM_LIMIT` | `768m` | All | [Memory limit](compose-stacks.md#container-limits) of the chunking service | Compose stops |
+| `CRAWL4AI_MEM_LIMIT` | `3g` | All | [Memory limit](compose-stacks.md#container-limits) of Crawl4AI | Compose stops |
 | `EMBEDDING_MODEL_REVISION` | `5617a9f61b028005a4858fdac845db406aefb181` | Base, managed | Hugging Face revision that the bundled `embedding` service loads | The server receives an empty `--revision` |
 | `RERANKER_MODEL_REVISION` | `953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e` | Base, managed | Hugging Face revision that the bundled `reranker` service loads | The server receives an empty `--revision` |
 | `THORONDOR_ORCHESTRATOR_IMAGE` | `ghcr.io/feanorscodesl/thorondor-orchestrator:0.1.0` | Production, managed | Orchestrator image | Compose stops |

@@ -24,6 +24,7 @@ This page owns the limits that hold for a whole request: body size, response siz
 - The slots belong to the process and are shared by REST and `/mcp`. A full route does not block another route, and `/health` needs no slot.
 - The crawl-job routes have their own slots, `CRAWL_JOB_MAX_INFLIGHT_REQUESTS`, and no route deadline. A running job takes a slot of `crawl`; a background refresh of the page cache takes a slot of `fetch`.
 - Inside a search, the stages have their own deadlines: `DISCOVERY_TIMEOUT_S`, `CRAWL_TIMEOUT_S`, `CHUNK_TIMEOUT_S` and `RERANKER_TIMEOUT_S`. [Search](../search/README.md) owns what happens when a stage is late.
+- A URL waits for a crawl slot until the deadline of its [page batch](../page-fetch/crawl4ai-client.md#limits), not for `ADMISSION_WAIT_S`.
 
 ## Cancellation
 
@@ -34,7 +35,7 @@ This page owns the limits that hold for a whole request: body size, response siz
 
 ## Validation at startup
 
-Every byte limit, slot count, `ADMISSION_RETRY_AFTER_S`, `MAX_INTERNAL_FANOUT` and `CHUNK_CONCURRENCY` is at least `1`. Every deadline is above `0`, and `ADMISSION_WAIT_S` is at least `0`. `MAX_CONTENT_BYTES` does not exceed `MAX_RESPONSE_BODY_BYTES`. `MAX_INTERNAL_FANOUT` is not below the configured URL, sub-query, crawl, chunk and profile limits. Another value stops the process at startup.
+Every byte limit, slot count, `ADMISSION_RETRY_AFTER_S`, `MAX_INTERNAL_FANOUT` and `CHUNK_CONCURRENCY` is at least `1`. Every deadline is above `0`, `CRAWL_TIMEOUT_S` is at least `2`, and `ADMISSION_WAIT_S` is at least `0`. `MAX_CONTENT_BYTES` does not exceed `MAX_RESPONSE_BODY_BYTES`. `MAX_INTERNAL_FANOUT` is not below the configured URL, sub-query, crawl, chunk and profile limits. Another value stops the process at startup.
 
 ## Limits
 

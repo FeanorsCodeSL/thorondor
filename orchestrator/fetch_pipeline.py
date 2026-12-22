@@ -35,7 +35,7 @@ from .page_cache import (
     watch_fingerprint,
 )
 from .resource_policy import RouteDeadlineExceeded
-from .robots_policy import RobotsSnapshot, robots_body
+from .robots_policy import RobotsSnapshot, robots_text
 from .schema_contract import (
     MAX_EXTRACTION_FIELDS,
     MAX_EXTRACTION_PATH_CHARS,
@@ -123,12 +123,11 @@ async def _fetch_robots_snapshot(deps, origin: str, now: float) -> RobotsSnapsho
     status_code = outcome.status_code if outcome is not None else None
     if outcome is not None and outcome.code == FetchOutcomeCode.CONTENT:
         status_code = status_code or 200
-    body = _robots_outcome_body(outcome)
     snapshot = RobotsSnapshot.from_http(
         origin=origin,
         user_agent=deps.crawler_robots_user_agent,
         status_code=status_code,
-        body=body,
+        body=robots_text(outcome) if outcome is not None else None,
         fetched_at=now,
         max_bytes=deps.max_robots_bytes,
     )
@@ -136,20 +135,19 @@ async def _fetch_robots_snapshot(deps, origin: str, now: float) -> RobotsSnapsho
     return snapshot
 
 
-def _robots_outcome_body(outcome: FetchStageOutcome | None) -> str:
-    if outcome is None or outcome.page is None:
-        return ""
-    return robots_body(
-        outcome.page.markdown,
-        outcome.page.raw_html or outcome.page.html,
-        outcome.content_type or outcome.page.content_type,
-    )
+def _returned_bytes(
+    markdown: str,
+    raw_html: str | None,
+    capabilities: frozenset[str],
+) -> int:
+    returned = (markdown if "markdown" in capabilities else None, raw_html)
+    return sum(len(text.encode("utf-8", "replace")) for text in returned if text)
 
 
-def _materialize_fetch_result(
+def materialize_fetch_result(
     outcome: FetchStageOutcome,
     capabilities: frozenset[str],
-    cleaner,
+    deps,
     structured_formats: tuple[StructuredFormat, ...] = (),
 ) -> tuple[FetchResult, str | None, str | None]:
     page = outcome.page
@@ -165,7 +163,7 @@ def _materialize_fetch_result(
         final_url,
         source_html,
         capabilities,
-        cleaner,
+        deps,
         structured_formats,
     )
     headers = _response_headers(outcome)
@@ -206,18 +204,23 @@ def _content_payload(
     final_url: str | None,
     source_html: str | None,
     capabilities: frozenset[str],
-    cleaner,
+    deps,
     structured_formats: tuple[StructuredFormat, ...],
 ) -> tuple[FetchOutcomeCode, str | None, str | None, list[StructuredExtraction]]:
     structured = _unsupported_structured(structured_formats)
     if code != FetchOutcomeCode.CONTENT or page is None:
         return code, None, None, structured
     try:
-        cleaned = cleaner.clean(page).page
+        cleaned = deps.markdown_cleaner.clean(page).page
         markdown = cleaned.markdown.strip() or page.markdown.strip()
         if not markdown:
             return FetchOutcomeCode.EXTRACTION_EMPTY, None, None, structured
         raw_html = page.raw_html or page.html if "raw_html" in capabilities else None
+        if (
+            _returned_bytes(markdown, raw_html, capabilities)
+            > deps.resource_policy.max_content_bytes
+        ):
+            return FetchOutcomeCode.CONTENT_TOO_LARGE, None, None, structured
         if structured_formats and source_html:
             structured = extract_structured(
                 source_html,
@@ -246,13 +249,13 @@ def _response_headers(outcome: FetchStageOutcome) -> dict[str, str]:
 def wire_fetch_result(
     outcome: FetchStageOutcome,
     capabilities: frozenset[str],
-    cleaner,
+    deps,
     structured_formats: tuple[StructuredFormat, ...] = (),
 ) -> FetchResult:
-    return _materialize_fetch_result(
+    return materialize_fetch_result(
         outcome,
         capabilities,
-        cleaner,
+        deps,
         structured_formats,
     )[0]
 
@@ -515,28 +518,6 @@ def _bound_fetch_results(results: list[FetchResult], max_response_bytes: int) ->
     result_budget = available // len(results)
     for result in results:
         _bound_fetch_result(result, result_budget)
-
-
-async def wire_fetch_result_with_schema(
-    outcome: FetchStageOutcome,
-    capabilities: frozenset[str],
-    cleaner,
-    structured_formats: tuple[StructuredFormat, ...],
-    extraction_schema: dict[str, object] | None,
-    deps,
-) -> FetchResult:
-    result, markdown, _source_html = _materialize_fetch_result(
-        outcome,
-        capabilities,
-        cleaner,
-        structured_formats,
-    )
-    return await apply_schema_extraction(
-        result,
-        markdown,
-        extraction_schema,
-        deps,
-    )
 
 
 def _record_to_result(
@@ -924,10 +905,10 @@ async def _refresh_one(
             )
         if outcome is None:
             outcome = await _fetch_outcome(url, capabilities, deps)
-        result, markdown, source_html = _materialize_fetch_result(
+        result, markdown, source_html = materialize_fetch_result(
             outcome,
             capabilities,
-            deps.markdown_cleaner,
+            deps,
         )
         result.cache = FetchCacheInfo(
             state="revalidated",
@@ -1104,10 +1085,10 @@ async def _run_uncached(
                 elapsed_ms=0,
             ),
         )
-        result, markdown, _source_html = _materialize_fetch_result(
+        result, markdown, _source_html = materialize_fetch_result(
             outcome,
             capabilities,
-            deps.markdown_cleaner,
+            deps,
             tuple(request.structured_formats),
         )
         result.cache = FetchCacheInfo(state="bypass", reason=reason)
@@ -1152,7 +1133,7 @@ async def _run_fetch(req: FetchRequest, deps) -> FetchResponse:
                     elapsed_ms=0,
                 ),
                 capabilities,
-                deps.markdown_cleaner,
+                deps,
                 tuple(req.structured_formats),
             )
             for url in req.urls
@@ -1172,7 +1153,7 @@ async def _run_fetch(req: FetchRequest, deps) -> FetchResponse:
                             elapsed_ms=0,
                         ),
                         capabilities,
-                        deps.markdown_cleaner,
+                        deps,
                         tuple(req.structured_formats),
                     )
                 )

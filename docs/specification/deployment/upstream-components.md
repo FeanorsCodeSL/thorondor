@@ -23,19 +23,22 @@ An image fact comes from `docker buildx imagetools inspect <image>@<digest>`, wh
 
 ## Crawl4AI
 
-`unclecode/crawl4ai@sha256:bd36741e7bdd35ddc1a05d9183e1d6d8cefb61dd640d944a25d026b76e917690`
+`unclecode/crawl4ai@sha256:4603d7c4d69769673dfa1214fa9abbcac2a874d4d9af07d784782af528b65c68`
 
 | Fact | Source |
 |---|---|
-| Version `0.9.2`; the image user is `appuser` | Image label `c4ai.version` and image configuration |
+| Version `0.9.6`; the image user is `appuser` | Image label `c4ai.version` and image configuration |
 | Platforms `linux/amd64` and `linux/arm64` | Image index |
-| License Apache-2.0, with an added requirement: a distribution or public use shows a given attribution sentence | [`LICENSE`](https://github.com/unclecode/crawl4ai/blob/v0.9.2/LICENSE) |
-| The server listens on every interface only when `CRAWL4AI_API_TOKEN` is set, and on `127.0.0.1` without it | [`deploy/docker/entrypoint.sh`](https://github.com/unclecode/crawl4ai/blob/v0.9.2/deploy/docker/entrypoint.sh) |
-| Every route needs the token as a bearer token, except the health check, `/token` and the pages under `/dashboard`, `/playground` and `/static` | [`deploy/docker/server.py`](https://github.com/unclecode/crawl4ai/blob/v0.9.2/deploy/docker/server.py) |
+| License Apache-2.0, with an added requirement: a distribution or public use shows a given attribution sentence | [`LICENSE`](https://github.com/unclecode/crawl4ai/blob/v0.9.6/LICENSE) |
+| The server listens on every interface only when `CRAWL4AI_API_TOKEN` is set, and on `127.0.0.1` without it | [`deploy/docker/entrypoint.sh`](https://github.com/unclecode/crawl4ai/blob/v0.9.6/deploy/docker/entrypoint.sh) |
+| Every route needs the token as a bearer token, except the health check, `/`, `/monitor`, `/token` and the pages under `/dashboard`, `/playground` and `/static` | [`deploy/docker/server.py`](https://github.com/unclecode/crawl4ai/blob/v0.9.6/deploy/docker/server.py) |
 | `/health` returns `status` `ok`, a timestamp and the version, and checks nothing else | `deploy/docker/server.py` |
-| The server starts its own proxy on localhost for the browser. The proxy resolves a host once, refuses it when an address is not globally routable, and connects to the resolved address. `CRAWL4AI_ALLOW_INTERNAL_URLS=true` turns that check off | [`deploy/docker/egress_broker.py`](https://github.com/unclecode/crawl4ai/blob/v0.9.2/deploy/docker/egress_broker.py), [`deploy/docker/egress_proxy.py`](https://github.com/unclecode/crawl4ai/blob/v0.9.2/deploy/docker/egress_proxy.py) |
-| A request that names a proxy or browser arguments is refused | [`crawl4ai/async_configs.py`](https://github.com/unclecode/crawl4ai/blob/v0.9.2/crawl4ai/async_configs.py) |
-| The upstream Compose file sets the same user, read-only filesystem, `tmpfs` mounts, dropped capabilities and process limit | [`docker-compose.yml`](https://github.com/unclecode/crawl4ai/blob/v0.9.2/docker-compose.yml) |
+| The server starts its own proxy on localhost for the browser. The proxy resolves a host once, refuses it when an address is not globally routable, and connects to the resolved address. `CRAWL4AI_ALLOW_INTERNAL_URLS=true` turns that check off | [`deploy/docker/egress_broker.py`](https://github.com/unclecode/crawl4ai/blob/v0.9.6/deploy/docker/egress_broker.py), [`deploy/docker/egress_proxy.py`](https://github.com/unclecode/crawl4ai/blob/v0.9.6/deploy/docker/egress_proxy.py) |
+| A request that names a proxy or browser arguments is refused | [`crawl4ai/async_configs.py`](https://github.com/unclecode/crawl4ai/blob/v0.9.6/crawl4ai/async_configs.py) |
+| The upstream Compose file sets the same user, read-only filesystem, `tmpfs` mounts, dropped capabilities and process limit | [`docker-compose.yml`](https://github.com/unclecode/crawl4ai/blob/v0.9.6/docker-compose.yml) |
+| The server opens no new browser while the memory use is at 95 % or more of the memory limit of the container, or of the memory of the host when the container has no limit | [`deploy/docker/utils.py`](https://github.com/unclecode/crawl4ai/blob/v0.9.6/deploy/docker/utils.py), [`deploy/docker/crawler_pool.py`](https://github.com/unclecode/crawl4ai/blob/v0.9.6/deploy/docker/crawler_pool.py), [`deploy/docker/config.yml`](https://github.com/unclecode/crawl4ai/blob/v0.9.6/deploy/docker/config.yml) |
+| A `page_timeout` above 60,000 milliseconds is lowered to that value | `crawl4ai/async_configs.py` |
+| A page with a block pattern, almost no text or no content elements gets `success` `false` and an `error_message` that starts with `Blocked by anti-bot protection` | [`crawl4ai/antibot_detector.py`](https://github.com/unclecode/crawl4ai/blob/v0.9.6/crawl4ai/antibot_detector.py) |
 
 ## Text Embeddings Inference
 

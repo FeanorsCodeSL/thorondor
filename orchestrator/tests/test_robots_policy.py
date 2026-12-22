@@ -110,6 +110,28 @@ def test_robots_http_states_fail_open_for_4xx_and_closed_for_5xx():
     assert unreachable.allows("https://example.com/a") is False
 
 
+def test_robots_file_that_was_answered_but_not_read_closes_the_origin():
+    unread = RobotsSnapshot.from_http(
+        origin="https://example.com",
+        user_agent="ThorondorBot",
+        status_code=200,
+        body=None,
+        fetched_at=0,
+    )
+    missing = RobotsSnapshot.from_http(
+        origin="https://example.com",
+        user_agent="ThorondorBot",
+        status_code=404,
+        body=None,
+        fetched_at=0,
+    )
+
+    assert unread.state == "unreachable"
+    assert unread.allows("https://example.com/a") is False
+    assert missing.state == "unavailable"
+    assert missing.allows("https://example.com/a") is True
+
+
 def test_robots_redirect_or_timeout_requires_a_valid_cached_snapshot():
     cached = parse_robots(
         "User-agent: *\nDisallow: /blocked",

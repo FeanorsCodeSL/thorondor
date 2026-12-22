@@ -734,6 +734,25 @@ def test_content_limit_counts_the_text_left_after_cleaning(
     assert response.results[0].outcome == expected
 
 
+@pytest.mark.parametrize(
+    ("html", "expected"),
+    [("é" * 500, "content"), ("é" * 500 + "x", "content_too_large")],
+)
+def test_text_that_was_not_asked_for_does_not_count(html, expected):
+    deps = _limited_deps([_sized_outcome("x" * 1001, html)], limit=1000)
+
+    response = anyio.run(
+        run_fetch,
+        FetchRequest(urls=["https://a.test/article"], capabilities=["raw_html"]),
+        deps,
+    )
+
+    result = response.results[0]
+    assert result.outcome == expected
+    assert result.markdown is None
+    assert result.raw_html == (html if expected == "content" else None)
+
+
 def test_html_read_only_for_structured_output_does_not_count():
     html = '<a href="/next">Next</a>' + "<p>filler</p>" * 500
     deps = _limited_deps([_sized_outcome("Short text.", html)], limit=1000)

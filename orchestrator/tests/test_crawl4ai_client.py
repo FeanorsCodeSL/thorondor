@@ -23,6 +23,7 @@ from orchestrator.tests.crawl4ai_stub import (
     NEVER,
     StubbedCrawl4ai,
     page_answer,
+    short_file_answer,
     stubbed_extractor,
 )
 from orchestrator.tests.virtual_time import run_in_virtual_time
@@ -1671,6 +1672,76 @@ def test_first_matching_condition_decides_the_outcome(answer, expected):
     outcomes = anyio.run(extractor.fetch, [url], MARKDOWN, False)
 
     assert outcomes[0].code == expected
+
+
+@pytest.mark.parametrize(
+    ("content_type", "status", "reason"),
+    [
+        ("text/plain", 200, None),
+        ("text/plain; charset=utf-8", 203, "Near-empty content (24 bytes) with HTTP 203"),
+        ("application/json", 200, None),
+        ("application/xml", 299, None),
+    ],
+)
+def test_text_file_marked_as_failed_for_its_little_text_is_content(
+    content_type, status, reason
+):
+    url = "https://a.test/file"
+    text = '{"ready": true}'
+    extractor = stubbed_extractor(
+        StubbedCrawl4ai(
+            {
+                url: short_file_answer(
+                    url, text, content_type=content_type, status=status, reason=reason
+                )
+            }
+        )
+    )
+
+    outcomes = anyio.run(extractor.fetch, [url], MARKDOWN, False)
+
+    assert outcomes[0].code == FetchOutcomeCode.CONTENT
+    assert outcomes[0].status_code == status
+    assert text in outcomes[0].page.markdown
+
+
+@pytest.mark.parametrize(
+    ("content_type", "status", "reason", "expected"),
+    [
+        ("text/html", 200, None, FetchOutcomeCode.UPSTREAM_FAILURE),
+        (
+            "text/html; charset=utf-8",
+            200,
+            "Near-empty content (24 bytes) with HTTP 200",
+            FetchOutcomeCode.UPSTREAM_FAILURE,
+        ),
+        ("application/xhtml+xml", 200, None, FetchOutcomeCode.UPSTREAM_FAILURE),
+        ("application/octet-stream", 200, None, FetchOutcomeCode.UPSTREAM_FAILURE),
+        ("", 200, None, FetchOutcomeCode.UPSTREAM_FAILURE),
+        ("text/plain", 404, None, FetchOutcomeCode.UPSTREAM_FAILURE),
+        ("text/plain", 300, None, FetchOutcomeCode.UPSTREAM_FAILURE),
+        ("text/plain", None, None, FetchOutcomeCode.UPSTREAM_FAILURE),
+        ("text/plain", 200, "Cloudflare JS challenge", FetchOutcomeCode.CHALLENGE),
+    ],
+)
+def test_other_failed_page_with_little_text_stays_a_failure(
+    content_type, status, reason, expected
+):
+    url = "https://a.test/page"
+    extractor = stubbed_extractor(
+        StubbedCrawl4ai(
+            {
+                url: short_file_answer(
+                    url, "Ready.", content_type=content_type, status=status, reason=reason
+                )
+            }
+        )
+    )
+
+    outcomes = anyio.run(extractor.fetch, [url], MARKDOWN, False)
+
+    assert outcomes[0].code == expected
+    assert outcomes[0].page is None
 
 
 def test_failed_page_is_a_timeout_before_its_content_type_counts():
