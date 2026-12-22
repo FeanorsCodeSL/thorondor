@@ -300,6 +300,32 @@ def test_failed_refresh_does_not_report_change_or_replace_cached_page(tmp_path):
     assert fetcher.calls == 2
 
 
+def test_oversized_page_does_not_replace_the_stored_page(tmp_path):
+    fetcher = SequenceFetcher(
+        [
+            _outcome("Available", "<main>Available</main>"),
+            _outcome("x" * 1001, "<main>Available</main>"),
+        ]
+    )
+    deps = _cache_deps(tmp_path, fetcher)
+    deps.resource_policy = replace(deps.resource_policy, max_content_bytes=1000)
+    request = FetchRequest(urls=["https://shop.test/product"])
+
+    anyio.run(run_fetch, request, deps)
+    oversized = anyio.run(
+        run_fetch,
+        FetchRequest(urls=request.urls, force_refresh=True),
+        deps,
+    ).results[0]
+    cached = anyio.run(run_fetch, request, deps).results[0]
+
+    assert oversized.outcome == "content_too_large"
+    assert oversized.change is None
+    assert oversized.diff is None
+    assert cached.markdown == "Available"
+    assert fetcher.calls == 2
+
+
 def test_challenge_with_removed_status_is_not_cached_as_tombstone(tmp_path):
     challenge = FetchStageOutcome(
         requested_url="https://shop.test/product",

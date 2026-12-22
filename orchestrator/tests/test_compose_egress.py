@@ -28,6 +28,7 @@ def _config() -> dict:
                 "cap_drop": ["ALL"],
                 "security_opt": ["no-new-privileges:true"],
                 "pids_limit": 512,
+                "mem_limit": "3221225472",
                 "tmpfs": [
                     "/tmp",
                     "/var/lib/redis:uid=999,gid=999,mode=0700",
@@ -151,6 +152,16 @@ def test_requires_upstream_container_hardening(field, value, expected):
     config["services"]["crawl4ai"][field] = value
 
     assert _validate(config) == [expected]
+
+
+@pytest.mark.parametrize("value", [None, "0", "-1"], ids=("missing", "zero", "unlimited"))
+def test_requires_a_memory_limit(value):
+    config = _config()
+    config["services"]["crawl4ai"]["mem_limit"] = value
+    if value is None:
+        del config["services"]["crawl4ai"]["mem_limit"]
+
+    assert _validate(config) == ["crawl4ai must define a memory limit"]
 
 
 def test_rejects_redis_implementation_detail_healthcheck():
