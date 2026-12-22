@@ -1,7 +1,7 @@
 # Upgrades
 [Deployment](README.md) · [System specification](../README.md)
 
-How to bring a running stack to another version, and how to change a third-party image. Read this page before you replace an image or update a checkout that has a running stack.
+How to bring a running stack to another version, how to accept an update proposal, and how to change a third-party image. Read this page before you replace an image or update a checkout that has a running stack.
 
 ## Upgrade a stack built from source
 
@@ -21,7 +21,23 @@ How to bring a running stack to another version, and how to change a third-party
 
 Edit the env file and run `docker compose up -d`. `docker compose restart` keeps the old environment.
 
+## Accept an update proposal
+
+Once a week a workflow opens or refreshes the Draft pull request `Update dependencies and images` against `dev`. It contains newer images and Python packages with their locks ([update proposals](../engineering/quality-checks.md#update-proposals)).
+
+1. Read the test result in the text. A failed check stays with the proposal: repair the code on the branch, or close the pull request.
+2. For each changed image, read the license and the release notes, and check each listed fact against the new version. Correct [upstream components](upstream-components.md) with its `Last verified:` line, [THIRD-PARTY-NOTICES.md](../../../THIRD-PARTY-NOTICES.md) and every listed line that names the old version, on the same branch.
+3. Close and reopen the pull request to run `release-guard` on it, and run the [full stack check](../../agents/verify.md#full-stack).
+4. Merge it, or close it. The next run proposes the versions again that are not merged.
+
+After your first commit on the branch, the weekly run leaves the proposal alone and fails until you merge or close it.
+
+The versions under "Newer versions that need work by hand" are not in the pull request.
+
 ## Change a third-party image
+
+The weekly proposal does step 2 for a newer image. For another version, or a new image:
+
 
 1. Read the license and the release notes of the new version.
 2. Replace the digest in every file that holds it ([images and releases](images-and-releases.md#image-references)) and in `thorondor_cli/templates/`. The Python base image is in three Dockerfiles.

@@ -1,9 +1,28 @@
+import re
 from pathlib import Path
 
+import httpx
 import pytest
 
+from orchestrator.outcome_codes import FetchOutcomeCode
+from orchestrator.pipeline import build_deps_from_settings
 from orchestrator.resource_policy import ResourcePolicy
 from orchestrator.settings import load_settings
+from orchestrator.tests.crawl4ai_stub import StubbedCrawl4ai
+from orchestrator.tests.virtual_time import run_in_virtual_time
+
+COMPOSE_MANIFESTS = (
+    "docker-compose.yml",
+    "docker-compose.production.yml",
+    "thorondor_cli/assets/docker-compose.yml",
+)
+CRAWL4AI_IMAGE_COPIES = (
+    "docker-compose.yml",
+    ".env.example",
+    ".env.production.example",
+    "thorondor_cli/templates/env.example",
+    "thorondor_cli/templates/env.production.example",
+)
 
 SHIPPED_ENVIRONMENTS = [
     (".env.example",),
@@ -30,6 +49,8 @@ REQUIRED = [
     "MAX_URLS",
     "CRAWL_CONCURRENCY",
     "CRAWL_TIMEOUT_S",
+    "CRAWL_PAGE_TIMEOUT_S",
+    "MAX_CRAWL_RESPONSE_BYTES",
     "DEFAULT_TOKEN_BUDGET",
     "DOMAIN_BLOCKLIST",
     "DOMAIN_ALLOWLIST",
@@ -134,14 +155,16 @@ def set_required_env(monkeypatch):
         "LLM_ENDPOINT": "",
         "LLM_MODEL": "",
         "MAX_URLS": "6",
-        "CRAWL_CONCURRENCY": "4",
-        "CRAWL_TIMEOUT_S": "15",
+        "CRAWL_CONCURRENCY": "12",
+        "CRAWL_TIMEOUT_S": "25",
+        "CRAWL_PAGE_TIMEOUT_S": "15",
+        "MAX_CRAWL_RESPONSE_BYTES": "40000000",
         "DEFAULT_TOKEN_BUDGET": "4000",
         "DOMAIN_BLOCKLIST": "",
         "DOMAIN_ALLOWLIST": "",
         "ALLOWLIST_ONLY": "false",
         "CRAWL_RESPECT_ROBOTS_TXT": "true",
-        "CRAWL_PER_HOST_CONCURRENCY": "1",
+        "CRAWL_PER_HOST_CONCURRENCY": "3",
         "CRAWLER_USER_AGENT": "ThorondorBot/1.0 (+https://example.test/contact)",
         "CRAWLER_ROBOTS_USER_AGENT": "ThorondorBot",
         "SEARXNG_API_KEY": "",
@@ -258,8 +281,10 @@ def test_domain_blocklist_parses_explicit_configuration(monkeypatch):
     assert settings.crawler_robots_user_agent == "ThorondorBot"
     assert settings.reranker_api_key == "secret"
     assert settings.max_urls == 6
-    assert settings.crawl_concurrency == 4
-    assert settings.crawl_timeout_s == 15
+    assert settings.crawl_concurrency == 12
+    assert settings.crawl_timeout_s == 25
+    assert settings.crawl_page_timeout_s == 15
+    assert settings.max_crawl_response_bytes == 40_000_000
     assert settings.default_token_budget == 4000
     assert settings.reranker_path == "/rerank"
     assert settings.reranker_batch_size == 7
@@ -458,6 +483,8 @@ def test_compose_manifests_forward_resource_policy(path):
     manifest = Path(path).read_text(encoding="utf-8")
 
     for name in (
+        "CRAWL_PAGE_TIMEOUT_S",
+        "MAX_CRAWL_RESPONSE_BYTES",
         "MAX_REQUEST_BODY_BYTES",
         "MAX_RESPONSE_BODY_BYTES",
         "SEARCH_ROUTE_DEADLINE_S",
@@ -517,6 +544,9 @@ def test_compose_manifests_forward_resource_policy(path):
 @pytest.mark.parametrize(
     ("name", "value", "match"),
     [
+        ("CRAWL_PAGE_TIMEOUT_S", "0", "(?i)crawl_page_timeout_s"),
+        ("CRAWL_TIMEOUT_S", "1", "CRAWL_TIMEOUT_S"),
+        ("MAX_CRAWL_RESPONSE_BYTES", "0", "(?i)max_crawl_response_bytes"),
         ("MAX_REQUEST_BODY_BYTES", "0", "max_request_body_bytes"),
         ("SEARCH_ROUTE_DEADLINE_S", "0", "search_route_deadline_s"),
         ("ADMISSION_WAIT_S", "-1", "admission_wait_s"),
@@ -597,3 +627,119 @@ def test_invalid_crawler_identity_rejected(monkeypatch, name, value, match):
 
     with pytest.raises(RuntimeError, match=match):
         load_settings()
+
+
+def _template_values() -> dict[str, str]:
+    lines = Path(".env.example").read_text(encoding="utf-8").splitlines()
+    return dict(
+        line.split("=", 1) for line in lines if "=" in line and not line.startswith("#")
+    )
+
+
+def test_environment_template_loads_with_the_page_reading_defaults(monkeypatch):
+    for name, value in _template_values().items():
+        monkeypatch.setenv(name, value)
+
+    settings = load_settings()
+
+    assert settings.crawl_page_timeout_s == 15
+    assert settings.max_crawl_response_bytes == 40_000_000
+    assert settings.crawl_concurrency == 12
+    assert settings.crawl_per_host_concurrency == 3
+    assert settings.crawl_timeout_s == 25
+
+
+def _service_definition(manifest: str, service: str) -> str:
+    start = manifest.index(f"\n  {service}:\n") + 1
+    following = re.search(r"\n {0,2}[a-z]", manifest[start:])
+    return manifest[start:] if following is None else manifest[start : start + following.start()]
+
+
+@pytest.mark.parametrize("path", COMPOSE_MANIFESTS)
+def test_compose_manifests_limit_the_memory_of_crawl4ai(path):
+    definition = _service_definition(Path(path).read_text(encoding="utf-8"), "crawl4ai")
+
+    assert 'mem_limit: "${CRAWL4AI_MEM_LIMIT}"' in definition
+    assert _template_values().get("CRAWL4AI_MEM_LIMIT") == "3g"
+
+
+def test_every_copy_of_the_crawl4ai_image_names_the_same_digest():
+    digests = {
+        path: re.findall(
+            r"unclecode/crawl4ai@(sha256:[0-9a-f]{64})",
+            Path(path).read_text(encoding="utf-8"),
+        )
+        for path in CRAWL4AI_IMAGE_COPIES
+    }
+
+    assert all(len(found) == 1 for found in digests.values()), digests
+    assert len({found[0] for found in digests.values()}) == 1, digests
+
+
+def _page_reader_from_environment(monkeypatch, crawl4ai: StubbedCrawl4ai, **values: str):
+    set_required_env(monkeypatch)
+    for name, value in values.items():
+        monkeypatch.setenv(name, value)
+
+    class StubbedAsyncClient(httpx.AsyncClient):
+        def __init__(self, *_args, **_kwargs):
+            super().__init__(transport=httpx.MockTransport(crawl4ai))
+
+    monkeypatch.setattr(httpx, "AsyncClient", StubbedAsyncClient)
+    return build_deps_from_settings(load_settings()).extractor
+
+
+def test_page_timeout_setting_reaches_the_request(monkeypatch):
+    url = "https://a.test/page"
+    crawl4ai = StubbedCrawl4ai()
+    reader = _page_reader_from_environment(
+        monkeypatch, crawl4ai, CRAWL_PAGE_TIMEOUT_S="7"
+    )
+
+    run_in_virtual_time(reader.fetch, [url], frozenset({"markdown"}), False)
+
+    assert crawl4ai.page_timeouts == {url: 7000}
+
+
+def test_answer_limit_setting_ends_a_page_as_too_large(monkeypatch):
+    reader = _page_reader_from_environment(
+        monkeypatch, StubbedCrawl4ai(), MAX_CRAWL_RESPONSE_BYTES="64"
+    )
+
+    outcomes, _ended_at = run_in_virtual_time(
+        reader.fetch, ["https://a.test/page"], frozenset({"markdown"}), False
+    )
+
+    assert outcomes[0].code == FetchOutcomeCode.CONTENT_TOO_LARGE
+
+
+def test_response_limit_of_thorondor_does_not_limit_an_answer_of_crawl4ai(monkeypatch):
+    reader = _page_reader_from_environment(
+        monkeypatch,
+        StubbedCrawl4ai(),
+        MAX_RESPONSE_BODY_BYTES="256",
+        MAX_CONTENT_BYTES="128",
+        MAX_ROBOTS_BYTES="128",
+        MAX_SITEMAP_BYTES="128",
+        CRAWL_JOB_RESULT_PAGE_MAX_BYTES="128",
+    )
+
+    outcomes, _ended_at = run_in_virtual_time(
+        reader.fetch, ["https://a.test/page"], frozenset({"markdown"}), False
+    )
+
+    assert outcomes[0].code == FetchOutcomeCode.CONTENT
+
+
+def test_admission_wait_setting_does_not_limit_the_wait_for_a_page_slot(monkeypatch):
+    first, second = "https://a.test/page", "https://b.test/page"
+    crawl4ai = StubbedCrawl4ai(seconds={first: 5})
+    reader = _page_reader_from_environment(
+        monkeypatch, crawl4ai, CRAWL_CONCURRENCY="1", ADMISSION_WAIT_S="0"
+    )
+
+    outcomes, _ended_at = run_in_virtual_time(
+        reader.fetch, [first, second], frozenset({"markdown"}), False
+    )
+
+    assert [outcome.code for outcome in outcomes] == [FetchOutcomeCode.CONTENT] * 2

@@ -83,6 +83,11 @@
       "coverage": ["crawl4ai_final_status_headers_links_metadata"]
     },
     {
+      "path": "crawl4ai-outcome-answers.json",
+      "sha256": "b9567770ba81f01b36d248922b8af1a6645ae0afec4029e2c7371dd0a6587a41",
+      "coverage": ["crawl4ai_outcome_answers"]
+    },
+    {
       "path": "malformed-upstream-payloads.json",
       "sha256": "00becef54484b4fc7a58dc1ae8a7ac39c0e12ce4afdf36876ecc56bd53763779",
       "coverage": ["malformed_upstream_payloads"]

@@ -1,0 +1,601 @@
+{
+  "crawl4ai_version": "0.9.6",
+  "answers": [
+    {
+      "name": "redirect-to-a-private-address",
+      "requested_url": "https://fixtures.thorondor.test/moved",
+      "payload": {
+        "success": true,
+        "results": [
+          {
+            "url": "https://fixtures.thorondor.test/moved",
+            "html": "<html><head><title>Status</title></head><body><h1>Status</h1><p>Internal status page of the network printer on the second floor.</p></body></html>",
+            "fit_html": null,
+            "success": true,
+            "cleaned_html": "<html><head><title>Status</title></head><body><h1>Status</h1><p>Internal status page of the network printer on the second floor.</p></body></html>",
+            "links": {
+              "internal": [],
+              "external": []
+            },
+            "downloaded_files": null,
+            "metadata": {
+              "title": "Status"
+            },
+            "error_message": "",
+            "response_headers": {
+              "content-type": "text/html; charset=utf-8"
+            },
+            "status_code": 200,
+            "redirected_url": "http://127.0.0.1/admin",
+            "markdown": {
+              "raw_markdown": "# Status\n\nInternal status page of the network printer on the second floor.\n",
+              "markdown_with_citations": "# Status\n\nInternal status page of the network printer on the second floor.\n",
+              "references_markdown": "",
+              "fit_markdown": "",
+              "fit_html": ""
+            }
+          }
+        ],
+        "server_processing_time_s": 0.84,
+        "server_memory_delta_mb": 1.5,
+        "server_peak_memory_mb": 412.3
+      }
+    },
+    {
+      "name": "rate-limited",
+      "requested_url": "https://fixtures.thorondor.test/status/429",
+      "payload": {
+        "success": true,
+        "results": [
+          {
+            "url": "https://fixtures.thorondor.test/status/429",
+            "html": "<html><head></head><body></body></html>",
+            "fit_html": null,
+            "success": false,
+            "cleaned_html": "",
+            "links": {
+              "internal": [],
+              "external": []
+            },
+            "downloaded_files": null,
+            "metadata": {
+              "title": null
+            },
+            "error_message": "Blocked by anti-bot protection: HTTP 429 Too Many Requests",
+            "response_headers": {
+              "content-type": "text/html; charset=utf-8",
+              "retry-after": "120"
+            },
+            "status_code": 429,
+            "redirected_url": "https://fixtures.thorondor.test/status/429",
+            "markdown": {
+              "raw_markdown": "",
+              "markdown_with_citations": "",
+              "references_markdown": "",
+              "fit_markdown": "",
+              "fit_html": ""
+            }
+          }
+        ],
+        "server_processing_time_s": 0.84,
+        "server_memory_delta_mb": 1.5,
+        "server_peak_memory_mb": 412.3
+      }
+    },
+    {
+      "name": "closed-to-robots",
+      "requested_url": "https://fixtures.thorondor.test/deny",
+      "payload": {
+        "success": true,
+        "results": [
+          {
+            "url": "https://fixtures.thorondor.test/deny",
+            "html": "",
+            "fit_html": null,
+            "success": false,
+            "cleaned_html": "",
+            "links": {
+              "internal": [],
+              "external": []
+            },
+            "downloaded_files": null,
+            "metadata": null,
+            "error_message": "Access denied by robots.txt",
+            "response_headers": {
+              "X-Robots-Status": "Blocked by robots.txt"
+            },
+            "status_code": 403,
+            "redirected_url": null
+          }
+        ],
+        "server_processing_time_s": 0.84,
+        "server_memory_delta_mb": 1.5,
+        "server_peak_memory_mb": 412.3
+      }
+    },
+    {
+      "name": "blocked-by-the-site",
+      "requested_url": "https://fixtures.thorondor.test/guarded",
+      "payload": {
+        "success": true,
+        "results": [
+          {
+            "url": "https://fixtures.thorondor.test/guarded",
+            "html": "<html><head><title>Access Denied</title></head><body><h1>Access Denied</h1><p>You do not have permission to view this page on this server.</p><p>Reference #18.fixture.0001</p></body></html>",
+            "fit_html": null,
+            "success": false,
+            "cleaned_html": "<html><head><title>Access Denied</title></head><body><h1>Access Denied</h1><p>You do not have permission to view this page on this server.</p><p>Reference #18.fixture.0001</p></body></html>",
+            "links": {
+              "internal": [],
+              "external": []
+            },
+            "downloaded_files": null,
+            "metadata": {
+              "title": "Access Denied"
+            },
+            "error_message": "Blocked by anti-bot protection: Akamai block (Reference #)",
+            "response_headers": {
+              "content-type": "text/html; charset=utf-8"
+            },
+            "status_code": 403,
+            "redirected_url": "https://fixtures.thorondor.test/guarded",
+            "markdown": {
+              "raw_markdown": "# Access Denied\n\nYou do not have permission to view this page on this server.\n\nReference #18.fixture.0001\n",
+              "markdown_with_citations": "# Access Denied\n\nYou do not have permission to view this page on this server.\n\nReference #18.fixture.0001\n",
+              "references_markdown": "",
+              "fit_markdown": "",
+              "fit_html": ""
+            }
+          }
+        ],
+        "server_processing_time_s": 0.84,
+        "server_memory_delta_mb": 1.5,
+        "server_peak_memory_mb": 412.3
+      }
+    },
+    {
+      "name": "missing-page-without-text",
+      "requested_url": "https://fixtures.thorondor.test/status/404",
+      "payload": {
+        "success": true,
+        "results": [
+          {
+            "url": "https://fixtures.thorondor.test/status/404",
+            "html": "<html><head></head><body></body></html>",
+            "fit_html": null,
+            "success": false,
+            "cleaned_html": "",
+            "links": {
+              "internal": [],
+              "external": []
+            },
+            "downloaded_files": null,
+            "metadata": {
+              "title": null
+            },
+            "error_message": "Blocked by anti-bot protection: Structural: minimal_text, no_content_elements (39 bytes, 0 chars visible)",
+            "response_headers": {
+              "content-type": "text/html; charset=utf-8"
+            },
+            "status_code": 404,
+            "redirected_url": "https://fixtures.thorondor.test/status/404",
+            "markdown": {
+              "raw_markdown": "",
+              "markdown_with_citations": "",
+              "references_markdown": "",
+              "fit_markdown": "",
+              "fit_html": ""
+            }
+          }
+        ],
+        "server_processing_time_s": 0.84,
+        "server_memory_delta_mb": 1.5,
+        "server_peak_memory_mb": 412.3
+      }
+    },
+    {
+      "name": "unavailable-page-without-text",
+      "requested_url": "https://fixtures.thorondor.test/status/503",
+      "payload": {
+        "success": true,
+        "results": [
+          {
+            "url": "https://fixtures.thorondor.test/status/503",
+            "html": "<html><head></head><body></body></html>",
+            "fit_html": null,
+            "success": false,
+            "cleaned_html": "",
+            "links": {
+              "internal": [],
+              "external": []
+            },
+            "downloaded_files": null,
+            "metadata": {
+              "title": null
+            },
+            "error_message": "Blocked by anti-bot protection: HTTP 503 with near-empty response (39 bytes)",
+            "response_headers": {
+              "content-type": "text/html; charset=utf-8"
+            },
+            "status_code": 503,
+            "redirected_url": "https://fixtures.thorondor.test/status/503",
+            "markdown": {
+              "raw_markdown": "",
+              "markdown_with_citations": "",
+              "references_markdown": "",
+              "fit_markdown": "",
+              "fit_html": ""
+            }
+          }
+        ],
+        "server_processing_time_s": 0.84,
+        "server_memory_delta_mb": 1.5,
+        "server_peak_memory_mb": 412.3
+      }
+    },
+    {
+      "name": "page-with-little-text",
+      "requested_url": "https://fixtures.thorondor.test/loading",
+      "payload": {
+        "success": true,
+        "results": [
+          {
+            "url": "https://fixtures.thorondor.test/loading",
+            "html": "<html><head></head><body></body></html>",
+            "fit_html": "<html><body></body></html>",
+            "success": false,
+            "cleaned_html": "<html></html>",
+            "links": {
+              "internal": [],
+              "external": []
+            },
+            "downloaded_files": null,
+            "metadata": {
+              "title": null
+            },
+            "error_message": "Blocked by anti-bot protection: Near-empty content (39 bytes) with HTTP 200",
+            "response_headers": {
+              "content-type": "text/html; charset=utf-8"
+            },
+            "status_code": 200,
+            "redirected_url": "https://fixtures.thorondor.test/loading",
+            "markdown": {
+              "raw_markdown": "\n",
+              "markdown_with_citations": "\n",
+              "references_markdown": "\n\n## References\n\n",
+              "fit_markdown": "",
+              "fit_html": ""
+            }
+          }
+        ],
+        "server_processing_time_s": 0.84,
+        "server_memory_delta_mb": 1.5,
+        "server_peak_memory_mb": 412.3
+      }
+    },
+    {
+      "name": "short-text-file",
+      "requested_url": "https://fixtures.thorondor.test/robots.txt",
+      "payload": {
+        "success": true,
+        "results": [
+          {
+            "url": "https://fixtures.thorondor.test/robots.txt",
+            "html": "<html><head><meta name=\"color-scheme\" content=\"light dark\"></head><body><pre style=\"word-wrap: break-word; white-space: pre-wrap;\">User-agent: *\nDisallow: /deny\n</pre></body></html>",
+            "fit_html": "<html><body><pre>User-agent: *\nDisallow: /deny\n</pre></body></html>",
+            "success": false,
+            "cleaned_html": "<html><body><pre>User-agent: *\nDisallow: /deny\n</pre></body></html>",
+            "links": {
+              "internal": [],
+              "external": []
+            },
+            "downloaded_files": null,
+            "metadata": {
+              "title": null
+            },
+            "error_message": "Blocked by anti-bot protection: Structural: minimal_text on small page (181 bytes, 29 chars visible)",
+            "response_headers": {
+              "content-type": "text/plain"
+            },
+            "status_code": 200,
+            "redirected_url": "https://fixtures.thorondor.test/robots.txt",
+            "markdown": {
+              "raw_markdown": "\n```\nUser-agent: *\nDisallow: /deny\n\n```\n\n",
+              "markdown_with_citations": "\n```\nUser-agent: *\nDisallow: /deny\n\n```\n\n",
+              "references_markdown": "\n\n## References\n\n",
+              "fit_markdown": "",
+              "fit_html": ""
+            }
+          }
+        ],
+        "server_processing_time_s": 0.84,
+        "server_memory_delta_mb": 1.5,
+        "server_peak_memory_mb": 412.3
+      }
+    },
+    {
+      "name": "short-captcha-page",
+      "requested_url": "https://fixtures.thorondor.test/check",
+      "payload": {
+        "success": true,
+        "results": [
+          {
+            "url": "https://fixtures.thorondor.test/check",
+            "html": "<html><head><title>One more step</title></head><body><h1>One more step</h1><p>Please complete the CAPTCHA below to continue to the site you asked for.</p></body></html>",
+            "fit_html": null,
+            "success": true,
+            "cleaned_html": "<html><head><title>One more step</title></head><body><h1>One more step</h1><p>Please complete the CAPTCHA below to continue to the site you asked for.</p></body></html>",
+            "links": {
+              "internal": [],
+              "external": []
+            },
+            "downloaded_files": null,
+            "metadata": {
+              "title": "One more step"
+            },
+            "error_message": "",
+            "response_headers": {
+              "content-type": "text/html; charset=utf-8"
+            },
+            "status_code": 200,
+            "redirected_url": "https://fixtures.thorondor.test/check",
+            "markdown": {
+              "raw_markdown": "# One more step\n\nPlease complete the CAPTCHA below to continue to the site you asked for.\n",
+              "markdown_with_citations": "# One more step\n\nPlease complete the CAPTCHA below to continue to the site you asked for.\n",
+              "references_markdown": "",
+              "fit_markdown": "",
+              "fit_html": ""
+            }
+          }
+        ],
+        "server_processing_time_s": 0.84,
+        "server_memory_delta_mb": 1.5,
+        "server_peak_memory_mb": 412.3
+      }
+    },
+    {
+      "name": "challenge-page-with-status-503",
+      "requested_url": "https://fixtures.thorondor.test/interstitial",
+      "payload": {
+        "success": true,
+        "results": [
+          {
+            "url": "https://fixtures.thorondor.test/interstitial",
+            "html": "<html><head><title>One moment</title></head><body><h1>One moment</h1><p>Please verify your browser. This takes a few seconds and happens once.</p></body></html>",
+            "fit_html": null,
+            "success": false,
+            "cleaned_html": "<html><head><title>One moment</title></head><body><h1>One moment</h1><p>Please verify your browser. This takes a few seconds and happens once.</p></body></html>",
+            "links": {
+              "internal": [],
+              "external": []
+            },
+            "downloaded_files": null,
+            "metadata": {
+              "title": "One moment"
+            },
+            "error_message": "Blocked by anti-bot protection: HTTP 503 with HTML content (160 bytes)",
+            "response_headers": {
+              "content-type": "text/html; charset=utf-8"
+            },
+            "status_code": 503,
+            "redirected_url": "https://fixtures.thorondor.test/interstitial",
+            "markdown": {
+              "raw_markdown": "# One moment\n\nPlease verify your browser. This takes a few seconds and happens once.\n",
+              "markdown_with_citations": "# One moment\n\nPlease verify your browser. This takes a few seconds and happens once.\n",
+              "references_markdown": "",
+              "fit_markdown": "",
+              "fit_html": ""
+            }
+          }
+        ],
+        "server_processing_time_s": 0.84,
+        "server_memory_delta_mb": 1.5,
+        "server_peak_memory_mb": 412.3
+      }
+    },
+    {
+      "name": "page-that-never-answers",
+      "requested_url": "http://fixtures.thorondor.test:81/",
+      "payload": {
+        "success": true,
+        "results": [
+          {
+            "url": "http://fixtures.thorondor.test:81/",
+            "html": "",
+            "fit_html": null,
+            "success": false,
+            "cleaned_html": "",
+            "links": {
+              "internal": [],
+              "external": []
+            },
+            "downloaded_files": null,
+            "metadata": null,
+            "error_message": "Unexpected error in _crawl_web at line 799 in _crawl_web (../usr/local/lib/python3.12/site-packages/crawl4ai/async_crawler_strategy.py):\nError: Failed on navigating ACS-GOTO:\nPage.goto: Timeout 15000ms exceeded.\nCall log:\n  - navigating to \"http://fixtures.thorondor.test:81/\", waiting until \"domcontentloaded\"\n",
+            "response_headers": null,
+            "status_code": null,
+            "redirected_url": null
+          }
+        ],
+        "server_processing_time_s": 0.84,
+        "server_memory_delta_mb": 1.5,
+        "server_peak_memory_mb": 412.3
+      }
+    },
+    {
+      "name": "host-that-does-not-resolve",
+      "requested_url": "https://missing.fixtures.thorondor.test/",
+      "payload": {
+        "success": true,
+        "results": [
+          {
+            "url": "https://missing.fixtures.thorondor.test/",
+            "html": "",
+            "fit_html": null,
+            "success": false,
+            "cleaned_html": "",
+            "links": {
+              "internal": [],
+              "external": []
+            },
+            "downloaded_files": null,
+            "metadata": null,
+            "error_message": "Unexpected error in _crawl_web at line 799 in _crawl_web (../usr/local/lib/python3.12/site-packages/crawl4ai/async_crawler_strategy.py):\nError: Failed on navigating ACS-GOTO:\nPage.goto: net::ERR_NAME_NOT_RESOLVED at https://missing.fixtures.thorondor.test/\nCall log:\n  - navigating to \"https://missing.fixtures.thorondor.test/\", waiting until \"domcontentloaded\"\n",
+            "response_headers": null,
+            "status_code": null,
+            "redirected_url": null
+          }
+        ],
+        "server_processing_time_s": 0.84,
+        "server_memory_delta_mb": 1.5,
+        "server_peak_memory_mb": 412.3
+      }
+    },
+    {
+      "name": "pdf-download",
+      "requested_url": "https://fixtures.thorondor.test/report.pdf",
+      "payload": {
+        "success": true,
+        "results": [
+          {
+            "url": "https://fixtures.thorondor.test/report.pdf",
+            "html": "",
+            "fit_html": null,
+            "success": true,
+            "cleaned_html": "",
+            "links": {
+              "internal": [],
+              "external": []
+            },
+            "downloaded_files": [
+              "/var/lib/crawl4ai/outputs/report.pdf"
+            ],
+            "metadata": null,
+            "error_message": "",
+            "response_headers": {
+              "content-type": "application/pdf"
+            },
+            "status_code": 200,
+            "redirected_url": "https://fixtures.thorondor.test/report.pdf"
+          }
+        ],
+        "server_processing_time_s": 0.84,
+        "server_memory_delta_mb": 1.5,
+        "server_peak_memory_mb": 412.3
+      }
+    },
+    {
+      "name": "archive-download",
+      "requested_url": "https://fixtures.thorondor.test/archive.zip",
+      "payload": {
+        "success": true,
+        "results": [
+          {
+            "url": "https://fixtures.thorondor.test/archive.zip",
+            "html": "",
+            "fit_html": null,
+            "success": true,
+            "cleaned_html": "",
+            "links": {
+              "internal": [],
+              "external": []
+            },
+            "downloaded_files": [
+              "/var/lib/crawl4ai/outputs/archive.zip"
+            ],
+            "metadata": null,
+            "error_message": "",
+            "response_headers": {
+              "content-type": "application/zip"
+            },
+            "status_code": 200,
+            "redirected_url": "https://fixtures.thorondor.test/archive.zip"
+          }
+        ],
+        "server_processing_time_s": 0.84,
+        "server_memory_delta_mb": 1.5,
+        "server_peak_memory_mb": 412.3
+      }
+    },
+    {
+      "name": "missing-page-with-text",
+      "requested_url": "https://fixtures.thorondor.test/old-address",
+      "payload": {
+        "success": true,
+        "results": [
+          {
+            "url": "https://fixtures.thorondor.test/old-address",
+            "html": "<html><head><title>This page has moved</title></head><body><h1>This page has moved</h1><p>The river report left this address in March. Its new address is in the table of contents of the archive.</p></body></html>",
+            "fit_html": null,
+            "success": true,
+            "cleaned_html": "<html><head><title>This page has moved</title></head><body><h1>This page has moved</h1><p>The river report left this address in March. Its new address is in the table of contents of the archive.</p></body></html>",
+            "links": {
+              "internal": [],
+              "external": []
+            },
+            "downloaded_files": null,
+            "metadata": {
+              "title": "This page has moved"
+            },
+            "error_message": "",
+            "response_headers": {
+              "content-type": "text/html; charset=utf-8"
+            },
+            "status_code": 404,
+            "redirected_url": "https://fixtures.thorondor.test/old-address",
+            "markdown": {
+              "raw_markdown": "# This page has moved\n\nThe river report left this address in March. Its new address is in the table of contents of the archive.\n",
+              "markdown_with_citations": "# This page has moved\n\nThe river report left this address in March. Its new address is in the table of contents of the archive.\n",
+              "references_markdown": "",
+              "fit_markdown": "",
+              "fit_html": ""
+            }
+          }
+        ],
+        "server_processing_time_s": 0.84,
+        "server_memory_delta_mb": 1.5,
+        "server_peak_memory_mb": 412.3
+      }
+    },
+    {
+      "name": "article-about-captcha",
+      "requested_url": "https://fixtures.thorondor.test/articles/captcha",
+      "payload": {
+        "success": true,
+        "results": [
+          {
+            "url": "https://fixtures.thorondor.test/articles/captcha",
+            "html": "<html><head><title>How the captcha got its name</title></head><body><h1>How the captcha got its name</h1><p>A captcha is a small task that a site gives a visitor to find out whether a person is there. The word was coined in the early 2000s, and the first tasks showed bent letters over a noisy background.</p><p>The letters served two purposes for a while: they kept programs out, and the answers helped to read scanned books. When programs learned to read bent letters better than people, the tasks changed to pictures of streets and shops.</p><p>Today most sites watch how a visitor moves and types, and show a captcha only when that is not enough. People with a screen reader still meet the old tasks more often than others, which is why accessibility guides advise against them.</p></body></html>",
+            "fit_html": null,
+            "success": true,
+            "cleaned_html": "<html><head><title>How the captcha got its name</title></head><body><h1>How the captcha got its name</h1><p>A captcha is a small task that a site gives a visitor to find out whether a person is there. The word was coined in the early 2000s, and the first tasks showed bent letters over a noisy background.</p><p>The letters served two purposes for a while: they kept programs out, and the answers helped to read scanned books. When programs learned to read bent letters better than people, the tasks changed to pictures of streets and shops.</p><p>Today most sites watch how a visitor moves and types, and show a captcha only when that is not enough. People with a screen reader still meet the old tasks more often than others, which is why accessibility guides advise against them.</p></body></html>",
+            "links": {
+              "internal": [],
+              "external": []
+            },
+            "downloaded_files": null,
+            "metadata": {
+              "title": "How the captcha got its name"
+            },
+            "error_message": "",
+            "response_headers": {
+              "content-type": "text/html; charset=utf-8"
+            },
+            "status_code": 200,
+            "redirected_url": "https://fixtures.thorondor.test/articles/captcha",
+            "markdown": {
+              "raw_markdown": "# How the captcha got its name\n\nA captcha is a small task that a site gives a visitor to find out whether a person is there. The word was coined in the early 2000s, and the first tasks showed bent letters over a noisy background.\n\nThe letters served two purposes for a while: they kept programs out, and the answers helped to read scanned books. When programs learned to read bent letters better than people, the tasks changed to pictures of streets and shops.\n\nToday most sites watch how a visitor moves and types, and show a captcha only when that is not enough. People with a screen reader still meet the old tasks more often than others, which is why accessibility guides advise against them.\n",
+              "markdown_with_citations": "# How the captcha got its name\n\nA captcha is a small task that a site gives a visitor to find out whether a person is there. The word was coined in the early 2000s, and the first tasks showed bent letters over a noisy background.\n\nThe letters served two purposes for a while: they kept programs out, and the answers helped to read scanned books. When programs learned to read bent letters better than people, the tasks changed to pictures of streets and shops.\n\nToday most sites watch how a visitor moves and types, and show a captcha only when that is not enough. People with a screen reader still meet the old tasks more often than others, which is why accessibility guides advise against them.\n",
+              "references_markdown": "",
+              "fit_markdown": "",
+              "fit_html": ""
+            }
+          }
+        ],
+        "server_processing_time_s": 0.84,
+        "server_memory_delta_mb": 1.5,
+        "server_peak_memory_mb": 412.3
+      }
+    }
+  ]
+}

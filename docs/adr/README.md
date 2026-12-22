@@ -57,12 +57,10 @@ Numbers `0200` to `0299`.
 - [Crawl4AI fetches every page](0200-crawl4ai-fetches-every-page.md)
 - [A failed URL does not fail the batch](0201-a-failed-url-does-not-fail-the-batch.md)
 - [One configured crawler identity](0202-one-configured-crawler-identity.md)
-- [Crawl slots per process and per host](0203-crawl-slots-per-process-and-per-host.md)
 - [A fetch asks Crawl4AI to check robots rules](0204-a-fetch-asks-crawl4ai-to-check-robots-rules.md)
 - [An unsupported capability is an outcome](0205-an-unsupported-capability-is-an-outcome.md)
 - [Challenges and empty shells are not content](0206-challenges-and-empty-shells-are-not-content.md)
 - [Crawl4AI Markdown replaces empty cleaned text](0207-crawl4ai-markdown-replaces-empty-cleaned-text.md)
-- [Oversized pages are rejected](0208-oversized-pages-are-rejected.md)
 - [Only four response headers are kept](0209-only-four-response-headers-are-kept.md)
 - [Structured values point to their source](0210-structured-values-point-to-their-source.md)
 - [Conflicting structured formats are refused](0211-conflicting-structured-formats-are-refused.md)
@@ -89,6 +87,8 @@ Numbers `0200` to `0299`.
 - [A watch fires only on the declared transition](0232-a-watch-fires-only-on-the-declared-transition.md)
 - [Watch targets are declarative](0233-watch-targets-are-declarative.md)
 - [A watch keeps its last found state](0234-a-watch-keeps-its-last-found-state.md)
+- [A page waits for its slots until the batch deadline](0236-a-page-waits-for-its-slots-until-the-batch-deadline.md)
+- [The size limit counts what is returned](0237-the-size-limit-counts-what-is-returned.md)
 
 ## Site crawl
 
@@ -257,3 +257,4 @@ Numbers `0900` to `0999`.
 - [Environment variables are described on one page](0909-environment-variables-are-described-on-one-page.md)
 - [Shared private standards are linked only from the agent and engineering pages](0910-private-standards-are-linked-from-two-places.md)
 - [Pages describe what the code does, and weaknesses are reported privately](0911-pages-describe-what-the-code-does.md)
+- [Updates arrive as one weekly proposal](0912-updates-arrive-as-one-weekly-proposal.md)

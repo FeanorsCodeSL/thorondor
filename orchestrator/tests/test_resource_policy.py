@@ -20,17 +20,6 @@ def _policy(**overrides):
     return ResourcePolicy(**values)
 
 
-def test_default_search_route_deadline_covers_every_stage():
-    policy = ResourcePolicy()
-
-    assert policy.search_route_deadline_s >= (
-        policy.discovery_stage_deadline_s
-        + policy.crawl_stage_deadline_s
-        + policy.chunk_stage_deadline_s
-        + policy.rerank_stage_deadline_s
-    )
-
-
 def test_search_admission_rejects_without_leaking_the_slot():
     admission = RuntimeAdmission(_policy(max_inflight_searches=1, admission_wait_s=0.001))
 

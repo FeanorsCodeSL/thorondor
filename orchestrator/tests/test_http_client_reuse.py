@@ -71,7 +71,7 @@ def test_stage_clients_reuse_one_async_client_per_instance(monkeypatch):
         extractor = Crawl4aiExtractor(
             "http://crawl4ai:11235",
             2,
-            1,
+            25,
             respect_robots_txt=True,
             per_host_concurrency=1,
             crawler_user_agent="ThorondorBot/1.0 (+https://example.test/contact)",

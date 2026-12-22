@@ -49,13 +49,13 @@ These stories stay in this file: contracts exist only for the configurator ([090
 | 2 | Status `429` | `rate_limited` |
 | 3 | `error_message` contains `Access denied by robots.txt` | `robots_refused` |
 | 4 | `error_message` contains `Blocked by anti-bot protection`, and the reason after it starts with none of `Structural:`, `Near-empty content` and `HTTP 5` | `challenge` |
-| 5 | A challenge marker, together with status `403` or `503` or with less than 500 characters of visible text | `challenge` |
+| 5 | A challenge marker, together with status `403` or `503` or with less than 500 characters of visible text; never for a text file | `challenge` |
 | 6 | `success` is `false` and `error_message` contains `Timeout` and `ms exceeded` | `upstream_timeout` |
 | 7 | `success` is `false` | `upstream_failure` |
 | 8 | The content type is not supported | As today |
 
 - Crawl4AI writes the text of row 4 also for a plain `404` or `503` page with almost no text, which the exceptions leave to row 7.
-- Crawl4AI also marks a page as failed only because it has little text: the reason in row 4 then starts with `Structural:` or `Near-empty content`. With a status from 200 to 299 and a content type that is supported text other than HTML, such as a short `robots.txt`, JSON or text file, rows 4, 6 and 7 do not apply and the text is used. An HTML page with such a reason is `upstream_failure`.
+- Crawl4AI also marks a page as failed only because it has little text: the reason in row 4 then starts with `Structural:` or `Near-empty content`. With a status from 200 to 299 and a content type that is supported text other than HTML (a **text file**, such as a short `robots.txt` or a JSON answer), rows 4, 6 and 7 do not apply and the text is used. An HTML page with such a reason is `upstream_failure`.
 - A `robots.txt` that was answered but could not be read, because it is too large, a challenge or a failure, closes the site like one that cannot be reached. An empty file allows everything, as before.
 - Crawl4AI runs with the memory limit `CRAWL4AI_MEM_LIMIT`. Without a limit it reads the memory of the host and refuses to open a browser on a busy one.
 - New: `0236`, page slots and the batch deadline, replaces `0203`. `0237`, the size limit counts what is returned, replaces `0208`.
@@ -81,21 +81,22 @@ Sources are SearXNG engines, asked by name:
 | Topic `code` | `stackoverflow`, `github`, `mdn` | A search with `topic` `code` | 6 s | `stackoverflow` 300 in a day |
 | Topic `science` | `arxiv`, `wikipedia` | A search with `topic` `science` | 3 s | None known |
 
-- The pause runs from the end of one request to a provider to the start of the next. `duckduckgo` and the browser backup are two sources of one provider. Every other source is its own provider.
+- The pause runs from the end of one request to a provider to the start of the next, and has the length of the source that asked last. `duckduckgo` and the browser backup are two sources of one provider. Every other source is its own provider.
 - **Schedule.** `SourceSchedule` in the new `orchestrator/source_schedule.py` decides which sources a sub-query asks. A source is free when no request to its provider is open, the pause is over, it is not resting and its allowance is not used up.
-- **Shared state.** The schedule keeps its state in `DISCOVERY_STATE_PATH`, an SQLite database, and reserves a source inside one write transaction. So the running service, the update check and a restarted service never ask one provider at the same time. It holds for each source: the open reservation and when it expires, the end of the last request, the end of the rest, the refusals in a row, the other failures in a row, and the requests in the allowance period. An unreadable database is replaced by an empty one with a warning.
+- **Shared state.** The schedule keeps its state in `DISCOVERY_STATE_PATH`, an SQLite database, and reserves a source inside one write transaction. So the running service, the update check and a restarted service never ask one provider at the same time. It holds for each source: the open reservation and when it expires, the end of the last request, the end of the rest, the refusals in a row, the other failures in a row, and the requests in the allowance period. An unreadable database is replaced by an empty one with a warning. When it cannot be written, the state is kept in memory with a warning.
 - **One stage deadline.** `DISCOVERY_TIMEOUT_S` covers all steps of a search:
   1. Each sub-query asks its free sources at once. It waits only when none is free.
-  2. With too few URLs, the caller's query goes to the two next free engines.
+  2. With too few URLs, the caller's query goes to the two next free engines, without those that already got exactly this query in step 1.
   3. With still too few, the browser backup is asked once.
 
   While the browser backup is available, steps 1 and 2 end 10 seconds before the deadline, and are skipped when no source can become free by then. Results already obtained are always kept.
 - **Too few** means fewer than five different URLs, or fewer than `max_urls` when that is smaller, counted after the URL check, the domain lists and the domains of the request.
+- **No source.** When every source rests, or `/config` lists none of them, and the browser backup brings nothing, the answer is empty with `stats.discovery_status` `unavailable` and the reason `search_provider_unavailable`, so the caller still sees `stats.resting_engines`.
 - **Only known names.** One step for one sub-query is one SearXNG request with the parameter `engines`. **SearXNG asks every general engine when a name is unknown to it.** The client therefore reads `GET /config` before every request, which takes a millisecond, and asks only for names listed there. It never sends an empty list. A configured source that is missing is logged once as `discovery_source_missing`. Results of an engine that was not asked are dropped.
 - With `freshness`, only sources whose `/config` entry has `time_range_support` are asked, because SearXNG skips the others without saying so. Today these are `duckduckgo` and `yahoo`.
 - **Refusal.** A reason that contains `CAPTCHA`, `too many requests` or `access denied` is a refusal. The source rests for the first value of `DISCOVERY_REST_S`, then the second, then the third for every further refusal in a row. Three other failures in a row, except timeouts, count as one refusal. An answer without a failure resets both counts, also when it has no results.
 - SearXNG's own pauses are off: every key of `suspended_times`, `ban_time_on_fail` and `max_ban_time_on_fail` is `0`. Only Thorondor decides how long a source rests.
-- **Off topic.** The results of a source are those that list it as a contributing engine, in its own order. The words of a sub-query with four or more letters are compared, without case and accents, with title, snippet and URL of the first ten. Fewer than two matching results out of at least five make the answer off topic: a result that no other source contributed is dropped, and the source is listed in `stats.unresponsive_engines` with the reason `off_topic`. The check does nothing when the sub-query has no such word, or when it would drop every source.
+- **Off topic.** The results of a source are those that list it as a contributing engine, in its own order. The words of a sub-query with four or more letters are compared, without case and accents, with title, snippet and URL of the first ten. Fewer than two matching results out of at least five make the answer off topic: a result that no other source contributed is dropped, and the source is listed in `stats.unresponsive_engines` with the reason `off_topic`. The check does nothing when the sub-query has no such word, or when it would drop every source that was asked.
 - **Site map.** Its `site:` search uses step 1 only, without the off-topic check.
 - **Log.** Every request to a source writes one line `discovery_request` with `sources`, `started_at`, `query_hash` and `elapsed_ms`, which `JsonFormatter` copies ([0621](../../docs/adr/0621-logs-are-json-with-listed-fields-and-a-hashed-query.md)).
 - `stats.resting_engines` lists each resting source with `engine` and `rest_ends_at`. A source that rests and was not asked does not make `stats.discovery_status` `degraded`.
@@ -115,11 +116,12 @@ Sources are SearXNG engines, asked by name:
 ### Identity
 
 - `ContentExtractor.fetch` takes `FetchOptions` from `orchestrator/types.py` with `identity`, `settle_s` and `allow_site_api`. `identity` is required and is `REQUESTED_PAGE` or `SITE_CRAWLER`.
-- `REQUESTED_PAGE`: pages of a search and of a known-URL fetch, and the browser backup. The request names no user agent, so the page opens with the browser's own, and `check_robots_txt` is `false`.
+- `REQUESTED_PAGE`: pages of a search and of a known-URL fetch, and the browser backup. The request names no user agent, so Crawl4AI sends its default, which is the name of an ordinary Chrome in the version of the Chromium it contains, and `check_robots_txt` is `false`.
 - `SITE_CRAWLER`: site map, site crawl, crawl jobs, and the `robots.txt` and sitemap files they read. The request keeps `CRAWLER_USER_AGENT`, and `check_robots_txt` follows `CRAWL_RESPECT_ROBOTS_TXT`. With `true`, the default, Crawl4AI refuses a forbidden page, the first one included, before it opens it. The robots policy of the site crawl stays as it is.
 - `CRAWL_RESPECT_ROBOTS_TXT` no longer affects a requested page, and the page cache reads no robots rules for one. Its URL check stays.
 - This is the owner's access policy for single pages. It is not what ended the refusals of the search engines.
-- No proxy pool, no solving of challenges, no invented identity: the browser says what it is.
+- `settle_s` is sent as `delay_before_return_html` and comes out of the time of the page: `page_timeout` is the smaller of `CRAWL_PAGE_TIMEOUT_S` and the remaining batch time minus `settle_s` minus one second, and a URL with less than two seconds plus `settle_s` left is not sent.
+- No proxy pool, no solving of challenges, and no user agent that Thorondor makes up, rotates or takes from a caller.
 - New: `0238`, two identities, replaces `0202` and `0204`. `0222` loses its robots part.
 
 ### Topics and machine-readable addresses

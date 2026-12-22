@@ -23,6 +23,13 @@ from orchestrator.models import (
 from orchestrator.pipeline import SearchDependencyUnavailable, run_search
 from orchestrator.prefilter import CandidatePrefilterImpl
 from orchestrator.resource_policy import ResourcePolicy
+from orchestrator.tests.crawl4ai_stub import (
+    NEVER,
+    StubbedCrawl4ai,
+    page_answer,
+    stubbed_extractor,
+)
+from orchestrator.tests.virtual_time import run_in_virtual_time
 from orchestrator.types import (
     Chunk,
     DiscoveryContribution,
@@ -159,28 +166,59 @@ def test_discovery_stage_timeout_is_attributed_and_cancels_work():
     assert cancelled.is_set()
 
 
-def test_crawl_stage_timeout_returns_per_url_deadline_outcome_and_cancels_work():
-    cancelled = asyncio.Event()
+def test_search_answers_from_finished_pages_when_another_page_never_ends():
+    fast = [f"https://{name}.test/article" for name in ("a", "b", "c")]
+    endless = "https://d.test/article"
+    deps = fakes.deps(
+        discovery=_StaticDiscovery([*fast, endless]),
+        extractor=stubbed_extractor(
+            StubbedCrawl4ai(seconds={endless: NEVER}),
+            timeout_s=45,
+        ),
+    )
 
-    class BlockingFetcher:
-        async def fetch(self, _urls, _capabilities, _include_raw_html):
-            try:
-                await asyncio.Event().wait()
-            finally:
-                cancelled.set()
+    response, _ended_at = run_in_virtual_time(run_search, SearchRequest(query="x"), deps)
+
+    assert response.stats.urls_crawled_ok == 3
+    assert response.stats.urls_crawled_failed == 1
+    assert {item.requested_url: item.outcome for item in response.stats.fetch_outcomes} == {
+        **dict.fromkeys(fast, "content"),
+        endless: "upstream_timeout",
+    }
+    assert {citation.url for citation in response.citations} == set(fast)
+
+
+def test_search_leaves_the_deadline_of_the_page_stage_to_the_page_reader():
+    class PatientFetcher(fakes.FakeExtractor):
+        async def fetch(self, urls, capabilities, include_raw_html):
+            await asyncio.sleep(100)
+            return await super().fetch(urls, capabilities, include_raw_html)
 
     deps = fakes.deps(
         discovery=_StaticDiscovery(["https://a.test/article"]),
-        extractor=BlockingFetcher(),
-        resource_policy=ResourcePolicy(crawl_stage_deadline_s=0.01),
+        extractor=PatientFetcher(),
+    )
+
+    response, ended_at = run_in_virtual_time(run_search, SearchRequest(query="x"), deps)
+
+    assert response.stats.fetch_outcomes[0].outcome == "content"
+    assert response.passages
+    assert ended_at == 100
+
+
+def test_search_reads_a_page_over_the_content_limit():
+    url = "https://a.test/article"
+    text = "x" * (ResourcePolicy().max_content_bytes + 1)
+    deps = fakes.deps(
+        discovery=_StaticDiscovery([url]),
+        extractor=stubbed_extractor(StubbedCrawl4ai({url: page_answer(url, text)})),
     )
 
     response = anyio.run(run_search, SearchRequest(query="x"), deps)
 
-    assert response.stats.reason == "all_crawls_failed"
-    assert response.stats.fetch_outcomes[0].outcome == "deadline_cancelled"
-    assert response.stats.fetch_outcomes[0].retryable is True
-    assert cancelled.is_set()
+    assert response.stats.fetch_outcomes[0].outcome == "content"
+    assert response.stats.markdown_chars_after >= len(text)
+    assert response.passages
 
 
 def test_chunk_stage_timeout_is_attributed_and_cancels_work():

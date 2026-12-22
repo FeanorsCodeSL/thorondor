@@ -64,7 +64,7 @@ The container of `searxng` changes the owner of a writable configuration folder 
 
 | Service | Limit |
 |---|---|
-| `crawl4ai` | User `appuser`, read-only root filesystem with six `tmpfs` mounts, no Linux capabilities, `no-new-privileges`, at most 512 processes, 1 GB of shared memory. `scripts/check_compose_egress.py` checks all but the shared memory |
+| `crawl4ai` | User `appuser`, read-only root filesystem with six `tmpfs` mounts, no Linux capabilities, `no-new-privileges`, at most 512 processes, the memory limit `CRAWL4AI_MEM_LIMIT`, 1 GB of shared memory. Without a memory limit Crawl4AI judges its load by the memory of the host and opens no browser on a busy one. `scripts/check_compose_egress.py` checks all but the shared memory |
 | `chunker` | Memory limit `CHUNKER_MEM_LIMIT`, for the similarity matrix of long texts |
 | `orchestrator`, `chunker` | `init: true` runs an init process as PID 1 |
 | First-party images | User `appuser` with ID `10001`; the release guard rejects a Dockerfile without `USER` |

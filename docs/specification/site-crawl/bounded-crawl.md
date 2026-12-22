@@ -7,7 +7,7 @@ What a synchronous crawl adds to the [site map](site-map.md) traversal: one type
 
 1. The traversal runs with the capabilities of the request plus `markdown`, `javascript`, `links` and `metadata`, which it needs to follow links.
 2. Each fetched page whose final URL is in scope becomes a result of the same type as a known-URL fetch, with the structured formats the request names ([Page fetch](../page-fetch/README.md)).
-3. A page that fails, or that redirects to a page already fetched, has a URL record and no result. A page that is fetched but cannot be processed has a result with the outcome `local_processing_failure`.
+3. A page that fails, that is above its [size limit](../page-fetch/capabilities-and-content-limits.md#limits), or that redirects to a page already fetched, has a URL record and no result. A page that is fetched but cannot be processed has a result with the outcome `local_processing_failure`.
 4. The response holds the results, the URL records, the counts and the warnings.
 
 A crawl reads every page live and does not use the page cache.
