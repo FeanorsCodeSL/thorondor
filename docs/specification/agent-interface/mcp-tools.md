@@ -21,8 +21,8 @@ This page owns the four MCP tools: their names, arguments, annotations and resul
 
 ## Arguments
 
-1. The MCP SDK checks each argument against the declared type of the parameter, `TargetWatch` included. The SDK owns the shape of that error.
-2. The tool drops every argument that is `null`, so the default of the request model applies. An omitted argument and a `null` have the same effect.
+1. The MCP SDK checks each argument against the declared type of the parameter, `TargetWatch` and the values of `topic` included. The SDK owns the shape of that error.
+2. The tool drops every argument that is `null`, so the default of the request model applies. An omitted argument and a `null` have the same effect, also for a field that REST refuses as `null`, such as `topic`.
 3. The tool measures the arguments as compact UTF-8 JSON and compares the size with `MAX_REQUEST_BODY_BYTES`.
 4. The tool builds the request model. A value outside a limit, for example `max_urls` set to `999`, is `invalid_request`.
 

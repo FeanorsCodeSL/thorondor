@@ -739,7 +739,7 @@ async def _search_pages(
 ) -> tuple[list[Page], str | None]:
     subqueries = await _planned_subqueries(req, deps, stats)
     try:
-        candidates = await discover(req, deps, stats, subqueries, max_urls)
+        candidates = await discover(req, deps, stats, subqueries, max_urls, topic=req.topic)
     except SearchDependencyUnavailable as exc:
         stats.elapsed_ms = _elapsed_ms(started)
         _log_search_summary(req.query, stats, exc.reason)
