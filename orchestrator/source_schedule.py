@@ -135,6 +135,13 @@ def _is_unreadable(error: Exception) -> bool:
     return code & 0xFF in UNREADABLE_STATE_ERRORS
 
 
+def _longest_engine_pause_s(sources: Sequence[Source]) -> float:
+    return max(
+        (source.pause_s + source.max_jitter_s for source in sources if source.group == "engine"),
+        default=0,
+    )
+
+
 def provider_of(source: Source) -> str:
     return source.provider or source.name
 
@@ -167,9 +174,13 @@ class SourceSchedule:
         wanted = [self._by_name[name] for name in dict.fromkeys(names) if name in self._by_name]
         if not wanted:
             return None
-        gives_up_at = self._clock() + wait_s
+        asked_at = self._clock()
+        gives_up_at = asked_at + wait_s
+        engine_awaited_until = min(gives_up_at, asked_at + _longest_engine_pause_s(wanted))
         while True:
-            reservation, next_free_at = await self._reserve_or_give_back(wanted)
+            reservation, next_free_at = await self._reserve_or_give_back(
+                wanted, engine_awaited_until
+            )
             if reservation is not None:
                 return reservation
             if next_free_at > gives_up_at:
@@ -191,11 +202,12 @@ class SourceSchedule:
         return await asyncio.to_thread(self._change, self._rest_ends)
 
     async def _reserve_or_give_back(
-        self, wanted: Sequence[Source]
+        self, wanted: Sequence[Source], engine_awaited_until: float
     ) -> tuple[Reservation | None, float]:
         attempt = asyncio.ensure_future(
             asyncio.to_thread(
-                self._change, lambda states: self._reserve_free_sources(states, wanted)
+                self._change,
+                lambda states: self._reserve_free_sources(states, wanted, engine_awaited_until),
             )
         )
         try:
@@ -212,7 +224,7 @@ class SourceSchedule:
             await self.release(reservation, None)
 
     def _reserve_free_sources(
-        self, states: _States, wanted: Sequence[Source]
+        self, states: _States, wanted: Sequence[Source], engine_awaited_until: float
     ) -> tuple[Reservation | None, float]:
         now = self._clock()
         free_at = {source.name: self._free_at(states, source, now) for source in wanted}
@@ -224,6 +236,12 @@ class SourceSchedule:
         )
         if not chosen:
             return None, min(free_at.values())
+        engine_free_at = min(
+            (free_at[source.name] for source in wanted if source.group == "engine"),
+            default=now,
+        )
+        if now < engine_free_at <= engine_awaited_until:
+            return None, engine_free_at
         reservation = Reservation(uuid.uuid4().hex, tuple(source.name for source in chosen))
         for source in chosen:
             self._start_request(states[source.name], source, reservation.id, now)

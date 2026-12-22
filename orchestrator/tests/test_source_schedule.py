@@ -39,6 +39,7 @@ DAY_S = 86_400
 FIRST_REST_S, SECOND_REST_S, THIRD_REST_S = REST_S
 AFTER_THE_FIRST_REST_S = FIRST_REST_S + 1
 AFTER_A_PAUSE_S = PAUSE_AFTER_AN_ENGINE_S + 1
+LONGEST_PAUSE_OF_AN_ENGINE_S = 14
 
 
 @pytest.fixture
@@ -226,16 +227,65 @@ def test_refusal_of_an_engine_does_not_rest_the_backup_of_its_provider(state_pat
 def test_wait_ends_with_the_first_source_that_becomes_free(state_path):
     async def scenario():
         schedule = make_schedule(state_path)
-        await ask(schedule, "yahoo")
-        await ask(schedule, "mwmbl", "seznam")
+        await ask(schedule, "stackoverflow", "mwmbl")
         started = virtual_now()
-        reservation = await schedule.reserve(["yahoo", "mwmbl", "seznam"], 60)
+        reservation = await schedule.reserve(["stackoverflow", "mwmbl"], 60)
         return reservation.sources, virtual_now() - started
 
     (sources, waited_s), _ = run_in_virtual_time(scenario)
 
     assert list(sources) == ["mwmbl"]
     assert_waited(waited_s, 1)
+
+
+def test_free_program_interface_waits_for_the_first_engine_that_only_pauses(state_path):
+    async def scenario():
+        schedule = make_schedule(state_path)
+        await ask(schedule, "yahoo")
+        await ask(schedule, "seznam", seconds=5)
+        started = virtual_now()
+        reservation = await schedule.reserve(["mwmbl", "yahoo", "seznam"], 60)
+        return reservation.sources, virtual_now() - started
+
+    (sources, waited_s), _ = run_in_virtual_time(scenario)
+
+    assert set(sources) == {"mwmbl", "yahoo"}
+    assert_waited(waited_s, PAUSE_AFTER_AN_ENGINE_S - 5)
+
+
+@pytest.mark.parametrize(
+    ("failure", "wait_s"),
+    [(REFUSAL, 60), (None, PAUSE_AFTER_AN_ENGINE_S - 1)],
+    ids=["resting", "no time left"],
+)
+def test_free_program_interface_does_not_wait_for_an_engine_that_comes_too_late(
+    state_path, failure, wait_s
+):
+    async def scenario():
+        schedule = make_schedule(state_path)
+        await ask(schedule, "yahoo", failure=failure)
+        started = virtual_now()
+        reservation = await schedule.reserve(["mwmbl", "yahoo"], wait_s)
+        return reservation.sources, virtual_now() - started
+
+    (sources, waited_s), _ = run_in_virtual_time(scenario)
+
+    assert list(sources) == ["mwmbl"]
+    assert waited_s == 0
+
+
+def test_free_program_interface_waits_for_an_engine_no_longer_than_one_pause(state_path):
+    async def scenario():
+        schedule = make_schedule(state_path)
+        await schedule.reserve(["yahoo"], 0)
+        started = virtual_now()
+        reservation = await schedule.reserve(["mwmbl", "yahoo"], 60)
+        return reservation.sources, virtual_now() - started
+
+    (sources, waited_s), _ = run_in_virtual_time(scenario)
+
+    assert list(sources) == ["mwmbl"]
+    assert_waited(waited_s, LONGEST_PAUSE_OF_AN_ENGINE_S)
 
 
 @pytest.mark.parametrize("failure", [None, REFUSAL], ids=["paused", "resting"])

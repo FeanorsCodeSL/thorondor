@@ -46,6 +46,7 @@ A source is one SearXNG engine that Thorondor asks by name, or the browser backu
 - A provider is the service behind a source. A source without a `provider` of its own is its own provider; two sources with one `provider`, `duckduckgo` and `duckduckgo-browser`, share the open request and the pause.
 - The pause runs from the end of a request to the start of the next one, and has the length of the source that asked last.
 - `reserve` returns every free program interface and topic source and at most two free engines, at once. When none is free, it waits for the first one that becomes free, and returns nothing when that cannot happen in time.
+- With engines among its names and none of them free, `reserve` also waits while other sources are free: for the first engine, at most as long as the longest pause of an engine. It does not wait when every engine is free later than that, for example because all of them rest.
 - A reservation expires after `DISCOVERY_TIMEOUT_S`, and the pause follows it. So a process that stopped during a request blocks no source for longer.
 
 ### Rests
@@ -71,7 +72,7 @@ The schedule keeps its state in the SQLite database `DISCOVERY_STATE_PATH`, one 
 
 `discover` in `orchestrator/discovery_stage.py` runs three steps under the one deadline `DISCOVERY_TIMEOUT_S`, and keeps every result that arrived before it:
 
-1. Each [sub-query](query-planning.md) asks its free sources, all sub-queries at the same time. A sub-query waits only while none of its sources is free.
+1. Each [sub-query](query-planning.md) asks its free sources, all sub-queries at the same time. A sub-query waits while none of its sources is free, and up to one pause for an [engine](#schedule).
 2. With too few URLs, the caller's query goes to the next two free engines, without those that got exactly this query in step 1 and, while the backup is not resting, without those of its provider. The step needs more than one second of remaining time.
 3. With still too few, the [browser backup](browser-backup.md) is asked once with the caller's query. While it is not resting, steps 1 and 2 end 10 seconds before the deadline, or a third of `DISCOVERY_TIMEOUT_S` when that is less.
 

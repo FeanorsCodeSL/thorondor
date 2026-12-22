@@ -85,7 +85,7 @@ Sources are SearXNG engines, asked by name:
 - **Schedule.** `SourceSchedule` in the new `orchestrator/source_schedule.py` decides which sources a sub-query asks. A source is free when no request to its provider is open, the pause is over, it is not resting and its allowance is not used up.
 - **Shared state.** The schedule keeps its state in `DISCOVERY_STATE_PATH`, an SQLite database, and reserves a source inside one write transaction. So the running service, the update check and a restarted service never ask one provider at the same time. It holds for each source: the open reservation and when it expires, the end of the last request, the end of the rest, the refusals in a row, the other failures in a row, and the requests in the allowance period. An unreadable database is replaced by an empty one with a warning. When it cannot be written, the state is kept in memory with a warning.
 - **One stage deadline.** `DISCOVERY_TIMEOUT_S` covers all steps of a search:
-  1. Each sub-query asks its free sources at once. It waits only when none is free.
+  1. Each sub-query asks its free sources at once. It waits when none is free, and for at most one pause when no engine is free but one will be.
   2. With too few URLs, the caller's query goes to the two next free engines, without those that already got exactly this query in step 1.
   3. With still too few, the browser backup is asked once.
 
