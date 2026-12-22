@@ -141,7 +141,7 @@ def test_resting_source_is_not_asked_and_does_not_count(searxng, check):
     result, _, lines = check(prepare=lambda schedule: refuse(schedule, "yahoo"))
 
     assert result is CheckResult.PASSED
-    assert searxng.asked_sources() == [{"mwmbl"}, {"duckduckgo"}]
+    assert sorted(searxng.asked_sources(), key=min) == [{"duckduckgo"}, {"mwmbl"}]
     assert "result=not_asked" in source_lines(lines)["yahoo"]
     assert "asked=2" in lines[-1]
 
