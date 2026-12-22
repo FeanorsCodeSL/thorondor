@@ -8,6 +8,7 @@ from typing import cast
 from urllib.parse import urlsplit
 
 from .crawl_policy import CrawlFrontier, CrawlPolicy, FrontierRecord
+from .discovery_stage import GENERAL_GROUPS, ask_sources, source_names
 from .fetch_pipeline import apply_schema_extraction, materialize_fetch_result
 from .models import (
     CrawlRequest,
@@ -482,10 +483,18 @@ class _SiteOperation:
     async def _augment_search(self) -> None:
         self._check_cancelled()
         host = canonical_host(urlsplit(self.effective_url).hostname)
+        ends_at = (
+            asyncio.get_running_loop().time()
+            + self.deps.resource_policy.discovery_stage_deadline_s
+        )
+        names = source_names(self.deps.source_schedule, *GENERAL_GROUPS)
         try:
-            async with asyncio.timeout(self.deps.resource_policy.discovery_stage_deadline_s):
-                outcome = await self.deps.discovery.search(f"site:{host}", None)
+            outcome = (
+                await ask_sources(self.deps, f"site:{host}", names, None, ends_at)
+            ).outcome
         except Exception:
+            outcome = None
+        if outcome is None:
             self._warning("search_augmentation_failed")
             return
         if outcome.unresponsive_engines:

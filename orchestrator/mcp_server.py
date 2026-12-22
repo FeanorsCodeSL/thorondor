@@ -113,7 +113,7 @@ def _bounded_response(response, deps) -> dict:
         > deps.resource_policy.max_response_body_bytes
     ):
         return {"error": "response_body_too_large", "status_code": 500}
-    return response.model_dump()
+    return response.model_dump(mode="json")
 
 
 async def web_search(

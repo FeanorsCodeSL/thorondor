@@ -25,7 +25,7 @@ Which addresses Thorondor may contact, how it identifies a URL, and which networ
 |---|---|
 | An address rule, or the way a host is resolved | `orchestrator/url_safety.py`, and the copy of the rule in `ssrf-proxy/proxy.py` |
 | Where the check runs before a fetch | `build_deps_from_settings` in `orchestrator/pipeline.py`, `orchestrator/fetch_pipeline.py`, `orchestrator/site_pipeline.py` |
-| A domain rule | `_selection_filters` and `_operator_domain_allows` in `orchestrator/pipeline.py` |
+| A domain rule | `domain_lists` in `orchestrator/selection.py`, and `_operator_domain_allows` in `orchestrator/pipeline.py` |
 | The final-URL check | `_has_unsafe_final_url` in `orchestrator/clients/crawl4ai_client.py` |
 | A URL key | `orchestrator/url_identity.py` |
 | A network or a network member | `docker-compose.yml`, `thorondor_cli/assets/docker-compose.yml` and `docker-compose.production.yml` together |

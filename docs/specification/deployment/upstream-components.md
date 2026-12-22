@@ -9,17 +9,24 @@ An image fact comes from `docker buildx imagetools inspect <image>@<digest>`, wh
 
 ## SearXNG
 
-`searxng/searxng@sha256:11a9b34cdc0b1ec2b991470a2762ecb5a1a531898289fb51dcd015260450729e`
+`searxng/searxng@sha256:56b2e6d3c3d1ba7dc91d85404a84fadf9138e7ccb88bdd55571f2840390354e6`
 
 | Fact | Source |
 |---|---|
-| Version `2026.8.22-9fea41204`, commit `9fea41204fdfa7a5cfa15b0ebd12904c520478ce`, license `AGPL-3.0-or-later` | Image labels |
+| Version `2026.12.22-3d7dbb6a3`, commit `3d7dbb6a3d56a70ee3126750a152168a9baca078`, license `AGPL-3.0-or-later` | Image labels |
 | Platforms `linux/amd64`, `linux/arm64` and `linux/arm/v7` | Image index |
-| `SEARXNG_SECRET` and `SEARXNG_BASE_URL` replace `server.secret_key` and `server.base_url` of `settings.yml` | [`searx/settings_defaults.py`](https://github.com/searxng/searxng/blob/9fea41204fdfa7a5cfa15b0ebd12904c520478ce/searx/settings_defaults.py) |
-| The default `search.formats` is `html` only; a format that is not listed gets `403` | [`searx/settings.yml`](https://github.com/searxng/searxng/blob/9fea41204fdfa7a5cfa15b0ebd12904c520478ce/searx/settings.yml), [`searx/webapp.py`](https://github.com/searxng/searxng/blob/9fea41204fdfa7a5cfa15b0ebd12904c520478ce/searx/webapp.py) |
+| `SEARXNG_SECRET` and `SEARXNG_BASE_URL` replace `server.secret_key` and `server.base_url` of `settings.yml` | [`searx/settings_defaults.py`](https://github.com/searxng/searxng/blob/3d7dbb6a3d56a70ee3126750a152168a9baca078/searx/settings_defaults.py) |
+| The default `search.formats` is `html` only; a format that is not listed gets `403` | [`searx/settings.yml`](https://github.com/searxng/searxng/blob/3d7dbb6a3d56a70ee3126750a152168a9baca078/searx/settings.yml), [`searx/webapp.py`](https://github.com/searxng/searxng/blob/3d7dbb6a3d56a70ee3126750a152168a9baca078/searx/webapp.py) |
 | `/healthz` returns the constant `OK` | `searx/webapp.py` |
-| The rate limits of `limiter.toml` need `server.limiter` and a Valkey server. `server.limiter` is `false` by default, and no stack of this repository sets it or starts Valkey | [`searx/limiter.py`](https://github.com/searxng/searxng/blob/9fea41204fdfa7a5cfa15b0ebd12904c520478ce/searx/limiter.py), `searx/settings.yml` |
-| The entry point runs as root and makes the user `searxng` the owner of the mounted configuration folder, unless `FORCE_OWNERSHIP` is changed | [`container/entrypoint.sh`](https://github.com/searxng/searxng/blob/9fea41204fdfa7a5cfa15b0ebd12904c520478ce/container/entrypoint.sh) |
+| The rate limits of `limiter.toml` need `server.limiter` and a Valkey server. `server.limiter` is `false` by default, and no stack of this repository sets it or starts Valkey | [`searx/limiter.py`](https://github.com/searxng/searxng/blob/3d7dbb6a3d56a70ee3126750a152168a9baca078/searx/limiter.py), `searx/settings.yml` |
+| `/search` asks the engines that `engines` names, also those that are `disabled`. It leaves out a name it does not know, and asks all engines of the default category when it knows none | [`searx/webadapter.py`](https://github.com/searxng/searxng/blob/3d7dbb6a3d56a70ee3126750a152168a9baca078/searx/webadapter.py) |
+| `/config` lists every configured engine with `name`, `enabled` and `time_range_support` | `searx/webapp.py` |
+| With `time_range`, an engine without `time_range_support` is skipped and not listed in `unresponsive_engines` | [`searx/search/processors/abstract.py`](https://github.com/searxng/searxng/blob/3d7dbb6a3d56a70ee3126750a152168a9baca078/searx/search/processors/abstract.py) |
+| A word of the query that starts with `!`, `:` or `<` can change the engines, the language or the time limit, or answer with a redirect | [`searx/query.py`](https://github.com/searxng/searxng/blob/3d7dbb6a3d56a70ee3126750a152168a9baca078/searx/query.py) |
+| After a failure SearXNG suspends an engine for `suspended_times` or `ban_time_on_fail`, in memory; by default up to 15 days after a CAPTCHA of Cloudflare. `0` turns it off | `searx/settings.yml`, `searx/search/processors/abstract.py` |
+| The start fails when an engine has the name of one with known languages and `language_support` is not `true` | [`searx/engines/__init__.py`](https://github.com/searxng/searxng/blob/3d7dbb6a3d56a70ee3126750a152168a9baca078/searx/engines/__init__.py) |
+| The engine `mediawiki` asks for five results per page, and `search_type: text` makes it a full-text search | [`searx/engines/mediawiki.py`](https://github.com/searxng/searxng/blob/3d7dbb6a3d56a70ee3126750a152168a9baca078/searx/engines/mediawiki.py) |
+| The entry point runs as root and makes the user `searxng` the owner of the mounted configuration folder, unless `FORCE_OWNERSHIP` is changed | [`container/entrypoint.sh`](https://github.com/searxng/searxng/blob/3d7dbb6a3d56a70ee3126750a152168a9baca078/container/entrypoint.sh) |
 
 ## Crawl4AI
 

@@ -1,5 +1,8 @@
 """SearXNG discovery client."""
+import logging
 import math
+import re
+from collections.abc import Sequence
 
 import httpx
 
@@ -14,10 +17,21 @@ class DiscoveryUnavailable(Exception):
 
 
 SEARXNG_INTERNAL_HEADERS = {"X-Real-IP": "127.0.0.1"}
+SEARXNG_COMMAND_MARKS = re.compile(r"(?<!\S)(?:[!:<]+(?=\w)|!!(?!\S))")
+
+logger = logging.getLogger(__name__)
 
 
-def _search_params(subquery: str, freshness: str | None) -> dict[str, str]:
-    params = {"q": subquery, "format": "json"}
+def _without_commands(subquery: str) -> str:
+    return SEARXNG_COMMAND_MARKS.sub("", subquery).strip() or subquery
+
+
+def _search_params(
+    subquery: str,
+    sources: Sequence[str],
+    freshness: str | None,
+) -> dict[str, str]:
+    params = {"q": _without_commands(subquery), "format": "json", "engines": ",".join(sources)}
     if freshness:
         params["time_range"] = freshness
     return params
@@ -85,11 +99,12 @@ def _contributions(
     positions: list[int | None],
     subquery: str,
     score: float,
+    sources: Sequence[str],
 ) -> tuple[DiscoveryContribution, ...]:
     contributions = []
     seen = set()
     for index, engine in enumerate(engines):
-        if engine in seen:
+        if engine in seen or engine not in sources:
             continue
         seen.add(engine)
         contributions.append(
@@ -103,7 +118,11 @@ def _contributions(
     return tuple(contributions)
 
 
-def _parse_results(payload: dict, subquery: str) -> list[DiscoveryResult]:
+def _parse_results(
+    payload: dict,
+    subquery: str,
+    sources: Sequence[str],
+) -> list[DiscoveryResult]:
     if not isinstance(payload, dict):
         raise ValueError("response must be an object")
     raw_results = payload.get("results", [])
@@ -116,17 +135,20 @@ def _parse_results(payload: dict, subquery: str) -> list[DiscoveryResult]:
         score = _score(item, rank)
         engines = _engines(item)
         positions = _positions(item)
-        contributions = _contributions(engines, positions, subquery, score)
+        contributions = _contributions(engines, positions, subquery, score, sources)
         url = _text(item, "url")
         published_at = item.get("publishedDate")
         if published_at is not None and not isinstance(published_at, str):
             raise ValueError("publishedDate must be a string")
+        engine = _text(item, "engine")
+        if not contributions:
+            continue
         results.append(
             DiscoveryResult(
                 title=_text(item, "title", url) or url,
                 url=url,
                 snippet=_text(item, "content"),
-                engine=_text(item, "engine") or (engines[0] if engines else ""),
+                engine=engine if engine in sources else contributions[0].engine,
                 score=score,
                 published_at=published_at,
                 contributions=contributions,
@@ -152,6 +174,13 @@ def _parse_failures(payload: dict) -> list[DiscoveryEngineFailure]:
     return failures
 
 
+def _parse_time_range_support(payload: dict) -> dict[str, bool]:
+    return {
+        str(entry["name"]): entry.get("time_range_support") is True
+        for entry in payload["engines"]
+    }
+
+
 class SearxngDiscovery:
     def __init__(
         self,
@@ -167,24 +196,67 @@ class SearxngDiscovery:
             limits=httpx.Limits(max_connections=20, max_keepalive_connections=10),
         )
         self._owns_client = client is None
+        self._reported_missing: set[str] = set()
 
     async def aclose(self) -> None:
         if self._owns_client:
             await self._client.aclose()
 
-    async def search(self, subquery: str, freshness: str | None = None) -> DiscoveryOutcome:
-        params = _search_params(subquery, freshness)
-        headers = _search_headers(self.api_key)
+    async def known_sources(
+        self,
+        names: Sequence[str],
+        freshness: str | None = None,
+    ) -> tuple[str, ...]:
+        response = await self._get("/config")
         try:
-            response = await self._client.get(f"{self.base_url}/search", params=params, headers=headers)
+            time_range_support = _parse_time_range_support(response.json())
+        except Exception as exc:
+            raise DiscoveryUnavailable("malformed_response") from exc
+        self._report_missing([name for name in names if name not in time_range_support])
+        return tuple(
+            name
+            for name in names
+            if name in time_range_support and (freshness is None or time_range_support[name])
+        )
+
+    async def search(
+        self,
+        subquery: str,
+        sources: Sequence[str],
+        freshness: str | None = None,
+    ) -> DiscoveryOutcome:
+        if not sources:
+            return DiscoveryOutcome([], [])
+        response = await self._get("/search", _search_params(subquery, sources, freshness))
+        try:
+            payload = response.json()
+            return DiscoveryOutcome(
+                _parse_results(payload, subquery, sources), _parse_failures(payload)
+            )
+        except Exception as exc:
+            raise DiscoveryUnavailable("malformed_response") from exc
+
+    async def _get(self, path: str, params: dict[str, str] | None = None) -> httpx.Response:
+        try:
+            response = await self._client.get(
+                f"{self.base_url}{path}",
+                params=params,
+                headers=_search_headers(self.api_key),
+            )
         except httpx.TimeoutException as exc:
             raise DiscoveryUnavailable("timeout") from exc
         except Exception as exc:
             raise DiscoveryUnavailable("transport_error") from exc
         if response.status_code != 200:
             raise DiscoveryUnavailable("upstream_status_error")
-        try:
-            payload = response.json()
-            return DiscoveryOutcome(_parse_results(payload, subquery), _parse_failures(payload))
-        except Exception as exc:
-            raise DiscoveryUnavailable("malformed_response") from exc
+        return response
+
+    def _report_missing(self, missing: list[str]) -> None:
+        new = [name for name in missing if name not in self._reported_missing]
+        if not new:
+            return
+        self._reported_missing.update(new)
+        logger.warning(
+            "discovery_source_missing",
+            extra={"event": "discovery_source_missing", "sources": new},
+        )

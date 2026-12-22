@@ -10,7 +10,6 @@ Numbers `0100` to `0199`.
 
 - [SearXNG runs unmodified behind an HTTP interface](0100-searxng-runs-unmodified.md)
 - [SearXNG serves its results as JSON](0101-searxng-serves-json.md)
-- [SearXNG queries seven engines](0102-searxng-queries-seven-engines.md)
 - [API-backed engines are the operator's choice](0103-api-backed-engines-are-the-operators-choice.md)
 - [Search engines are reached only through SearXNG](0104-engines-are-reached-only-through-searxng.md)
 - [Engine failures are not an empty result](0105-engine-failures-are-not-an-empty-result.md)
@@ -49,6 +48,10 @@ Numbers `0100` to `0199`.
 - [The pipeline alone resolves request limits](0138-the-pipeline-alone-resolves-request-limits.md)
 - [Three search profiles name preset limits](0139-three-search-profiles-name-preset-limits.md)
 - [A search keeps the pages it split in time](0140-a-search-keeps-the-pages-it-split-in-time.md)
+- [Search asks program interfaces and three engines without a key](0141-search-asks-program-interfaces-and-three-engines.md)
+- [Requests to a source are spaced, and a refusal starts a growing rest](0142-requests-are-spaced-and-refusals-start-growing-rests.md)
+- [Off-topic answers are dropped](0143-off-topic-answers-are-dropped.md)
+- [The caller names the topic](0145-the-caller-names-the-topic.md)
 
 ## Page fetch
 

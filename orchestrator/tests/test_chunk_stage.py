@@ -19,11 +19,11 @@ MAX_SENT_CHARS = 200_000
 CHUNK_TIMEOUT_S = 45.0
 
 
-class _PagesByName:
+class _PagesByName(fakes.FakeDiscovery):
     def __init__(self, texts):
         self._texts = {f"https://{name}.test/article": text for name, text in texts.items()}
 
-    async def search(self, _query, _freshness=None):
+    async def search(self, _query, _sources, _freshness=None):
         return DiscoveryOutcome(
             [
                 DiscoveryResult(url, url, "snippet", "fake", 1.0 - index * 0.01)

@@ -12,7 +12,7 @@ Question → the material that answers it. The documents of this repository come
 | How does a person start the stack and try a search? | [README.md](../../README.md#start-it) |
 | How is a change proved against the running system? | [Verification playbook](../agents/verify.md) |
 | What does each quality check verify, and where does it run? | [Quality checks](engineering/quality-checks.md) |
-| Which search engines does Thorondor use, and how is one added? | [Discovery and engines](search/discovery-and-engines.md#engines) |
+| Which search engines does Thorondor use, and how is one added? | [Discovery and engines](search/discovery-and-engines.md#sources) |
 | What does a code in `stats.reason` mean? | [Degraded modes](search/degraded-modes.md#empty-responses) |
 | How are `document_id` and `evidence_id` computed? | [Evidence identity](search/evidence-identity.md) |
 | How is the recovery of a crawl job proved? | `bash scripts/test-crawl-jobs-compose.sh`, described in [Job storage and recovery](site-crawl/job-storage-and-recovery.md#verification) |
