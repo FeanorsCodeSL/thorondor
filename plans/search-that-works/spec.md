@@ -77,7 +77,7 @@ Sources are SearXNG engines, asked by name:
 | Group | Sources | Asked for | Pause | Allowance |
 |---|---|---|---|---|
 | Program interface | `mwmbl`, and `keenable` when the operator adds it | Every sub-query | 1 s | `mwmbl` 1,000 in 30 days, `keenable` 1,000 in an hour |
-| Engine | `duckduckgo`, `yahoo`, `seznam`, `bing` | Every sub-query: the two that are free and were asked least recently | 10 s plus up to 4 s at random | None known |
+| Engine | `duckduckgo`, `yahoo`, `seznam` | Every sub-query: the two that are free and were asked least recently | 10 s plus up to 4 s at random | None known |
 | Topic `code` | `stackoverflow`, `github`, `mdn` | A search with `topic` `code` | 6 s | `stackoverflow` 300 in a day |
 | Topic `science` | `arxiv`, `wikipedia` | A search with `topic` `science` | 3 s | None known |
 
@@ -188,7 +188,7 @@ Every key is explicit in the environment template of its row, its copy under `th
 | `SEARCH_ROUTE_DEADLINE_S` | `150` instead of `120` | 04 |
 | `DISCOVERY_TIMEOUT_S` | `30` instead of `20` | 05 |
 | `DISCOVERY_OPEN_SOURCES` | `mwmbl` | 05 |
-| `DISCOVERY_ENGINES` | `duckduckgo,yahoo,seznam,bing` | 05 |
+| `DISCOVERY_ENGINES` | `duckduckgo,yahoo,seznam` | 05 |
 | `DISCOVERY_ENGINE_PAUSE_S` | `10` | 05 |
 | `DISCOVERY_REST_S` | `3600,21600,86400` | 05 |
 | `DISCOVERY_STATE_PATH` | `/var/lib/thorondor/discovery-state.sqlite3` | 05 |

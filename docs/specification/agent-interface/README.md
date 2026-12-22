@@ -57,7 +57,7 @@ A change to a route or a tool updates the field table, the error table and the `
 | [Health](health.md) | `orchestrator/app.py`, `semantic-chunking-service/chunking/app.py` | `orchestrator/tests/test_app_rest.py` |
 | [Access](access.md) | `orchestrator/mcp_server.py`, `docker-compose.yml` | `orchestrator/tests/test_mcp.py` |
 | [Untrusted content](untrusted-content.md) | `orchestrator/models.py` | `orchestrator/tests/test_models.py`, `orchestrator/tests/test_structured_extraction.py` |
-| [Logging and request IDs](logging-and-request-ids.md) | `orchestrator/observability.py`, `orchestrator/pipeline.py` | `orchestrator/tests/test_observability.py`, `orchestrator/tests/test_app_rest.py` |
+| [Logging and request IDs](logging-and-request-ids.md) | `orchestrator/observability.py`, `orchestrator/pipeline.py`, `orchestrator/discovery_stage.py` | `orchestrator/tests/test_observability.py`, `orchestrator/tests/test_app_rest.py`, `orchestrator/tests/test_discovery_stage.py` |
 | [MCP conformance](mcp-conformance.md) | `orchestrator/mcp_conformance_profile.py`, `tools/mcp-conformance/` | `orchestrator/tests/test_mcp_conformance_profile.py` |
 
 ## Outcomes to preserve
@@ -82,6 +82,7 @@ A change to a route or a tool updates the field table, the error table and the `
 | An MCP result never exceeds the response limit | Set a small limit; measure the complete result | `test_mcp_result_limit_covers_complete_result_object` in `orchestrator/tests/test_mcp.py` |
 | A current MCP request without the version header is refused | Leave out `MCP-Protocol-Version`; expect `400` | `test_modern_http_errors_preserve_ids_and_status_mapping` in `orchestrator/tests/test_mcp_wire.py` |
 | Web content carries the untrusted label | Read `trust` in each passage | `test_passages_are_labeled_external_untrusted` in `orchestrator/tests/test_models.py` |
+| Each request to the search sources writes one line with its sources, start and duration, and without the query | Search and read the `discovery_request` lines | `test_every_request_to_a_source_writes_one_log_line` and `test_request_that_gets_no_answer_also_writes_its_log_line` in `orchestrator/tests/test_discovery_stage.py` |
 | The event `search_completed` has no query text | Search for a marker and read the event | `test_search_summary_log_uses_query_hash_not_raw_query` in `orchestrator/tests/test_observability.py` |
 | A response carries the caller's request ID | Send `X-Request-ID` and read it back | `test_search_returns_request_id_header` in `orchestrator/tests/test_app_rest.py` |
 
@@ -91,10 +92,10 @@ No entry point authenticates its caller ([Access](access.md)); the column Author
 
 | Entry point | Authorization | Side effects | Response |
 |---|---|---|---|
-| `POST /v1/search` | None. Reachable at the published port | Searches the web and reads pages; stores nothing | [`SearchResponse`](search-response.md) |
+| `POST /v1/search` | None. Reachable at the published port | Searches the web and reads pages; updates the [state of the search sources](../search/discovery-and-engines.md#state) and stores nothing else | [`SearchResponse`](search-response.md) |
 | `POST /search` | As `POST /v1/search` | As `POST /v1/search` | As `POST /v1/search` |
 | `POST /v1/fetch` | None. Reachable at the published port | Reads the pages; writes the page cache when it is enabled | [`FetchResponse`](fetch-response.md) |
-| `POST /v1/map` | None. Reachable at the published port | Reads robots rules, sitemaps and pages of one site; stores nothing | [`MapResponse`](site-responses.md#mapresponse) |
+| `POST /v1/map` | None. Reachable at the published port | Reads robots rules, sitemaps and pages of one site; with `include_search` updates the state of the search sources; stores nothing else | [`MapResponse`](site-responses.md#mapresponse) |
 | `POST /v1/crawl` | None. Reachable at the published port | As `POST /v1/map`, with the content of the pages | [`CrawlResponse`](site-responses.md#crawlresponse) |
 | `POST /v1/crawl/jobs` | None. The headers `X-Thorondor-Job-Scope` and `Idempotency-Key` select a job and prove no identity | Stores a job, which the worker runs | `202` or `200` with [`CrawlJobCreateResponse`](crawl-job-responses.md#crawljobcreateresponse) |
 | `GET /v1/crawl/jobs/{job_id}` | None. Needs the scope that created the job | Expires jobs that are past their retention | [`CrawlJobStatus`](crawl-job-responses.md#crawljobstatus) |

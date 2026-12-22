@@ -1,7 +1,7 @@
 # Domain lists
 [URL safety](README.md) · [System specification](../README.md)
 
-Which hosts the operator and the caller permit or block. This page owns the four lists, how an entry matches a host and where each list applies. Read it before you change `_selection_filters` or `_operator_domain_allows` in `orchestrator/pipeline.py`.
+Which hosts the operator and the caller permit or block. This page owns the four lists, how an entry matches a host and where each list applies. Read it before you change `domain_lists` in `orchestrator/selection.py` or `_operator_domain_allows` in `orchestrator/pipeline.py`.
 
 | List | Set by | Effect |
 |---|---|---|
@@ -14,7 +14,7 @@ An entry matches its own host and every subdomain: `example.com` matches `www.ex
 
 ## Flow
 
-1. **Search.** After the [address policy](address-policy.md), `_selection_filters` builds the two sets for the request, and `SelectionPolicyImpl` refuses each URL that they exclude. `stats.url_diagnostics` names the reason: `invalid_host`, `blocked_domain` or `outside_allowlist`.
+1. **Search.** After the [address policy](address-policy.md), `domain_lists` builds the two sets for the request. Discovery counts only the URLs that they permit when it decides whether it found [enough](../search/discovery-and-engines.md#flow), and `SelectionPolicyImpl` refuses each URL that they exclude. `stats.url_diagnostics` names the reason: `invalid_host`, `blocked_domain` or `outside_allowlist`.
 2. **Fetch, map and crawl.** `crawl_url_safety` calls `_operator_domain_allows` before the address rule. A refusal has the same outcome as a blocked address.
 3. **Machine-readable address.** The operator's lists apply to the host of a [machine-readable address](../page-fetch/crawl4ai-client.md#machine-readable-addresses), `api.stackexchange.com` or `api.github.com`. When they refuse it, the normal page is read. `domains` and `exclude_domains` apply only to the normal address.
 4. **Final URL.** The [final-URL check](final-url-check.md) applies the operator's lists to a final URL that differs from the requested one.

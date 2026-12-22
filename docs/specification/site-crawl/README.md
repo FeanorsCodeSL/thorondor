@@ -42,7 +42,7 @@ The runtime wires these parts in `build_deps_from_settings` of `orchestrator/pip
 
 | Behavior | Implementation | Tests |
 |---|---|---|
-| [Site map](site-map.md) | `orchestrator/site_pipeline.py` | `orchestrator/tests/test_site_pipeline.py` |
+| [Site map](site-map.md) | `orchestrator/site_pipeline.py` | `orchestrator/tests/test_site_pipeline.py`, `orchestrator/tests/test_site_search.py` |
 | [Crawl scope](crawl-scope.md) | `orchestrator/crawl_policy.py` | `orchestrator/tests/test_crawl_policy.py` |
 | [Bounded crawl](bounded-crawl.md) | `orchestrator/site_pipeline.py` | `orchestrator/tests/test_site_pipeline.py` |
 | [Robots policy](robots-policy.md) | `orchestrator/robots_policy.py`, `orchestrator/site_pipeline.py` | `orchestrator/tests/test_robots_policy.py`, `orchestrator/tests/test_site_pipeline.py`, `orchestrator/tests/test_request_identity.py` |

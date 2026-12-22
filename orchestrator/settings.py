@@ -1,5 +1,6 @@
 """Environment-driven configuration for the orchestrator."""
 import ipaddress
+import math
 import os
 import re
 from dataclasses import dataclass
@@ -55,6 +56,19 @@ def _set_env(name: str) -> set[str]:
         raise RuntimeError(f"Required environment variable {name} is not set")
     raw = os.environ[name]
     return {part.strip().lower() for part in raw.split(",") if part.strip()}
+
+
+def _tuple_env(name: str) -> tuple[str, ...]:
+    if name not in os.environ:
+        raise RuntimeError(f"Required environment variable {name} is not set")
+    return tuple(part.strip().lower() for part in os.environ[name].split(",") if part.strip())
+
+
+def _float_tuple_env(name: str) -> tuple[float, ...]:
+    try:
+        return tuple(float(part) for part in _required(name).split(","))
+    except ValueError as exc:
+        raise RuntimeError(f"{name} must be a list of numbers") from exc
 
 
 def _ip_set_env(name: str) -> set[ipaddress.IPv4Address | ipaddress.IPv6Address]:
@@ -141,6 +155,11 @@ class Settings:
     map_route_deadline_s: float
     site_crawl_route_deadline_s: float
     discovery_timeout_s: float
+    discovery_open_sources: tuple[str, ...]
+    discovery_engines: tuple[str, ...]
+    discovery_engine_pause_s: float
+    discovery_rest_s: tuple[float, ...]
+    discovery_state_path: str
     chunk_timeout_s: float
     max_inflight_searches: int
     max_inflight_fetches: int
@@ -287,6 +306,12 @@ class Settings:
                 "MAX_SITEMAP_DOCUMENTS must not exceed MAX_INTERNAL_FANOUT"
             )
 
+    def _validate_discovery(self) -> None:
+        if not 0 <= self.discovery_engine_pause_s < math.inf:
+            raise RuntimeError("DISCOVERY_ENGINE_PAUSE_S must be a number >= 0")
+        if not all(0 < rest_s < math.inf for rest_s in self.discovery_rest_s):
+            raise RuntimeError("DISCOVERY_REST_S must contain only numbers > 0")
+
     def _validate_page_cache(self) -> None:
         if not self.page_cache_path:
             raise RuntimeError("PAGE_CACHE_PATH must not be blank")
@@ -354,6 +379,7 @@ class Settings:
         self._validate_service_limits()
         self._validate_resource_policy()
         self._validate_site_limits()
+        self._validate_discovery()
         self._validate_page_cache()
         self._validate_crawl_jobs()
 
@@ -403,6 +429,11 @@ def load_settings() -> Settings:
         map_route_deadline_s=_float_env("MAP_ROUTE_DEADLINE_S"),
         site_crawl_route_deadline_s=_float_env("SITE_CRAWL_ROUTE_DEADLINE_S"),
         discovery_timeout_s=_float_env("DISCOVERY_TIMEOUT_S"),
+        discovery_open_sources=_tuple_env("DISCOVERY_OPEN_SOURCES"),
+        discovery_engines=_tuple_env("DISCOVERY_ENGINES"),
+        discovery_engine_pause_s=_float_env("DISCOVERY_ENGINE_PAUSE_S"),
+        discovery_rest_s=_float_tuple_env("DISCOVERY_REST_S"),
+        discovery_state_path=_required("DISCOVERY_STATE_PATH"),
         chunk_timeout_s=_float_env("CHUNK_TIMEOUT_S"),
         max_inflight_searches=_int_env("MAX_INFLIGHT_SEARCHES"),
         max_inflight_fetches=_int_env("MAX_INFLIGHT_FETCHES"),

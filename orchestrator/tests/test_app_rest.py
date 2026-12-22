@@ -35,8 +35,8 @@ def test_search_happy_path(monkeypatch):
 
 
 def test_search_exposes_publication_modification_sources_and_conflicts(monkeypatch):
-    class PublishedDiscovery:
-        async def search(self, _query, _freshness=None):
+    class PublishedDiscovery(fakes.FakeDiscovery):
+        async def search(self, _query, _sources, _freshness=None):
             return DiscoveryOutcome(
                 [
                     DiscoveryResult(

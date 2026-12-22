@@ -52,7 +52,7 @@ The row "Any change" applies to every change, together with the row of its kind.
 
 ### Pipeline seams
 
-- `orchestrator/interfaces.py` holds one small `Protocol` per replaceable part: `QueryPlanner`, `SearchDiscovery`, `SelectionPolicy`, `ContentExtractor`, `StructuredDataExtractor`, `PageCacheRepository`, `MarkdownCleaner`, `SemanticChunker`, `CandidatePrefilter`, `Reranker` and `ResultAssembler`. Decision 0900 in [Architectural decisions](#architectural-decisions) has the reason.
+- `orchestrator/interfaces.py` holds one small `Protocol` per replaceable part: `QueryPlanner`, `SearchDiscovery`, `DiscoverySchedule`, `DiscoveryBackup`, `SelectionPolicy`, `ContentExtractor`, `StructuredDataExtractor`, `PageCacheRepository`, `MarkdownCleaner`, `SemanticChunker`, `CandidatePrefilter`, `Reranker` and `ResultAssembler`. Decision 0900 in [Architectural decisions](#architectural-decisions) has the reason.
 - `PipelineDeps` in `orchestrator/pipeline.py` carries one object per seam. `build_deps_from_settings` in the same file builds the production objects, and `deps(**overrides)` in `orchestrator/fakes.py` builds the test objects.
 - `orchestrator/fakes.py` holds deterministic fakes. The prefix says how a fake behaves: `Fake` succeeds, `Empty` returns nothing, `Partial` returns part of the result, and `Down` raises.
 - `scripts/mcp-conformance-server.py` serves the same fakes, so a change to a fake also changes the MCP conformance run and the [application with faked dependencies](../../agents/verify.md#application-with-faked-dependencies).
@@ -80,6 +80,7 @@ Keep these degraded cases covered:
 | Degraded case | Tests |
 |---|---|
 | Discovery fails | `test_discovery_unavailable_raises_dependency_error` and `test_engine_failure_without_results_is_provider_unavailable` in `orchestrator/tests/test_pipeline.py` |
+| Every source rests | `test_search_while_every_source_rests_says_that_no_provider_is_available` in `orchestrator/tests/test_discovery_stage.py` |
 | Some pages fail to load | `test_partial_failures_do_not_sink_batch` in `orchestrator/tests/test_crawl4ai_client.py`, `test_partial_crawl_and_dedup_counts_are_reported` in `orchestrator/tests/test_pipeline.py` |
 | The chunking service fails for some pages | `test_search_keeps_the_page_beside_a_slow_a_refused_and_a_malformed_one` in `orchestrator/tests/test_chunk_stage.py` |
 | The embedding server fails | `test_embedding_failure_surfaces_fallback_marker` in `semantic-chunking-service/tests/test_app.py`, `test_embedding_failure_falls_back_to_token_chunking` in `semantic-chunking-service/tests/test_cluster_semantic.py` |

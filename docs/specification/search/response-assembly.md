@@ -41,8 +41,9 @@ A search that finds nothing usable is a successful response with no passages and
 
 - A search stores no page, passage or query. No web index or vector store exists. Every search reads the live web.
 - A search neither reads nor writes the page cache, even when [Page fetch](../page-fetch/README.md) uses it.
+- Discovery keeps the pauses, rests and request counts of its sources in the [discovery state](discovery-and-engines.md#state), which holds no query and no result.
 - `stats` belongs to one request. Searches that run at the same time do not share counters.
-- One log event, `search_completed`, reports counters and a hash of the query. [Agent interface](../agent-interface/README.md) owns logging, including what other log lines hold.
+- The log events `search_completed` and `discovery_request` report counters, source names and a hash of the query. [Agent interface](../agent-interface/README.md) owns logging, including what other log lines hold.
 
 ## Limits
 

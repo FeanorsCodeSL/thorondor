@@ -54,7 +54,7 @@ Put them after `docker compose` and before `config -q`, `build`, `pull`, `up -d`
 
 | Source | Container path | Mode |
 |---|---|---|
-| Volume `thorondor-page-cache` | `/var/lib/thorondor` in the orchestrator | Holds the page cache and the crawl jobs; `docker compose down` keeps it and `docker compose down -v` deletes it |
+| Volume `thorondor-page-cache` | `/var/lib/thorondor` in the orchestrator | Holds the page cache, the crawl jobs and the [discovery state](../search/discovery-and-engines.md#state). `docker compose down` keeps it. `docker compose down -v` deletes it, and with it the memory of which search engine rests |
 | `./searxng` | `/etc/searxng` in `searxng` | Read-write in the base stack; `THORONDOR_SEARXNG_CONFIG_DIR` read-only in the two image-only stacks |
 | `./models` | `/models` in both llama.cpp servers | Read-only |
 

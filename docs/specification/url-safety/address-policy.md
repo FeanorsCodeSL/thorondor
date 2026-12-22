@@ -41,7 +41,7 @@ An IPv6 address that embeds an IPv4 address is checked as itself and as the embe
 
 | Caller | URL checked | Result of a refusal |
 |---|---|---|
-| Search, `_safe_candidates` in `orchestrator/pipeline.py` | Each discovered URL, before selection | The URL is not a candidate for selection |
+| Search, `_safe_candidates` in `orchestrator/discovery_stage.py` | Each discovered URL, before selection | The URL is not a candidate for selection |
 | Fetch, `_run_fetch` in `orchestrator/fetch_pipeline.py` | Each requested URL | Outcome `unsafe_target`, without a crawler request |
 | Map and crawl, `orchestrator/site_pipeline.py` | The seed | Outcome `unsafe_seed`, without a crawler request |
 | Map and crawl, `orchestrator/site_pipeline.py` | Each URL inside the crawl scope that a link, a sitemap or a search adds | The URL is recorded as `filtered` with the reason `unsafe_target` |

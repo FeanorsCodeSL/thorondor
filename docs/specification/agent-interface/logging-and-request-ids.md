@@ -28,13 +28,31 @@ One line at `INFO` per search that ends with a response or with a `503`. A searc
 |---|---|
 | `event` | `search_completed` |
 | `query_hash` | First 16 hexadecimal characters of the SHA-256 of the query |
-| `sub_query_count`, `sub_queries_failed` | Queries sent to discovery, and those that failed |
+| `sub_query_count`, `sub_queries_failed` | Sub-queries of the search, and the entries of `subquery_diagnostics` that failed |
 | `urls_discovered`, `urls_selected`, `urls_crawled_ok`, `urls_crawled_failed` | The counters of [`SearchStats`](search-response.md#searchstats) |
 | `reranked`, `evidence_quality_chunks_dropped`, `evidence_items_omitted`, `raw_markdown_omitted` | The same |
 | `reason` | The [search reason](outcome-codes.md#search-reasons), the `503` reason, or `null` |
 | `elapsed_ms` | Duration |
 
 Fetch, map and crawl write no event of their own.
+
+## Event `discovery_request`
+
+One line at `INFO` per request to the [search sources](../search/discovery-and-engines.md#sources), also when no answer arrives. The search of a site map writes it too.
+
+| Field | Meaning |
+|---|---|
+| `event` | `discovery_request` |
+| `sources` | Names of the sources that the request asks |
+| `started_at` | Start of the request, in seconds since 1970-01-01 UTC |
+| `query_hash` | As in `search_completed`, of the query that was sent |
+| `elapsed_ms` | Duration, without the wait for a free source |
+
+`started_at` plus `elapsed_ms` is the end of the request, from which the pause of each source runs.
+
+## Event `discovery_source_missing`
+
+One line at `WARNING` when the `/config` of SearXNG does not list a source that would be asked. Each name is reported once per process, in `sources`.
 
 ## Other lines of the orchestrator
 
@@ -44,13 +62,14 @@ Fetch, map and crawl write no event of their own.
 | `orchestrator.clients.crawl4ai_client` | `ERROR` | Processing a crawled page failed; with the source URL and the exception |
 | `orchestrator.crawl_jobs` | `ERROR` | The worker, its store or a job failed; with the job identifier when a job is concerned |
 | `orchestrator.page_cache` | `ERROR` | A background refresh failed |
+| `orchestrator.source_schedule` | `WARNING` | The state of the search sources is unreadable and starts empty, or cannot be written and is kept in memory |
 
 `redact_url` removes the user information, the query and the fragment from the URLs in these lines.
 
 ## What the log can hold
 
 - The orchestrator's own events hold no query text and no page text.
-- The `httpx` logger writes the URL of each request at `INFO`. The URL of a SearXNG request holds the query, so at `LOG_LEVEL=INFO` the query text is in the log. Set `LOG_LEVEL=WARNING` to leave out both these lines and `search_completed`.
+- The `httpx` logger writes the URL of each request at `INFO`. The URL of a SearXNG request holds the query, so at `LOG_LEVEL=INFO` the query text is in the log. Set `LOG_LEVEL=WARNING` to leave out these lines, `search_completed` and `discovery_request`.
 
 ## Adding an event field
 
