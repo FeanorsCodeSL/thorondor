@@ -1,6 +1,8 @@
 import re
+from ipaddress import ip_address
 from pathlib import Path
 
+import anyio
 import httpx
 import pytest
 
@@ -9,6 +11,14 @@ from orchestrator.pipeline import build_deps_from_settings
 from orchestrator.resource_policy import ResourcePolicy
 from orchestrator.settings import load_settings
 from orchestrator.tests.crawl4ai_stub import BROWSER, StubbedCrawl4ai, crawler
+from orchestrator.tests.site_api_samples import (
+    ANSWER_API,
+    ANSWER_URL,
+    QUESTION_API,
+    README_API,
+    REPOSITORY_URL,
+    stubbed_sites,
+)
 from orchestrator.tests.virtual_time import run_in_virtual_time
 from orchestrator.types import FetchIdentity, FetchOptions
 
@@ -678,6 +688,66 @@ def test_robots_setting_reaches_only_the_requests_of_the_site_crawler(
         BROWSER: [asked_for],
         crawler(respects_robots == "true", user_agent): [crawled],
     }
+
+
+def _addresses_read_with_permission_for_a_site_api(
+    monkeypatch, url: str, address_of_every_host: str, **values: str
+) -> list[str]:
+    crawl4ai = stubbed_sites()
+    reader = _page_reader_from_environment(monkeypatch, crawl4ai, **values)
+    monkeypatch.setattr(
+        "orchestrator.url_safety.resolve_host_ips",
+        lambda _host: [ip_address(address_of_every_host)],
+    )
+    options = FetchOptions(identity=FetchIdentity.REQUESTED_PAGE, allow_site_api=True)
+
+    outcomes = anyio.run(reader.fetch, [url], frozenset({"markdown"}), False, options)
+
+    assert outcomes[0].code == FetchOutcomeCode.CONTENT
+    return crawl4ai.addresses
+
+
+@pytest.mark.parametrize(
+    ("url", "values", "expected"),
+    [
+        (ANSWER_URL, {}, [ANSWER_API, QUESTION_API]),
+        (ANSWER_URL, {"DOMAIN_BLOCKLIST": "api.stackexchange.com"}, [ANSWER_URL]),
+        (ANSWER_URL, {"DOMAIN_BLOCKLIST": "stackexchange.com"}, [ANSWER_URL]),
+        (ANSWER_URL, {"DOMAIN_BLOCKLIST": "api.github.com"}, [ANSWER_API, QUESTION_API]),
+        (
+            ANSWER_URL,
+            {"ALLOWLIST_ONLY": "true", "DOMAIN_ALLOWLIST": "stackoverflow.com"},
+            [ANSWER_URL],
+        ),
+        (
+            ANSWER_URL,
+            {"ALLOWLIST_ONLY": "true", "DOMAIN_ALLOWLIST": "stackoverflow.com,stackexchange.com"},
+            [ANSWER_API, QUESTION_API],
+        ),
+        (REPOSITORY_URL, {}, [README_API]),
+        (REPOSITORY_URL, {"DOMAIN_BLOCKLIST": "api.github.com"}, [REPOSITORY_URL]),
+        (
+            REPOSITORY_URL,
+            {"ALLOWLIST_ONLY": "true", "DOMAIN_ALLOWLIST": "github.com"},
+            [README_API],
+        ),
+    ],
+)
+def test_domain_lists_of_the_operator_decide_whether_a_site_api_is_read(
+    monkeypatch, url, values, expected
+):
+    addresses = _addresses_read_with_permission_for_a_site_api(
+        monkeypatch, url, "93.184.216.34", **values
+    )
+
+    assert addresses == expected
+
+
+@pytest.mark.parametrize("url", (ANSWER_URL, REPOSITORY_URL))
+def test_site_api_at_a_private_address_is_not_read(monkeypatch, url):
+    addresses = _addresses_read_with_permission_for_a_site_api(monkeypatch, url, "10.0.0.7")
+
+    assert addresses == [url]
 
 
 def test_answer_limit_setting_ends_a_page_as_too_large(monkeypatch):

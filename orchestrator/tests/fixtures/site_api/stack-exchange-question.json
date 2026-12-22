@@ -1,0 +1,64 @@
+{
+  "items": [
+    {
+      "answers": [
+        {
+          "is_accepted": false,
+          "score": 12,
+          "answer_id": 7101,
+          "question_id": 7001,
+          "body_markdown": "Read the gauge twice as often. The pause is then too short to fill the buffer.\n"
+        },
+        {
+          "is_accepted": false,
+          "score": -2,
+          "answer_id": 7104,
+          "question_id": 7001,
+          "body_markdown": "Restart the harbour. This never helped anybody, but it is an answer.\n"
+        },
+        {
+          "is_accepted": false,
+          "score": 88,
+          "answer_id": 7103,
+          "question_id": 7001,
+          "body_markdown": "Use a ring that forgets the oldest reading. It never grows:\n\n    ring = Ring(size=64)\n    while level &lt; 3 &amp;&amp; ready:\n        ring.push(&quot;level&quot;)\n\nThe [gauge notes](https://gauges.test/notes?a=1&amp;b=2) explain why.\n"
+        },
+        {
+          "is_accepted": true,
+          "score": 3,
+          "answer_id": 7102,
+          "question_id": 7001,
+          "body_markdown": "Drop readings while the reader sleeps. That solved it for me, see `reader.on_pause`.\n"
+        },
+        {
+          "is_accepted": false,
+          "score": 27,
+          "answer_id": 7107,
+          "question_id": 7001,
+          "body_markdown": "Give the reader its own thread. A pause of the screen then stops nothing.\n"
+        },
+        {
+          "is_accepted": false,
+          "score": 41,
+          "answer_id": 7105,
+          "question_id": 7001,
+          "body_markdown": "Write the readings to a file first. The file waits as long as you like.\n"
+        },
+        {
+          "is_accepted": false,
+          "score": 0,
+          "answer_id": 7106,
+          "question_id": 7001,
+          "body_markdown": "Ask the maker of the gauge. They know the size of the buffer.\n"
+        }
+      ],
+      "accepted_answer_id": 7102,
+      "score": 19,
+      "question_id": 7001,
+      "body_markdown": "I read a harbour gauge with a small script, and its buffer overflows:\n\n    if level &lt; 3 &amp;&amp; ready:\n        buffer.push(&quot;level&quot;)\n\nThe log then writes `&amp;lt;full&amp;gt;`. How do I keep the caf&#233;&#39;s newest readings?\n",
+      "link": "https://stackoverflow.com/questions/7001/why-does-my-tide-buffer-overflow",
+      "title": "Why does my &quot;tide&quot; buffer overflow when the gauge&#39;s reader pauses?"
+    }
+  ],
+  "quota_remaining": 288
+}

@@ -1,8 +1,10 @@
 import asyncio
 import json
 from collections import defaultdict
-from collections.abc import Collection, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterator, Mapping
 from dataclasses import dataclass
+from html import escape
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -10,6 +12,14 @@ from orchestrator.clients.crawl4ai_client import Crawl4aiExtractor
 
 NEVER = float("inf")
 CRAWLER_USER_AGENT = "ThorondorBot/1.0 (+https://example.test/contact)"
+SITE_API_HOSTS = frozenset({"api.stackexchange.com", "api.github.com"})
+
+type StubbedAnswer = dict | Callable[[str], dict | httpx.Response]
+
+
+def address_of(url: str) -> str:
+    parts = urlsplit(url)
+    return parts._replace(query="").geturl() if parts.hostname in SITE_API_HOSTS else url
 
 
 @dataclass(frozen=True)
@@ -109,6 +119,22 @@ def short_file_answer(
     )
 
 
+def json_text_answer(text: str, *, formatter: str = "", **options) -> StubbedAnswer:
+    escaped = escape(text, quote=False).replace("\xa0", "&nbsp;")
+    head = '<meta name="color-scheme" content="light dark"><meta charset="utf-8">'
+    values = {
+        "html": f"<html><head>{head}</head><body><pre>{escaped}</pre>{formatter}</body></html>",
+        "cleaned_html": f"<html><body><pre>{escaped}</pre></body></html>",
+        "content_type": "application/json; charset=utf-8",
+        **options,
+    }
+    return lambda url: page_answer(url, f"\n```\n{text}\n```\n\n", **values)
+
+
+def json_answer(content: object, **options) -> StubbedAnswer:
+    return json_text_answer(json.dumps(content, ensure_ascii=False), **options)
+
+
 def empty_text_file_answer(url: str) -> dict:
     return page_answer(
         url,
@@ -135,7 +161,7 @@ def robots_refusal(url: str) -> dict:
 class StubbedCrawl4ai:
     def __init__(
         self,
-        answers: Mapping[str, dict] | None = None,
+        answers: Mapping[str, StubbedAnswer] | None = None,
         seconds: Mapping[str, float] | None = None,
         closed_to_robots: Collection[str] = (),
     ) -> None:
@@ -143,6 +169,7 @@ class StubbedCrawl4ai:
         self.seconds = seconds or {}
         self.closed_to_robots = closed_to_robots
         self.payloads: list[dict] = []
+        self.addresses: list[str] = []
         self.sent_at: dict[str, float] = {}
         self.page_timeouts: dict[str, object] = {}
         self.open_requests = 0
@@ -151,19 +178,21 @@ class StubbedCrawl4ai:
     def urls_by_identity(self) -> dict[SentIdentity, list[str]]:
         urls = defaultdict(list)
         for payload in self.payloads:
-            urls[_sent_identity(payload)].extend(payload["urls"])
+            urls[_sent_identity(payload)].extend(map(address_of, payload["urls"]))
         return {identity: sorted(sent) for identity, sent in urls.items()}
 
     async def __call__(self, request: httpx.Request) -> httpx.Response:
         payload = json.loads(request.content)
         self.payloads.append(payload)
         url = payload["urls"][0]
-        self.sent_at[url] = asyncio.get_running_loop().time()
-        self.page_timeouts[url] = payload["crawler_config"]["params"].get("page_timeout")
+        address = address_of(url)
+        self.addresses.append(address)
+        self.sent_at[address] = asyncio.get_running_loop().time()
+        self.page_timeouts[address] = payload["crawler_config"]["params"].get("page_timeout")
         self.open_requests += 1
         self.most_open_requests = max(self.most_open_requests, self.open_requests)
         try:
-            seconds = self.seconds.get(url, 0)
+            seconds = self.seconds.get(address, 0)
             if seconds == NEVER:
                 await asyncio.Event().wait()
             await asyncio.sleep(seconds)
@@ -171,8 +200,10 @@ class StubbedCrawl4ai:
             self.open_requests -= 1
         if url in self.closed_to_robots and _sent_identity(payload).check_robots_txt:
             return httpx.Response(200, json=robots_refusal(url))
-        answer = self.answers.get(url) or page_answer(url, f"Text of {url}")
-        return httpx.Response(200, json=answer)
+        answer = self.answers.get(address) or page_answer(url, f"Text of {url}")
+        if callable(answer):
+            answer = answer(url)
+        return answer if isinstance(answer, httpx.Response) else httpx.Response(200, json=answer)
 
 
 def stubbed_extractor(crawl4ai: StubbedCrawl4ai, **overrides: object) -> Crawl4aiExtractor:

@@ -246,33 +246,6 @@ def test_settle_time_is_sent_in_seconds_as_the_delay_before_the_page_is_read(
     assert waiting.payloads == plain.payloads
 
 
-@pytest.mark.parametrize(
-    "url",
-    (
-        "https://stackoverflow.com/questions/231767/what-does-yield-do",
-        "https://github.com/searxng/searxng",
-    ),
-)
-def test_permission_for_a_site_api_changes_nothing_yet(url):
-    allowed, plain = StubbedCrawl4ai(), StubbedCrawl4ai()
-
-    outcomes = [
-        anyio.run(
-            stubbed_extractor(crawl4ai).fetch,
-            [url],
-            MARKDOWN,
-            False,
-            FetchOptions(identity=FetchIdentity.REQUESTED_PAGE, allow_site_api=allow_site_api),
-        )[0]
-        for crawl4ai, allow_site_api in ((allowed, True), (plain, False))
-    ]
-
-    assert allowed.urls_by_identity() == {BROWSER: [url]}
-    assert allowed.payloads == plain.payloads
-    assert [outcome.retrieval_method for outcome in outcomes] == ["crawl4ai_browser"] * 2
-    assert outcomes[0].page == outcomes[1].page
-
-
 def test_request_id_is_forwarded_to_crawl4ai(monkeypatch):
     seen = {}
 
