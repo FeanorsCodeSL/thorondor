@@ -7,27 +7,35 @@ The language of Thorondor: the words its users, its documentation and its code s
 ### Search
 
 **Sub-query**:
-One query that the planner forms from the caller's query and that discovery sends to SearXNG as one request.
+One query that the planner forms from the caller's query and that discovery sends to the sources that are free for it.
 _Avoid_: search term (a word of the query), expanded query
 
 **Discovery**:
-Turning sub-queries into candidate URLs through SearXNG, before any page is read.
+Turning sub-queries into candidate URLs by asking sources through SearXNG, before any page is read.
 _Avoid_: search (the whole path from a query to passages), crawl (reading the pages of one site)
+
+**Source**:
+One place that discovery asks for results by its name in SearXNG, with a pause, a rest and sometimes an allowance of its own. A source is a program interface, an engine, or belongs to a topic.
+_Avoid_: provider (the service behind one or more sources), backend (SearXNG itself)
+
+**Rest**:
+The time in which a source is not asked because it refused. It grows with each refusal in a row and outlasts a restart.
+_Avoid_: pause (the short gap after every request), suspension (the rest that SearXNG itself would start), cooldown (the wait of a site crawl after a block)
 
 **Engine**:
 One public search provider that SearXNG queries.
 _Avoid_: backend (SearXNG itself), provider (a server that runs a model)
 
 **Unresponsive engine**:
-An engine that SearXNG reports as failed or suspended inside an answer that otherwise succeeds.
-_Avoid_: dead engine, missing engine
+An engine that was asked and brought nothing usable inside an answer that otherwise succeeds: SearXNG reports it as failed, or its answer was off topic.
+_Avoid_: dead engine, missing engine, resting engine (it is not asked)
 
 **Contribution**:
 One engine's report of one URL for one sub-query.
 _Avoid_: hit, vote (contributions do not change the ranking)
 
 **Discovery status**:
-Whether discovery worked: `ok`, `degraded` when an engine or a sub-query failed and results remain, or `unavailable` when none remain.
+Whether discovery worked: `ok`, `degraded` when an engine or a sub-query failed and results remain, or `unavailable` when none remain or no source could be asked.
 _Avoid_: health (the state of the process, independent of a search)
 
 **Search profile**:

@@ -55,6 +55,11 @@ The process reads these variables from its environment; the defaults are those o
 
 | Variable | Default | Purpose | Validation | Blank |
 |---|---|---|---|---|
+| `DISCOVERY_OPEN_SOURCES` | `mwmbl` | Program interfaces that every sub-query asks, by their SearXNG engine name; [Sources](../search/discovery-and-engines.md#sources) | list, lower-cased | None is asked |
+| `DISCOVERY_ENGINES` | `duckduckgo,yahoo,seznam,bing` | Search engines of which every sub-query asks at most two, by their SearXNG engine name | list, lower-cased | None is asked |
+| `DISCOVERY_ENGINE_PAUSE_S` | `10` | Shortest pause between two requests to one engine of `DISCOVERY_ENGINES`; up to 4 seconds are added at random | float, at least 0 | error |
+| `DISCOVERY_REST_S` | `3600,21600,86400` | Seconds that a source rests after its first, second and every further refusal in a row; the last value repeats | list of floats, each above 0 | error |
+| `DISCOVERY_STATE_PATH` | `/var/lib/thorondor/discovery-state.sqlite3` | SQLite file with the pauses and rests of the sources, in the `thorondor-page-cache` volume; its folder is created | none | error |
 | `DEFAULT_TOKEN_BUDGET` | `4000` | Token budget of a search without a budget or a profile | int | error |
 | `MAX_URLS` | `6` | Pages read by a search without a count or a profile | int, 1 to 20 | error |
 | `MAX_SUBQUERIES` | `3` | Sub-queries of one search | int, 1 to 8 | error |
@@ -111,7 +116,7 @@ The process reads these variables from its environment; the defaults are those o
 | `FETCH_ROUTE_DEADLINE_S` | `60` | Deadline of a whole fetch | float, above 0 | error |
 | `MAP_ROUTE_DEADLINE_S` | `90` | Deadline of a whole site map | float, above 0 | error |
 | `SITE_CRAWL_ROUTE_DEADLINE_S` | `120` | Deadline of a whole synchronous crawl | float, above 0 | error |
-| `DISCOVERY_TIMEOUT_S` | `20` | Deadline of query planning and of discovery | float, above 0 | error |
+| `DISCOVERY_TIMEOUT_S` | `30` | Deadline of query planning, and of all steps of discovery together | float, above 0 | error |
 | `CHUNK_TIMEOUT_S` | `45` | Deadline of the chunking stage; pages that were split before it are kept | float, above 0 | error |
 | `CHUNK_CONCURRENCY` | `4` | Chunk requests at once, in the whole process | int, at least 1 | error |
 | `MAX_INFLIGHT_SEARCHES` | `4` | Searches at once, in the whole process | int, at least 1 | error |

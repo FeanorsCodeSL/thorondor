@@ -1,7 +1,7 @@
 # Discovery and engines
 [Search](README.md) · [System specification](../README.md)
 
-How sub-queries become candidate URLs through SearXNG, which engines SearXNG queries, and how the answers are read and merged. Read this page before you change `searxng/settings.yml`, the SearXNG client or the merge.
+How sub-queries become candidate URLs through SearXNG: which sources are asked, how their requests are spaced, when a source rests, which answers are dropped, and how the results are read and merged. Read this page before you change `searxng/settings.yml`, the source schedule, the discovery stage, the SearXNG client or the merge.
 
 ## SearXNG
 
@@ -9,33 +9,93 @@ SearXNG runs as an unmodified upstream image under the AGPL-3.0 license. Thorond
 
 | File | Sets |
 |---|---|
-| `searxng/settings.yml` | The engines, the result formats, the listen address and port `8080` |
+| `searxng/settings.yml` | The engines, the result formats, the language, the contact address, the listen address and port `8080` |
 | `searxng/limiter.toml` | The proxies and address ranges for SearXNG's own limiter; `searxng/settings.yml` sets no `server.limiter` |
 
 `thorondor_cli/assets/searxng/` holds a copy of both files for managed projects. Both release guards fail when a copy differs.
 
-### Engines
+- `use_default_settings.engines.keep_only` lists the [sources](#sources) and `keenable`, and leaves out every other engine. An engine that is `disabled` in the stock settings stays so: SearXNG asks it when a request names it.
+- `wikipedia` runs the engine `mediawiki` with `search_type: text`, a full-text search. `language_support: true` belongs to it: SearXNG does not start without that value, because it knows languages for the name `wikipedia`.
+- `search.default_lang` and `ui.default_locale` are `en`. SearXNG translates the reasons of a failure, and the [refusal rule](#rests) reads them in English.
+- `search.suspended_times`, `search.ban_time_on_fail` and `search.max_ban_time_on_fail` are `0`, so only Thorondor decides how long a source rests.
+- `search.formats` lists `html` and `json`. The client asks for `format=json` and reads nothing else, so `json` must stay in the list.
 
-The seven enabled engines are `bing`, `brave`, `duckduckgo`, `mojeek`, `qwant`, `startpage` and `yep`. Each appears twice in `searxng/settings.yml`: `use_default_settings.engines.keep_only` keeps its stock definition and leaves out every other engine, and `engines` enables it with `disabled: false`.
+## Sources
 
-- To add a stock engine, add it to both lists.
-- To add an engine that needs an API key, configure it in the same file. No code changes.
-- Repeat the change in `thorondor_cli/assets/searxng/settings.yml`.
+A source is one SearXNG engine that Thorondor asks by name. `configured_sources` in `orchestrator/source_schedule.py` builds the list:
 
-### Result format
+| Group | Sources | Asked for | Pause | Allowance |
+|---|---|---|---|---|
+| `open`, a program interface | `DISCOVERY_OPEN_SOURCES`: `mwmbl` | Every sub-query | 1 s | `mwmbl` 1,000 requests in 30 days, `keenable` 1,000 in an hour |
+| `engine` | `DISCOVERY_ENGINES`: `duckduckgo`, `yahoo`, `seznam`, `bing` | Every sub-query: at most two, those that were asked least recently first | `DISCOVERY_ENGINE_PAUSE_S`, plus up to 4 s at random | None |
+| `code` | `stackoverflow`, `github`, `mdn` | The topic `code` | 6 s | `stackoverflow` 300 requests in a day |
+| `science` | `arxiv`, `wikipedia` | The topic `science` | 3 s | None |
 
-`search.formats` lists `html` and `json`. The client asks for `format=json` and reads nothing else, so `json` must stay in the list.
+- No source needs a key. `keenable` works without one and is off, because its terms are the operator's decision ([0103](../../adr/0103-api-backed-engines-are-the-operators-choice.md)). To use it, add it to `DISCOVERY_OPEN_SOURCES`.
+- To add another engine, add it to `keep_only`, or define it under `engines` with its key, in `searxng/settings.yml` and its copy, and name it in `DISCOVERY_OPEN_SOURCES` or `DISCOVERY_ENGINES`. No code changes.
+- A name in both lists belongs to the first group of the table that has it.
+- `discover` takes the topic as an argument, `general` by default. No entry point passes another one.
+
+## Schedule
+
+`SourceSchedule` in `orchestrator/source_schedule.py` decides which sources a request asks. A caller reserves sources before the request and releases them after it.
+
+- A source is free when no request to its provider is open, the pause of the provider is over, the source does not rest and its allowance is not used up.
+- A provider is the service behind a source. A source without a `provider` of its own is its own provider; two sources with one `provider` share the open request and the pause, and rest separately.
+- The pause runs from the end of a request to the start of the next one, and has the length of the source that asked last.
+- `reserve` returns every free program interface and topic source and at most two free engines, at once. When none is free, it waits for the first one that becomes free, and returns nothing when that cannot happen in time.
+- A reservation expires after `DISCOVERY_TIMEOUT_S`, and the pause follows it. So a process that stopped during a request blocks no source for longer.
+
+### Rests
+
+| Answer of a source | Effect |
+|---|---|
+| A reason that contains `CAPTCHA`, `too many requests` or `access denied` | A refusal: the source rests for the first value of `DISCOVERY_REST_S`, after a second refusal in a row for the second, and from the third on for the third |
+| A timeout | None |
+| Any other failure | The third in a row counts as one refusal |
+| No failure, with or without results | Ends both rows |
+| None, because SearXNG failed or the deadline came first | None |
+
+### State
+
+The schedule keeps its state in the SQLite database `DISCOVERY_STATE_PATH`, one row per source: the reservation and its end, the last request, the end of the pause and of the rest, the refusals and failures in a row, and the requests of the allowance period. It holds no query and no result.
+
+- Each change is one write transaction, so several processes on one file never ask one provider at the same time, and a restarted service continues with the same rests.
+- A state that cannot be read is replaced by an empty one, with a warning.
+- A state that cannot be written is kept in memory until the process ends, with a warning.
 
 ## Flow
 
-1. `_discover_results` in `orchestrator/pipeline.py` starts one attempt per [sub-query](query-planning.md), all at the same time, each limited by `DISCOVERY_TIMEOUT_S`.
-2. `SearxngDiscovery` in `orchestrator/clients/searxng_client.py` sends `GET {SEARXNG_URL}/search` with `q`, `format=json`, and `time_range` when the request has `freshness`. It adds the constant header `X-Real-IP: 127.0.0.1`, the request ID, and `SEARXNG_API_KEY` as a bearer token when that variable has a value.
-3. It reads each result's URL, title, snippet, score, publication date, engines and engine positions, and the list `unresponsive_engines`.
-4. `stats.subquery_diagnostics` records one entry per attempt. A failed attempt does not discard the results of the others.
-5. `stats.engine_contributions` counts the reported results per engine before the merge, for at most 32 engines.
-6. `merge_dedup` in `orchestrator/merge.py` joins the result sets. `stats.urls_discovered` counts the merged URLs.
+`discover` in `orchestrator/discovery_stage.py` runs three steps under the one deadline `DISCOVERY_TIMEOUT_S`, and keeps every result that arrived before it:
 
-[Degraded modes](degraded-modes.md#discovery) states what a failed attempt or engine does to the response.
+1. Each [sub-query](query-planning.md) asks its free sources, all sub-queries at the same time. A sub-query waits only while none of its sources is free.
+2. With too few URLs, the caller's query goes to the next two free engines, without those that got exactly this query in step 1. The step needs more than one second of remaining time.
+3. With still too few, a backup source is asked once. While it is not resting, steps 1 and 2 end 10 seconds before the deadline. `discover` takes the backup as an argument, and no caller passes one.
+
+Too few means fewer than five different URLs, or fewer than `max_urls` when that is smaller, that pass the URL check, the operator's domain lists and the domains of the request.
+
+One request of steps 1 and 2 is:
+
+1. `SearxngDiscovery` in `orchestrator/clients/searxng_client.py` reads `GET {SEARXNG_URL}/config`. Only names that it lists are asked, because SearXNG asks all its general engines when it knows none of the names. With `freshness`, only sources with `time_range_support` are asked, because SearXNG skips the others without a report. A configured source that is missing is [logged](../agent-interface/logging-and-request-ids.md) once.
+2. The schedule reserves the sources. `/config` is read again, because the reservation can wait; a source that is missing by then is released.
+3. `GET {SEARXNG_URL}/search` carries `q`, `format=json`, `engines` with the names, and `time_range` with `freshness`. It has the constant header `X-Real-IP: 127.0.0.1`, the request ID, and `SEARXNG_API_KEY` as a bearer token when that variable has a value. The marks `!`, `:` and `<` at the start of a word are left out of `q`, because SearXNG reads them as commands that change the engines, the language or the time limit.
+4. The client reads each result's URL, title, snippet, score, publication date, engines and engine positions, and the list `unresponsive_engines`. It drops an engine that was not asked, and a result that no asked engine contributed.
+5. The sources are released with the failures that SearXNG names for them.
+
+`stats.subquery_diagnostics` records one entry per request of a step, and `stats.engine_contributions` counts the reported results per engine before the merge, for at most 32 engines. `stats.urls_discovered` counts the merged URLs. [Degraded modes](degraded-modes.md#discovery) states what a failed request or source does to the response.
+
+[Site crawl](../site-crawl/site-map.md) uses `ask_sources`, one request of step 1, to add URLs of one host.
+
+## Off-topic answers
+
+An engine can answer with unrelated pages instead of refusing. The results of each source are compared with the sub-query that it got:
+
+- The results of a source are those that list it as a contributing engine, in its own order. The first ten count.
+- The words of the sub-query with four or more letters are searched in title, snippet and URL, without case and accents. A result matches when it has one of them.
+- An answer of at least five results with fewer than two matches is off topic. A result that only off-topic sources contributed is dropped, and `stats.unresponsive_engines` names each such source with the reason `off_topic`. The source does not rest.
+- Nothing is dropped when the sub-query has no such word, or when every source that was asked is off topic. Words of a script without upper and lower case do not count, because such a script can write a sentence without spaces.
+
+An answer about a single word of the question matches, so it is not off topic.
 
 ## Merge
 
@@ -46,23 +106,26 @@ The seven enabled engines are `bing`, `brave`, `duckduckgo`, `mojeek`, `qwant`, 
 ## Limits
 
 - SearXNG's score is used as it is. A score that is missing, zero or negative becomes `1 / position` in the result list.
-- A result without a URL is dropped. A malformed field makes the whole attempt fail with `malformed_response`; an invalid engine position becomes unknown instead.
+- A result without a URL is dropped. A malformed field makes the whole request fail with `malformed_response`; an invalid engine position becomes unknown instead.
 - Each result keeps at most 16 engines and 16 positions.
-- SearXNG chooses and calls the engines. Thorondor has no engine adapter and reports no latency per engine; `elapsed_ms` of an attempt covers the whole SearXNG request.
-- The text of each sub-query reaches the public search engines that SearXNG queries.
-- Language, category and safe search are SearXNG defaults; `searxng/settings.yml` does not set them.
+- SearXNG calls the engines. Thorondor has no engine adapter and reports no latency per engine; `elapsed_ms` of a diagnostic covers the wait for a source and the whole SearXNG request.
+- The text of each sub-query reaches the public search engines that are asked.
+- Category and safe search are SearXNG defaults; `searxng/settings.yml` does not set them.
 - The bundled SearXNG has no authentication. `SEARXNG_API_KEY` serves an instance behind an authenticating proxy.
 
-[Site crawl](../site-crawl/README.md) uses the same client to add URLs of one host. [URL safety](../url-safety/README.md) owns the network that SearXNG uses, and [Deployment](../deployment/README.md) the image, the mount and `SEARXNG_SECRET`.
+[URL safety](../url-safety/README.md) owns the network that SearXNG uses, and [Deployment](../deployment/README.md) the variables, the image, the mount and `SEARXNG_SECRET`.
 
 ## Decision
 
 - [SearXNG runs unmodified behind an HTTP interface](../../adr/0100-searxng-runs-unmodified.md)
 - [SearXNG serves its results as JSON](../../adr/0101-searxng-serves-json.md)
-- [SearXNG queries seven engines](../../adr/0102-searxng-queries-seven-engines.md)
 - [API-backed engines are the operator's choice](../../adr/0103-api-backed-engines-are-the-operators-choice.md)
 - [Search engines are reached only through SearXNG](../../adr/0104-engines-are-reached-only-through-searxng.md)
 - [SearXNG requests carry a loopback client address](../../adr/0106-searxng-requests-carry-a-loopback-client-address.md)
 - [The SearXNG limiter passes the container address range](../../adr/0107-the-searxng-limiter-passes-the-container-range.md)
 - [A missing score becomes a rank score](../../adr/0111-a-missing-score-becomes-a-rank-score.md)
 - [The merge keeps the best upstream score](../../adr/0112-the-merge-keeps-the-best-upstream-score.md)
+- [Search asks program interfaces and four engines without a key](../../adr/0141-search-asks-program-interfaces-and-four-engines.md)
+- [Requests to a source are spaced, and a refusal starts a growing rest](../../adr/0142-requests-are-spaced-and-refusals-start-growing-rests.md)
+- [Off-topic answers are dropped](../../adr/0143-off-topic-answers-are-dropped.md)
+- [The caller names the topic](../../adr/0145-the-caller-names-the-topic.md)

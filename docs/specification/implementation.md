@@ -5,6 +5,8 @@ Source path → owning capability. `KB-MAP` fails when a path that a `source_are
 | Source path | Capability |
 |---|---|
 | `orchestrator/pipeline.py` | [Search](search/README.md) |
+| `orchestrator/discovery_stage.py` | [Search](search/README.md) |
+| `orchestrator/source_schedule.py` | [Search](search/README.md) |
 | `orchestrator/merge.py` | [Search](search/README.md) |
 | `orchestrator/normalize.py` | [Search](search/README.md) |
 | `orchestrator/selection.py` | [Search](search/README.md) |

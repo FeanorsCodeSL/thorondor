@@ -23,7 +23,7 @@ Other capabilities own what the stack does: [URL safety](../url-safety/README.md
 - [Model servers](model-servers.md): every model is an HTTP endpoint that the operator configures. The llama.cpp profile needs two local model files.
 - [Production slice](production-slice.md): published images only, no host port, and the model servers on an external network.
 - [Images and releases](images-and-releases.md): third-party images are pinned by digest, and a version tag publishes the three first-party images.
-- [Upgrades](upgrades.md): new keys first, then images. Newer images and packages arrive as a weekly pull request that a person accepts. A database written by a newer version is refused.
+- [Upgrades](upgrades.md): new keys first, then images. Newer images and packages arrive as a weekly pull request that a person accepts. A page cache or a job database written by a newer version is refused.
 - [Troubleshooting](troubleshooting.md): the usual reasons a stack does not start or a search is degraded.
 
 ## Where to change it
@@ -43,7 +43,7 @@ Other capabilities own what the stack does: [URL safety](../url-safety/README.md
 
 | Behavior | Implementation | Tests |
 |---|---|---|
-| [Configuration](configuration.md) | `orchestrator/settings.py`, `semantic-chunking-service/chunking/settings.py`, `ssrf-proxy/proxy.py` | `orchestrator/tests/test_settings.py`, `semantic-chunking-service/tests/test_settings.py`, `orchestrator/tests/test_ssrf_proxy.py` |
+| [Configuration](configuration.md) | `orchestrator/settings.py`, `semantic-chunking-service/chunking/settings.py`, `ssrf-proxy/proxy.py` | `orchestrator/tests/test_settings.py`, `orchestrator/tests/test_discovery_configuration.py`, `semantic-chunking-service/tests/test_settings.py`, `orchestrator/tests/test_ssrf_proxy.py` |
 | [Compose stacks](compose-stacks.md) | `docker-compose.yml`, `docker-compose.llamacpp.yml`, `orchestrator/Dockerfile` | `orchestrator/tests/test_settings.py`, `orchestrator/tests/test_compose_egress.py`, and the Compose renders of the [Gate 1 commands](../../agents/verify.md#gate-1-deterministic-checks-reference) |
 | [Production slice](production-slice.md) | `docker-compose.production.yml`, `.env.production.example` | The same, and the release guard |
 | [Model servers](model-servers.md) | `orchestrator/clients/reranker_client.py`, `semantic-chunking-service/chunking/embedding_function.py` | `orchestrator/tests/test_reranker_client.py`, `semantic-chunking-service/tests/test_embedding_function.py`, `thorondor_cli/tests/test_models.py` |
@@ -63,6 +63,8 @@ Other capabilities own what the stack does: [URL safety](../url-safety/README.md
 | The egress proxy does not start without its configuration | Start it without the `PROXY_*` variables | `test_missing_proxy_config_raises_before_start` in `orchestrator/tests/test_ssrf_proxy.py` |
 | Crawl4AI runs from a digest, with its container limits | Run the release guard | `test_requires_digest_pinned_crawl4ai_image` and `test_requires_upstream_container_hardening` in `orchestrator/tests/test_compose_egress.py` |
 | An update proposal changes every copy of an image digest | Run `scripts/propose_updates.py update` on a copy with an old digest and search for it | `test_every_copy_of_a_digest_changes_together` in `thorondor_cli/tests/test_propose_updates.py` |
+| Every copy of the SearXNG image names the same digest | Search for `searxng/searxng@` in the Compose files and templates | `test_every_copy_of_the_searxng_image_names_the_same_digest` in `orchestrator/tests/test_discovery_configuration.py` |
+| The shipped sources, pauses and rests are the designed ones | Load the settings from `.env.example` | `test_shipped_discovery_settings_are_the_designed_ones` in `orchestrator/tests/test_settings.py` |
 | A model file with another SHA-256 is not installed | Run `thorondor download-models` against a changed file | `test_download_model_rejects_checksum_mismatch_without_installing_file` in `thorondor_cli/tests/test_models.py` |
 | The orchestrator refuses a database from a newer version | Raise the schema version in the file and start it | `test_sqlite_cache_initializes_schema_and_rejects_future_version` in `orchestrator/tests/test_page_cache.py`, `test_future_job_schema_fails_closed_without_quarantine` in `orchestrator/tests/test_crawl_jobs.py` |
 
