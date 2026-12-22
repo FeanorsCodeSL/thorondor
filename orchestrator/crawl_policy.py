@@ -5,7 +5,7 @@ from pathlib import PurePosixPath
 from typing import Literal
 from urllib.parse import urldefrag, urljoin, urlsplit, urlunsplit
 
-from .models import MAX_SITE_URL_BYTES
+from .models import MAX_SITE_URL_BYTES, QueryPolicy
 from .normalize import canonical_host
 from .url_identity import dedup_key_for
 
@@ -19,7 +19,6 @@ CrawlState = Literal[
     "failed",
     "cancelled",
 ]
-QueryPolicy = Literal["preserve", "strip", "exclude"]
 
 
 def _within_url_limit(value: str) -> bool:

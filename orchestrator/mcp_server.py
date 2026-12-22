@@ -30,11 +30,15 @@ from .models import (
     CrawlRequest,
     FetchRequest,
     MapRequest,
+    QueryPolicy,
     SearchRequest,
+    SitemapPolicy,
 )
 from .pipeline import SearchDependencyUnavailable, run_search
 from .resource_policy import CapacityUnavailable, RouteDeadlineExceeded
 from .site_pipeline import run_crawl, run_map
+
+PathPatterns = list[str]
 
 DEFAULT_MCP_ALLOWED_HOSTS = (
     "127.0.0.1:*",
@@ -229,15 +233,15 @@ async def web_fetch(
 
 async def web_map(
     url: str,
-    sitemap: Literal["include", "only", "skip"] | None = None,
+    sitemap: SitemapPolicy | None = None,
     max_depth: int | None = None,
     max_pages: int | None = None,
     max_discovered_urls: int | None = None,
     include_parent_paths: bool | None = None,
     include_subdomains: bool | None = None,
-    include_paths: list[str] | None = None,
-    exclude_paths: list[str] | None = None,
-    query_parameters: Literal["preserve", "strip", "exclude"] | None = None,
+    include_paths: PathPatterns | None = None,
+    exclude_paths: PathPatterns | None = None,
+    query_parameters: QueryPolicy | None = None,
     allowed_file_extensions: list[str] | None = None,
     include_search: bool | None = None,
 ) -> dict:
@@ -273,15 +277,15 @@ async def web_map(
 
 async def web_crawl(
     url: str,
-    sitemap: Literal["include", "only", "skip"] | None = None,
+    sitemap: SitemapPolicy | None = None,
     max_depth: int | None = None,
     max_pages: int | None = None,
     max_discovered_urls: int | None = None,
     include_parent_paths: bool | None = None,
     include_subdomains: bool | None = None,
-    include_paths: list[str] | None = None,
-    exclude_paths: list[str] | None = None,
-    query_parameters: Literal["preserve", "strip", "exclude"] | None = None,
+    include_paths: PathPatterns | None = None,
+    exclude_paths: PathPatterns | None = None,
+    query_parameters: QueryPolicy | None = None,
     allowed_file_extensions: list[str] | None = None,
     include_search: bool | None = None,
     capabilities: list[FetchCapability] | None = None,

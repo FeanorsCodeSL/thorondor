@@ -396,6 +396,37 @@ class PageDiff(BaseModel):
     changed_sections: list[str] = Field(default_factory=list, max_length=MAX_DIFF_OUTPUT_LINES)
 
 
+def _validate_requested_content(
+    capabilities: list[FetchCapability],
+    structured_formats: list[StructuredFormat],
+    extraction_schema: dict[str, object] | None,
+) -> None:
+    if len(capabilities) != len(set(capabilities)):
+        raise ValueError("capabilities must not contain duplicates")
+    if len(structured_formats) != len(set(structured_formats)):
+        raise ValueError("structured_formats must not contain duplicates")
+    required: dict[StructuredFormat, FetchCapability] = {
+        "links": "links",
+        "tables": "markdown",
+        "json_ld": "metadata",
+        "json_schema": "markdown",
+    }
+    for format_name in structured_formats:
+        if required[format_name] not in capabilities:
+            raise ValueError(
+                f"structured format {format_name} requires "
+                f"the {required[format_name]} capability"
+            )
+    if ("json_schema" in structured_formats) != (extraction_schema is not None):
+        raise ValueError(
+            "json_schema structured format and extraction_schema must be supplied together"
+        )
+    if extraction_schema is not None:
+        from .schema_contract import validate_extraction_schema
+
+        validate_extraction_schema(extraction_schema)
+
+
 class FetchRequest(BaseModel):
     model_config = ConfigDict(json_schema_extra={"x-resource-policy": RESOURCE_POLICY_SUMMARY})
 
@@ -421,34 +452,13 @@ class FetchRequest(BaseModel):
     def validate_unique_values(self) -> "FetchRequest":
         if len(self.urls) != len(set(self.urls)):
             raise ValueError("urls must not contain duplicates")
-        if len(self.capabilities) != len(set(self.capabilities)):
-            raise ValueError("capabilities must not contain duplicates")
-        if len(self.structured_formats) != len(set(self.structured_formats)):
-            raise ValueError("structured_formats must not contain duplicates")
-        required = {
-            "links": "links",
-            "tables": "markdown",
-            "json_ld": "metadata",
-            "json_schema": "markdown",
-        }
-        for format_name in self.structured_formats:
-            if required[format_name] not in self.capabilities:
-                raise ValueError(
-                    f"structured format {format_name} requires "
-                    f"the {required[format_name]} capability"
-                )
-        if ("json_schema" in self.structured_formats) != (self.extraction_schema is not None):
-            raise ValueError(
-                "json_schema structured format and extraction_schema must be supplied together"
-            )
-        if self.extraction_schema is not None:
-            from .schema_contract import validate_extraction_schema
-
-            validate_extraction_schema(self.extraction_schema)
-            if len(self.urls) > MAX_EXTRACTION_URLS:
-                raise ValueError(
-                    f"json_schema fetch urls must not exceed {MAX_EXTRACTION_URLS}"
-                )
+        _validate_requested_content(
+            self.capabilities,
+            self.structured_formats,
+            self.extraction_schema,
+        )
+        if self.extraction_schema is not None and len(self.urls) > MAX_EXTRACTION_URLS:
+            raise ValueError(f"json_schema fetch urls must not exceed {MAX_EXTRACTION_URLS}")
         return self
 
 
@@ -505,6 +515,8 @@ class FetchResponse(BaseModel):
     schema_version: Literal["thorondor.fetch.v1"] = "thorondor.fetch.v1"
 
 
+SitemapPolicy = Literal["include", "only", "skip"]
+QueryPolicy = Literal["preserve", "strip", "exclude"]
 SiteSource = Literal["seed", "sitemap", "link", "search"]
 SiteState = Literal[
     "discovered",
@@ -538,7 +550,7 @@ class SiteRequest(BaseModel):
     model_config = ConfigDict(json_schema_extra={"x-resource-policy": RESOURCE_POLICY_SUMMARY})
 
     url: str = Field(min_length=1, max_length=MAX_SITE_URL_BYTES)
-    sitemap: Literal["include", "only", "skip"] = "include"
+    sitemap: SitemapPolicy = "include"
     max_depth: int = Field(default=2, ge=0, le=MAX_SITE_DEPTH)
     max_pages: int = Field(default=10, ge=1, le=MAX_SITE_PAGES)
     max_discovered_urls: int = Field(
@@ -560,7 +572,7 @@ class SiteRequest(BaseModel):
         default_factory=list,
         max_length=MAX_SITE_PATTERNS,
     )
-    query_parameters: Literal["preserve", "strip", "exclude"] = "preserve"
+    query_parameters: QueryPolicy = "preserve"
     allowed_file_extensions: list[str] = Field(
         default_factory=lambda: list(DEFAULT_SITE_EXTENSIONS),
         min_length=1,
@@ -611,34 +623,13 @@ class CrawlRequest(SiteRequest):
 
     @model_validator(mode="after")
     def validate_crawl_capabilities(self) -> "CrawlRequest":
-        if len(self.capabilities) != len(set(self.capabilities)):
-            raise ValueError("capabilities must not contain duplicates")
-        if len(self.structured_formats) != len(set(self.structured_formats)):
-            raise ValueError("structured_formats must not contain duplicates")
-        required = {
-            "links": "links",
-            "tables": "markdown",
-            "json_ld": "metadata",
-            "json_schema": "markdown",
-        }
-        for format_name in self.structured_formats:
-            if required[format_name] not in self.capabilities:
-                raise ValueError(
-                    f"structured format {format_name} requires "
-                    f"the {required[format_name]} capability"
-                )
-        if ("json_schema" in self.structured_formats) != (self.extraction_schema is not None):
-            raise ValueError(
-                "json_schema structured format and extraction_schema must be supplied together"
-            )
-        if self.extraction_schema is not None:
-            from .schema_contract import validate_extraction_schema
-
-            validate_extraction_schema(self.extraction_schema)
-            if self.max_pages > MAX_EXTRACTION_URLS:
-                raise ValueError(
-                    f"json_schema crawl max_pages must not exceed {MAX_EXTRACTION_URLS}"
-                )
+        _validate_requested_content(
+            self.capabilities,
+            self.structured_formats,
+            self.extraction_schema,
+        )
+        if self.extraction_schema is not None and self.max_pages > MAX_EXTRACTION_URLS:
+            raise ValueError(f"json_schema crawl max_pages must not exceed {MAX_EXTRACTION_URLS}")
         return self
 
 
