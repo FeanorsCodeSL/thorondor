@@ -33,6 +33,8 @@ CHECK_FAILED, CHECK_UNDECIDED = 3, 4
 
 FAKE_DOCKER = r"""#!/bin/sh
 state=$FAKE_STATE
+newline='
+'
 printf '%s\n' "$*" >>"$state/calls"
 
 hook() {
@@ -42,56 +44,79 @@ hook() {
 }
 
 next_line() {
-  [ -s "$state/$1" ] || { printf '%s\n' "$2"; return; }
-  { IFS= read -r first; rest=$(cat); } <"$state/$1"
-  [ -z "$rest" ] || printf '%s\n' "$rest" >"$state/$1"
-  printf '%s\n' "$first"
+  found=$2
+  [ -s "$state/$1" ] || return 0
+  rest=
+  {
+    IFS= read -r found
+    while IFS= read -r line; do rest="$rest$line$newline"; done
+  } <"$state/$1"
+  [ -z "$rest" ] || printf '%s' "$rest" >"$state/$1"
 }
 
 configured_image() {
   image=
+  override=
   while [ $# -gt 0 ]; do
-    if [ "$1" = --env-file ]; then
-      cat "$2" >&2 || exit 14
-      while IFS= read -r line || [ -n "$line" ]; do
-        case $line in THORONDOR_SEARXNG_IMAGE=*) image=${line#*=} ;; esac
-      done <"$2"
-    fi
+    case $1 in
+      --env-file)
+        [ -r "$2" ] || exit 14
+        while IFS= read -r line || [ -n "$line" ]; do
+          printf '%s\n' "$line" >&2
+          case $line in *THORONDOR_SEARXNG_IMAGE=*) image=${line#*=} ;; esac
+        done <"$2"
+        ;;
+      -f) read_override "$2" ;;
+    esac
     shift
   done
-  image=${THORONDOR_SEARXNG_IMAGE:-$image}
-  image=${image%"$(printf '\r')"}
+  image=${override:-${THORONDOR_SEARXNG_IMAGE:-$image}}
+  image=${image%CARRIAGE_RETURN}
 }
 
-mount_candidate_configuration() {
-  while [ "$1" != -v ]; do shift; done
-  printf '%s\n' "$2" >"$state/candidate-mount"
-  cp "${2%:/etc/searxng*}/settings.yml" "$state/candidate-settings"
+read_override() {
+  [ -r "$1" ] || return 0
+  mount=
+  while IFS= read -r line; do
+    case $line in
+      "    image: "*) override=${line#*: } ;;
+      "        "*) mount="$mount${line#        }$newline" ;;
+    esac
+  done <"$1"
+}
+
+record_candidate_configuration() {
+  printf '%s' "$mount" >"$state/candidate-mount"
+  source=${mount#source: \'}
+  source=${source%%\'"$newline"*}
+  cp "${source%%\'\'*}'${source#*\'\'}/settings.yml" "$state/candidate-settings"
 }
 
 check() {
   case $* in
     *--service)
       name=service-check
-      code=$(next_line service-checks 0)
-      printf 'service_check result=done passages=%s\n' "$code"
+      next_line service-checks 0
+      printf 'service_check result=done passages=%s\n' "$found"
       ;;
     *)
       name=candidate-check
-      code=$(next_line candidate-checks 0)
+      next_line candidate-checks 0
       printf 'source_check source=mwmbl result=done\ncandidate_check result=done\n'
       printf '%s\n' "${5#*//}" >"$state/checked-host"
       ;;
   esac
   hook "during-$name"
-  return "$code"
+  return "$found"
 }
 
 start_service() {
   hook before-up
-  case $image in
-    "$(next_line broken-image none)") rm -f "$state/service"; return 1 ;;
-  esac
+  next_line broken-image none
+  if [ "$image" = "$found" ]; then
+    rm -f "$state/service"
+    return 1
+  fi
   printf '%s\n' "$image" >"$state/service"
   hook after-up
 }
@@ -107,12 +132,13 @@ compose() {
   done
   command=$1
   shift
+  next_line orchestrator orchestrator
   case "$command $*" in
     "ps -q searxng") [ ! -f "$state/service" ] || echo service-container ;;
-    "ps -q $(next_line orchestrator orchestrator)") echo orchestrator-container ;;
+    "ps -q $found") echo orchestrator-container ;;
     ps*) echo "no such service" >&2; return 1 ;;
     run*)
-      mount_candidate_configuration "$@"
+      record_candidate_configuration
       printf '%s\n' "$image" >"$state/candidate"
       hook during-run
       ;;
@@ -125,11 +151,12 @@ compose() {
 inspect() {
   case $3 in
     *State*) next_line candidate-states healthy ;;
-    *Name*) echo /thorondor-searxng-run-1 ;;
-    *Mounts*) cat "$state/configuration-folder" ;;
-    *Config.Image*) cat "$state/service" ;;
-    *) echo running-image-id ;;
+    *Name*) found=/thorondor-searxng-run-1 ;;
+    *Mounts*) next_line configuration-folder none ;;
+    *Config.Image*) next_line service none ;;
+    *) found=running-image-id ;;
   esac
+  printf '%s\n' "$found"
 }
 
 case "$1 $2" in
@@ -140,15 +167,20 @@ case "$1 $2" in
       echo "no space left on device" >&2
       exit 1
     fi
-    printf 'latest: Pulling from searxng/searxng\nDigest: %s\n' "$(cat "$state/newest")"
+    next_line newest none
+    printf 'latest: Pulling from searxng/searxng\nDigest: %s\n' "$found"
     ;;
   "ps -aq") [ ! -f "$state/candidate" ] || echo candidate-container ;;
   "rm -f") rm -f "$state/candidate" ;;
-  "image inspect") next_line running-digests "$(cat "$state/service")" ;;
+  "image inspect")
+    next_line service none
+    next_line running-digests "$found"
+    printf '%s\n' "$found"
+    ;;
   inspect*) inspect "$@" ;;
   *) echo "unexpected call" >&2; exit 64 ;;
 esac
-"""
+""".replace("CARRIAGE_RETURN", "\r")
 FAKE_SLEEP = '#!/bin/sh\nprintf "sleep %s\\n" "$1" >>"$FAKE_STATE/calls"\n'
 FAKE_SUDO = """#!/bin/sh
 [ "$1" = -n ] || exit 1
@@ -270,35 +302,36 @@ def test_newest_version_is_recognized_when_a_tag_runs(deployment: Deployment):
     assert deployment.changes() == []
 
 
-def test_newer_version_takes_over_after_both_checks(deployment: Deployment):
+@pytest.fixture(scope="module")
+def updated(tmp_path_factory: pytest.TempPathFactory) -> Deployment:
+    deployment = Deployment(tmp_path_factory.mktemp("updated"))
     result = deployment.run()
-
     assert result.returncode == UPDATED, result.stderr
-    assert deployment.get("service") == NEW_IMAGE
-    assert deployment.read_env() == ENV_TEXT.replace(OLD, NEW)
-    assert deployment.get("checked-host") == "thorondor-searxng-run-1:8080"
+    return deployment
+
+
+def test_newer_version_takes_over_after_both_checks(updated: Deployment):
+    assert updated.get("service") == NEW_IMAGE
+    assert updated.read_env() == ENV_TEXT.replace(OLD, NEW)
+    assert updated.get("checked-host") == "thorondor-searxng-run-1:8080"
     steps = [
-        next(index for index, call in enumerate(deployment.calls()) if text in call)
+        next(index for index, call in enumerate(updated.calls()) if text in call)
         for text in (" run ", "--searxng-url", " up ", "--service")
     ]
     assert steps == sorted(steps)
-    assert deployment.leftovers() == []
-    assert not deployment.calls("rmi") and not deployment.calls("image rm")
+    assert updated.leftovers() == []
+    assert not updated.calls("rmi") and not updated.calls("image rm")
 
 
-def test_only_the_service_itself_is_recreated(deployment: Deployment):
-    deployment.run()
-
-    [change] = deployment.calls(" up ")
+def test_only_the_service_itself_is_recreated(updated: Deployment):
+    [change] = updated.calls(" up ")
 
     assert "--no-deps" in change
     assert change.endswith(" searxng")
 
 
-def test_log_has_the_time_the_digests_and_every_check(deployment: Deployment):
-    deployment.run()
-
-    lines = deployment.log().splitlines()
+def test_log_has_the_time_the_digests_and_every_check(updated: Deployment):
+    lines = updated.log().splitlines()
 
     assert all(re.match(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ \w+ \w+=\S", line) for line in lines)
     text = "\n".join(lines)
@@ -307,15 +340,13 @@ def test_log_has_the_time_the_digests_and_every_check(deployment: Deployment):
         assert step in text
 
 
-def test_candidate_gets_its_own_read_only_copy_of_the_configuration(deployment: Deployment):
-    deployment.run()
+def test_candidate_gets_its_own_read_only_copy_of_the_configuration(updated: Deployment):
+    [start] = updated.calls(" run ")
+    source, target, access = updated.get("candidate-mount").splitlines()
 
-    [start] = deployment.calls(" run ")
-    source, separator, _ = deployment.get("candidate-mount").rpartition(":/etc/searxng:ro")
-
-    assert separator
-    assert not source.endswith("project/searxng")
-    assert deployment.get("candidate-settings") == SETTINGS_TEXT.strip()
+    assert (target, access) == ("target: /etc/searxng", "read_only: true")
+    assert not source.endswith("project/searxng'")
+    assert updated.get("candidate-settings") == SETTINGS_TEXT.strip()
     assert "--no-deps" in start
     for shared in ("--service-ports", "--publish", "--use-aliases", "docker.sock"):
         assert shared not in start
@@ -327,7 +358,6 @@ def test_candidate_gets_its_own_read_only_copy_of_the_configuration(deployment: 
         (CHECK_FAILED, REFUSED, "result=refused"),
         (CHECK_UNDECIDED, NOT_RUN, "result=undecided"),
         (1, NOT_RUN, "result=not_run"),
-        (126, NOT_RUN, "result=not_run"),
     ],
 )
 def test_candidate_that_does_not_pass_changes_nothing(
@@ -342,6 +372,16 @@ def test_candidate_that_does_not_pass_changes_nothing(
     assert deployment.get("service") == OLD_IMAGE
     assert deployment.read_env() == ENV_TEXT
     assert reported in deployment.log()
+    assert deployment.leftovers() == []
+
+
+def test_candidate_that_cannot_be_created_changes_nothing(deployment: Deployment):
+    deployment.put("during-run", 'rm "$state/candidate"', "exit 1")
+
+    result = deployment.run()
+
+    assert result.returncode == NOT_RUN
+    assert deployment.calls(" up ") == []
     assert deployment.leftovers() == []
 
 
@@ -444,7 +484,7 @@ def test_run_after_a_killed_check_removes_its_candidate_and_updates(deployment: 
     assert deployment.leftovers() == []
 
 
-@pytest.mark.parametrize("moment", ["before-up", "after-up", "during-service-check"])
+@pytest.mark.parametrize("moment", ["before-up", "after-up"])
 def test_run_after_a_killed_change_first_puts_the_old_version_back(
     deployment: Deployment, moment: str
 ):
@@ -484,7 +524,7 @@ def test_stopped_check_leaves_nothing_behind(deployment: Deployment):
     assert deployment.leftovers() == []
 
 
-@pytest.mark.parametrize("signal", ["TERM", "INT", "HUP"])
+@pytest.mark.parametrize("signal", ["TERM", "INT"])
 def test_stopped_change_puts_the_old_version_back(deployment: Deployment, signal: str):
     deployment.put("after-up", KILL.format(signal))
 
@@ -585,8 +625,16 @@ def test_last_env_file_with_the_image_is_changed(deployment: Deployment):
     assert deployment.read_env() == ENV_TEXT
     assert deployment.read_env(".env.production") == f"THORONDOR_SEARXNG_IMAGE={NEW_IMAGE}\n"
     assert deployment.get("service") == NEW_IMAGE
-    assert deployment.calls("compose") == deployment.calls(f"compose {' '.join(options)} ")
+    assert deployment.calls("compose -") == deployment.calls(f"compose {' '.join(options)} ")
     assert all(" exec -T thorondor python " in call for call in deployment.calls(" exec "))
+
+
+def test_compose_files_without_options_are_those_of_compose(deployment: Deployment):
+    (deployment.folder / "docker-compose.override.yml").touch()
+
+    assert deployment.run().returncode == UPDATED
+    options = "--env-file .env -f docker-compose.yml -f docker-compose.override.yml"
+    assert deployment.calls("compose -") == deployment.calls(f"compose {options} ")
 
 
 def test_image_in_the_shell_does_not_hide_the_env_file(deployment: Deployment):

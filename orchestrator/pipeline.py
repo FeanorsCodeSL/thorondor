@@ -64,6 +64,7 @@ from .politeness import HostPoliteness
 from .resource_policy import ResourcePolicy, RouteDeadlineExceeded, RuntimeAdmission
 from .robots_policy import RobotsCache
 from .selection import SelectionDecision, domain_lists
+from .source_schedule import SourceSchedule, configured_sources
 from .types import (
     DiscoveryResult,
     DocumentMetadata,
@@ -921,6 +922,19 @@ async def run_search(req: SearchRequest, deps: PipelineDeps) -> SearchResponse:
             raise RouteDeadlineExceeded("search") from exc
 
 
+def build_source_schedule(settings) -> SourceSchedule:
+    return SourceSchedule(
+        settings.discovery_state_path,
+        configured_sources(
+            settings.discovery_open_sources,
+            settings.discovery_engines,
+            settings.discovery_engine_pause_s,
+        ),
+        rest_s=settings.discovery_rest_s,
+        reservation_s=settings.discovery_timeout_s,
+    )
+
+
 def build_deps_from_settings(settings) -> PipelineDeps:
     from .clients.chunker_client import ChunkerClient
     from .clients.crawl4ai_client import Crawl4aiExtractor
@@ -935,7 +949,6 @@ def build_deps_from_settings(settings) -> PipelineDeps:
     from .prefilter import CandidatePrefilterImpl
     from .selection import SelectionPolicyImpl
     from .site_pipeline import run_crawl_job
-    from .source_schedule import SourceSchedule, configured_sources
 
     if settings.markdown_extractor.lower() != "trafilatura":
         raise RuntimeError("MARKDOWN_EXTRACTOR must be trafilatura")
@@ -1047,16 +1060,7 @@ def build_deps_from_settings(settings) -> PipelineDeps:
             api_key=settings.searxng_api_key,
             timeout_s=settings.discovery_timeout_s,
         ),
-        source_schedule=SourceSchedule(
-            settings.discovery_state_path,
-            configured_sources(
-                settings.discovery_open_sources,
-                settings.discovery_engines,
-                settings.discovery_engine_pause_s,
-            ),
-            rest_s=settings.discovery_rest_s,
-            reservation_s=settings.discovery_timeout_s,
-        ),
+        source_schedule=build_source_schedule(settings),
         selector=SelectionPolicyImpl(),
         extractor=Crawl4aiExtractor(
             settings.crawl4ai_url,

@@ -61,6 +61,12 @@ if ($composeText -notmatch "image:\s+unclecode/crawl4ai@sha256:") {
     exit 1
 }
 
+$envText = Get-Content (Join-Path $Root ".env.example") -Raw
+if ($envText -notmatch "(?m)^THORONDOR_SEARXNG_IMAGE=.+@sha256:") {
+    Write-Error ".env.example: THORONDOR_SEARXNG_IMAGE must be pinned by digest."
+    exit 1
+}
+
 $productionComposePath = Join-Path $Root "docker-compose.production.yml"
 $productionBuildHits = @(Select-String -Path $productionComposePath -Pattern "^\s+build:\s*$")
 if ($productionBuildHits.Count -gt 0) {
