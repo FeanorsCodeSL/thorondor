@@ -219,6 +219,9 @@ Read through Crawl4AI: the Stack Exchange API gave the answers of a question in 
 - The second test was continued at 21:53 UTC on 2026-12-22 by a version that also stores the results, at the same pace and until the same end. Every second request to Bing carries a country, to test the remedy of #6944. The first nine requests to Bing: none was on topic. Four without a country gave pages about one word, such as the dictionary entry `mejor` for "mejor epoca para viajar a japon"; of five with `en-GB`, three were empty and two gave start pages.
 - A stricter off-topic rule, two words of the question instead of one, was tried on the same stored answers and rejected: it accepts two of the six answers of Bing, and drops an answer of Mwmbl that is on topic.
 
+- The analysis of the finished branch on the organization's SonarQube server reported 402 issues: 87 new ones, and 315 older ones that only its newer rule profile reports. The owner decided on 2026-12-23 to fix them all and to leave the copied documentation checker out of the analysis, and allowed up to 20 more live searches to check the final version.
+- The owner decided on 2026-12-23 that no Codex review takes place. Gate 3 is therefore skipped on the owner's instruction, and the Proof Bundle and the pull request say so.
+
 ### Versions
 
 | Component | Installed | Newest on 2026-12-22 |
