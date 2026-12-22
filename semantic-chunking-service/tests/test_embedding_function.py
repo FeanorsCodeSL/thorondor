@@ -1,73 +1,142 @@
+from concurrent.futures import ThreadPoolExecutor
+import threading
+
 import httpx
 import pytest
 
 import chunking.embedding_function as ef
 from chunking.observability import reset_request_id, set_request_id
+from tests.conftest import embedding_response, fake_embed
 
 
-class _Resp:
-    def __init__(self, payload, status_code=200, text=""):
-        self._payload = payload
-        self.status_code = status_code
-        self._text = text
-
-    def json(self):
-        return self._payload
-
-    @property
-    def text(self):
-        return self._text
+def _embedding_function(**overrides) -> ef.EmbeddingFunction:
+    values = {
+        "endpoint": "http://h:1",
+        "model": "m",
+        "batch_size": 64,
+        "timeout_s": 60,
+        "concurrency": 4,
+    }
+    return ef.EmbeddingFunction(**{**values, **overrides})
 
 
-class _FakeClient:
-    """Records POSTs; returns OpenAI-shaped embeddings echoing input order."""
-    posts = []
+def test_batches_and_preserves_order(embedding_upstream):
+    texts = ["a", "bb", "ccc", "dddd", "e"]
 
-    def __init__(self, *args, **kwargs):
-        pass
+    out = _embedding_function(batch_size=2)(texts)
 
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *args):
-        return False
-
-    def post(self, url, json, headers=None):
-        _FakeClient.posts.append({"url": url, "json": json, "headers": headers})
-        data = [
-            {"index": i, "embedding": [float(len(text)), 1.0]}
-            for i, text in enumerate(json["input"])
-        ]
-        return _Resp({"data": data})
+    assert out == fake_embed(texts)
+    assert sorted(call.texts for call in embedding_upstream.calls) == [
+        ["a", "bb"],
+        ["ccc", "dddd"],
+        ["e"],
+    ]
+    assert {call.url for call in embedding_upstream.calls} == {"http://h:1/v1/embeddings"}
+    assert {call.model for call in embedding_upstream.calls} == {"m"}
 
 
-@pytest.fixture
-def fake_http(monkeypatch):
-    _FakeClient.posts = []
-    monkeypatch.setattr(httpx, "Client", _FakeClient)
-    return _FakeClient
+@pytest.mark.parametrize("concurrency", [1, 4])
+def test_simultaneous_texts_share_the_limit_and_keep_their_order_and_request_id(
+    embedding_upstream, concurrency
+):
+    embedding_upstream.answer = embedding_upstream.answer_newest_first(concurrency)
+    embed = _embedding_function(batch_size=2, concurrency=concurrency)
+    texts_by_request = {
+        request_id: [f"{request_id} segment {index}" for index in range(20)]
+        for request_id in ("req-a", "req-b", "req-c")
+    }
+
+    def embed_as(request_id):
+        token = set_request_id(request_id)
+        try:
+            return embed(texts_by_request[request_id])
+        finally:
+            reset_request_id(token)
+
+    with ThreadPoolExecutor(len(texts_by_request)) as callers:
+        vectors = dict(zip(texts_by_request, callers.map(embed_as, texts_by_request)))
+
+    assert embedding_upstream.peak_open_calls == concurrency
+    assert vectors == {
+        request_id: fake_embed(texts) for request_id, texts in texts_by_request.items()
+    }
+    assert sorted(
+        (call.headers["X-Request-ID"], call.texts) for call in embedding_upstream.calls
+    ) == sorted(
+        (request_id, texts[start : start + 2])
+        for request_id, texts in texts_by_request.items()
+        for start in range(0, len(texts), 2)
+    )
 
 
-def test_batches_and_preserves_order(fake_http):
-    fn = ef.EmbeddingFunction(endpoint="http://h:1", model="m", batch_size=2, timeout_s=60)
+def test_all_batches_use_one_http_client(embedding_upstream):
+    embed = _embedding_function(batch_size=1)
 
-    out = fn(["a", "bb", "ccc", "dddd", "e"])
+    embed(["a", "b", "c"])
+    embed(["d", "e"])
 
-    assert len(out) == 5
-    assert out[3][0] == 4.0
-    assert len(fake_http.posts) == 3
-    assert fake_http.posts[0]["url"] == "http://h:1/v1/embeddings"
+    first, *others = [call.transport for call in embedding_upstream.calls]
+    assert len(others) == 4
+    assert all(transport is first for transport in others)
 
 
-def test_non_200_raises(monkeypatch):
-    class _Err(_FakeClient):
-        def post(self, url, json, headers=None):
-            return _Resp({}, status_code=500, text="boom")
+def test_text_fails_at_its_deadline_while_a_batch_never_ends(embedding_upstream):
+    def answer(call):
+        if call.texts == ["stuck"]:
+            return embedding_upstream.never_answer(call)
+        return embedding_response(call.texts)
 
-    monkeypatch.setattr(httpx, "Client", _Err)
+    embedding_upstream.answer = answer
+    embed = _embedding_function(batch_size=1, timeout_s=0.05)
+
+    with pytest.raises(Exception):
+        embed(["quick", "stuck"])
+
+
+def test_time_of_a_text_covers_all_its_batches_and_their_wait_for_a_place(embedding_upstream):
+    text_failed = threading.Event()
+
+    def answer(call):
+        text_failed.wait(0.02)
+        return embedding_response(call.texts)
+
+    embedding_upstream.answer = answer
+    embed = _embedding_function(batch_size=1, concurrency=1, timeout_s=0.05)
+    texts = [str(index) for index in range(100)]
+
+    with pytest.raises(Exception):
+        embed(texts)
+
+    text_failed.set()
+    embedding_upstream.settle()
+    assert len(embedding_upstream.calls) < len(texts) / 2
+
+
+def test_failed_text_stops_sending_its_batches(embedding_upstream):
+    text_failed = threading.Event()
+
+    def answer(call):
+        if call.texts == ["0"]:
+            return httpx.Response(500)
+        text_failed.wait(1)
+        return embedding_response(call.texts)
+
+    embedding_upstream.answer = answer
+    embed = _embedding_function(batch_size=1, concurrency=1)
 
     with pytest.raises(RuntimeError):
-        ef.EmbeddingFunction(endpoint="http://h:1", model="m", batch_size=64, timeout_s=60)(["x"])
+        embed([str(index) for index in range(10)])
+
+    text_failed.set()
+    embedding_upstream.settle()
+    assert len(embedding_upstream.calls) <= 2
+
+
+def test_non_200_raises(embedding_upstream):
+    embedding_upstream.answer = lambda _call: httpx.Response(500, text="boom")
+
+    with pytest.raises(RuntimeError):
+        _embedding_function()(["x"])
 
 
 @pytest.mark.parametrize(
@@ -80,56 +149,43 @@ def test_non_200_raises(monkeypatch):
     ],
 )
 def test_endpoint_url_preserves_scheme_path_and_default_port(
-    monkeypatch, fake_http, endpoint, expected_url
+    embedding_upstream, endpoint, expected_url
 ):
-    fn = ef.EmbeddingFunction(endpoint=endpoint, model="m", batch_size=64, timeout_s=60)
+    _embedding_function(endpoint=endpoint)(["x"])
 
-    fn(["x"])
-
-    assert fake_http.posts[0]["url"] == expected_url
+    assert [call.url for call in embedding_upstream.calls] == [expected_url]
 
 
-def test_endpoint_parsing_requires_host(monkeypatch):
+def test_endpoint_parsing_requires_host():
     with pytest.raises(ValueError):
-        ef.EmbeddingFunction(endpoint="https:///missing-host", model="m", batch_size=64, timeout_s=60)
+        _embedding_function(endpoint="https:///missing-host")
 
 
-def test_embedding_api_key_is_sent_as_bearer_header(fake_http):
-    ef.EmbeddingFunction(
-        endpoint="http://h:1",
-        model="m",
-        batch_size=64,
-        timeout_s=60,
-        api_key="secret",
-    )(["x"])
+def test_embedding_api_key_is_sent_as_bearer_header(embedding_upstream):
+    _embedding_function(api_key="secret")(["x"])
 
-    assert fake_http.posts[0]["headers"] == {"Authorization": "Bearer secret"}
+    headers = embedding_upstream.calls[0].headers
+    assert headers["Authorization"] == "Bearer secret"
+    assert "X-Request-ID" not in headers
 
 
-def test_embedding_request_id_is_forwarded(fake_http):
+def test_embedding_request_id_is_forwarded(embedding_upstream):
     token = set_request_id("req-embed")
     try:
-        ef.EmbeddingFunction(endpoint="http://h:1", model="m", batch_size=64, timeout_s=60)(["x"])
+        _embedding_function()(["x"])
     finally:
         reset_request_id(token)
 
-    assert fake_http.posts[0]["headers"] == {"X-Request-ID": "req-embed"}
+    headers = embedding_upstream.calls[0].headers
+    assert headers["X-Request-ID"] == "req-embed"
+    assert "Authorization" not in headers
 
 
-def test_embedding_error_log_omits_upstream_body(monkeypatch, caplog):
-    class _Err(_FakeClient):
-        def post(self, url, json, headers=None):
-            return _Resp({}, status_code=500, text="secret upstream body")
-
-    monkeypatch.setattr(httpx, "Client", _Err)
+def test_embedding_error_log_omits_upstream_body(embedding_upstream, caplog):
+    embedding_upstream.answer = lambda _call: httpx.Response(500, text="secret upstream body")
 
     with pytest.raises(RuntimeError):
-        ef.EmbeddingFunction(
-            endpoint="http://user:pass@example.test:1",
-            model="m",
-            batch_size=64,
-            timeout_s=60,
-        )(["x"])
+        _embedding_function(endpoint="http://user:pass@example.test:1")(["x"])
 
     error_messages = [record.getMessage() for record in caplog.records if record.levelname == "ERROR"]
     assert error_messages

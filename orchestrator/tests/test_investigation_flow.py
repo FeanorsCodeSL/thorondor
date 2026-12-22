@@ -2,6 +2,7 @@ import anyio
 import httpx
 
 from orchestrator import fakes
+from orchestrator import types as pipeline_types
 from orchestrator.clients.reranker_client import RerankerClient
 from orchestrator.models import SearchRequest
 from orchestrator.pipeline import run_search
@@ -79,7 +80,7 @@ class _BoilerplateExtractor:
 
 
 class _ManyInvestigationChunks:
-    async def chunk(self, pages: list[Page]) -> list[Chunk]:
+    async def chunk(self, pages: list[Page]):
         chunks: list[Chunk] = []
         for page in pages:
             assert "Navigation Menu" not in page.markdown
@@ -99,7 +100,7 @@ class _ManyInvestigationChunks:
                         source_id=page.source_id,
                     )
                 )
-        return chunks
+        return pipeline_types.ChunkOutcome(chunks)
 
 
 def test_investigation_flow_broadens_cleans_prefilters_batches_and_shapes_results():
