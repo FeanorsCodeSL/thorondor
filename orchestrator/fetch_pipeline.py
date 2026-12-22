@@ -6,6 +6,8 @@ from dataclasses import replace
 from inspect import isawaitable
 from typing import cast
 
+from thorondor_contracts import StructuredFormat
+
 from .diffing import bounded_diff
 from .models import (
     FetchCacheInfo,
@@ -15,12 +17,6 @@ from .models import (
     FetchResult,
     FetchStats,
     PageChange,
-    StructuredExtraction,
-    StructuredFormat,
-    StructuredMarkdownReference,
-    StructuredModelUsage,
-    StructuredSchemaField,
-    StructuredValidationFailure,
     TargetWatchResult,
 )
 from .outcome_codes import FetchOutcomeCode
@@ -42,6 +38,13 @@ from .schema_contract import (
     validate_extracted_value,
 )
 from .structured_extraction import extract_structured
+from .structured_models import (
+    StructuredExtraction,
+    StructuredMarkdownReference,
+    StructuredModelUsage,
+    StructuredSchemaField,
+    StructuredValidationFailure,
+)
 from .target_watch import evaluate_watch, resolve_target
 from .types import FetchIdentity, FetchOptions, FetchStageOutcome
 

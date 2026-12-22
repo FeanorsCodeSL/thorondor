@@ -46,7 +46,7 @@ The row "Any change" applies to every change, together with the row of its kind.
 ### Python code
 
 - Python 3.13, four-space indentation, `snake_case` functions and modules, `PascalCase` classes, and type annotations on functions and data.
-- The request and response bodies of the REST routes, the MCP tools and the chunking service are Pydantic models in `orchestrator/models.py` and `semantic-chunking-service/chunking/models.py`; `thorondor_contracts.py` holds the types that the orchestrator and `thorondor-mcp` share. A value that passes between pipeline stages is a dataclass in `orchestrator/types.py`.
+- The request and response bodies of the REST routes, the MCP tools and the chunking service are Pydantic models in `orchestrator/models.py`, `orchestrator/structured_models.py` and `semantic-chunking-service/chunking/models.py`; `thorondor_contracts.py` holds the types that the orchestrator and `thorondor-mcp` share. A value that passes between pipeline stages is a dataclass in `orchestrator/types.py`.
 - `thorondor_cli/` imports nothing from `orchestrator/`; only its tests do. Code that both need is in `thorondor_contracts.py` or `thorondor_mcp.py`.
 - Write no explanatory comment: names, types and tests carry the intent, and explanations go in the documentation. The comments in `semantic-chunking-service/`, in some scripts and in some YAML files are not a model for new code. Decision 0904 in [Architectural decisions](#architectural-decisions) has the reason.
 - `thorondor_cli/` passes Ruff ([Ruff](quality-checks.md#ruff)). The other Python folders do not pass its rules, so do not reformat them as part of another change.

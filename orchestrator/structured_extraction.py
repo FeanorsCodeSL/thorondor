@@ -7,9 +7,9 @@ from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from urllib.parse import urljoin, urlsplit
 
-from thorondor_contracts import MAX_FETCH_URL_BYTES
+from thorondor_contracts import MAX_FETCH_URL_BYTES, StructuredFormat
 
-from .models import (
+from .structured_models import (
     MAX_STRUCTURED_DOCUMENT_FIELDS,
     MAX_STRUCTURED_DOCUMENTS,
     MAX_STRUCTURED_LINKS,
@@ -21,7 +21,6 @@ from .models import (
     StructuredDocument,
     StructuredDocumentField,
     StructuredExtraction,
-    StructuredFormat,
     StructuredLink,
     StructuredSourceReference,
     StructuredTable,

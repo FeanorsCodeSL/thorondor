@@ -51,6 +51,7 @@ Source path → owning capability. `KB-MAP` fails when a path that a `source_are
 | `orchestrator/app.py` | [Agent interface](agent-interface/README.md) |
 | `orchestrator/mcp_server.py` | [Agent interface](agent-interface/README.md) |
 | `orchestrator/models.py` | [Agent interface](agent-interface/README.md) |
+| `orchestrator/structured_models.py` | [Agent interface](agent-interface/README.md) |
 | `orchestrator/outcome_codes.py` | [Agent interface](agent-interface/README.md) |
 | `orchestrator/observability.py` | [Agent interface](agent-interface/README.md) |
 | `orchestrator/resource_policy.py` | [Agent interface](agent-interface/README.md) |
