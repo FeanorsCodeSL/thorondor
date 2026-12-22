@@ -26,6 +26,7 @@ HALF_OF_THE_RANDOM_PART_S = 2.0
 PAUSE_AFTER_AN_ENGINE_S = ENGINE_PAUSE_S + HALF_OF_THE_RANDOM_PART_S
 
 BACKUP_SOURCE = Source("spare-browser", "backup", pause_s=30)
+BROWSER = Source("duckduckgo-browser", "backup", pause_s=30, provider="duckduckgo")
 REFUSAL = "CAPTCHA"
 
 

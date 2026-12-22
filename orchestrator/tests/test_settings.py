@@ -95,6 +95,7 @@ REQUIRED = [
     "DISCOVERY_ENGINE_PAUSE_S",
     "DISCOVERY_REST_S",
     "DISCOVERY_STATE_PATH",
+    "DISCOVERY_BROWSER_BACKUP_ENABLED",
     "CHUNK_TIMEOUT_S",
     "MAX_INFLIGHT_SEARCHES",
     "MAX_INFLIGHT_FETCHES",
@@ -203,6 +204,7 @@ def set_required_env(monkeypatch):
         "DISCOVERY_ENGINE_PAUSE_S": "10",
         "DISCOVERY_REST_S": "3600,21600,86400",
         "DISCOVERY_STATE_PATH": "/var/lib/thorondor/discovery-state.sqlite3",
+        "DISCOVERY_BROWSER_BACKUP_ENABLED": "false",
         "CHUNK_TIMEOUT_S": "45",
         "MAX_INFLIGHT_SEARCHES": "4",
         "MAX_INFLIGHT_FETCHES": "8",
@@ -323,6 +325,7 @@ def test_domain_blocklist_parses_explicit_configuration(monkeypatch):
     assert settings.discovery_engine_pause_s == 10
     assert settings.discovery_rest_s == (3600, 21600, 86400)
     assert settings.discovery_state_path == "/var/lib/thorondor/discovery-state.sqlite3"
+    assert settings.discovery_browser_backup_enabled is False
     assert settings.chunk_timeout_s == 45
     assert settings.max_inflight_searches == 4
     assert settings.max_inflight_fetches == 8
@@ -397,6 +400,7 @@ def test_shipped_discovery_settings_are_the_designed_ones(monkeypatch, paths):
     assert settings.discovery_engine_pause_s == 10
     assert settings.discovery_rest_s == (3600, 21600, 86400)
     assert settings.discovery_state_path == "/var/lib/thorondor/discovery-state.sqlite3"
+    assert settings.discovery_browser_backup_enabled is True
 
 
 def test_source_lists_keep_their_order_and_may_hold_spaces(monkeypatch):
@@ -510,6 +514,7 @@ def test_compose_manifests_forward_resource_policy(path):
         "DISCOVERY_ENGINE_PAUSE_S",
         "DISCOVERY_REST_S",
         "DISCOVERY_STATE_PATH",
+        "DISCOVERY_BROWSER_BACKUP_ENABLED",
         "CHUNK_TIMEOUT_S",
         "MAX_INFLIGHT_SEARCHES",
         "MAX_INFLIGHT_FETCHES",
@@ -567,6 +572,7 @@ def test_compose_manifests_forward_resource_policy(path):
         ("DISCOVERY_REST_S", "", "DISCOVERY_REST_S"),
         ("DISCOVERY_REST_S", "3600,soon,86400", "(?i)discovery_rest_s"),
         ("DISCOVERY_REST_S", "3600,0,86400", "(?i)discovery_rest_s"),
+        ("DISCOVERY_BROWSER_BACKUP_ENABLED", "maybe", "DISCOVERY_BROWSER_BACKUP_ENABLED"),
         ("MAX_CONTENT_BYTES", "3000000", "max_content_bytes"),
         ("MAX_INTERNAL_FANOUT", "5", "MAX_INTERNAL_FANOUT"),
         ("SITE_DEFAULT_DELAY_S", "-1", "SITE_DEFAULT_DELAY_S"),
