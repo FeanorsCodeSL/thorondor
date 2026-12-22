@@ -10,8 +10,8 @@ from orchestrator.prefilter import CandidatePrefilterImpl
 from orchestrator.types import Chunk, DiscoveryOutcome, DiscoveryResult, Page
 
 
-class _InvestigationDiscovery:
-    async def search(self, subquery: str, freshness: str | None = None):
+class _InvestigationDiscovery(fakes.FakeDiscovery):
+    async def search(self, subquery: str, sources, freshness: str | None = None):
         return DiscoveryOutcome(
             [
                 DiscoveryResult(

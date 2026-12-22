@@ -136,10 +136,10 @@ def test_fifth_search_runs_after_one_of_four_running_searches_ends(serve):
             self.queries: list[str] = []
             self.gates = {f"question {number}": asyncio.Event() for number in range(1, 6)}
 
-        async def search(self, query, freshness=None):
+        async def search(self, query, *sources_and_freshness):
             self.queries.append(query)
             await self.gates[query].wait()
-            return await super().search(query, freshness)
+            return await super().search(query, *sources_and_freshness)
 
     discovery = GatedDiscovery()
     deps = serve(discovery=discovery)

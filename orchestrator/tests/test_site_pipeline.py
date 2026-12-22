@@ -520,8 +520,8 @@ def test_unsafe_seed_redirect_has_matching_terminal_reason():
 
 
 def test_optional_search_augmentation_has_independent_source_diagnostic():
-    class SiteDiscovery:
-        async def search(self, query, freshness=None):
+    class SiteDiscovery(fakes.FakeDiscovery):
+        async def search(self, query, _sources, freshness=None):
             assert query == "site:example.com"
             assert freshness is None
             return DiscoveryOutcome(
@@ -558,8 +558,8 @@ def test_optional_search_augmentation_has_independent_source_diagnostic():
 
 
 def test_optional_search_augmentation_reports_degraded_discovery():
-    class DegradedSiteDiscovery:
-        async def search(self, _query, freshness=None):
+    class DegradedSiteDiscovery(fakes.FakeDiscovery):
+        async def search(self, _query, _sources, freshness=None):
             assert freshness is None
             return DiscoveryOutcome(
                 [],

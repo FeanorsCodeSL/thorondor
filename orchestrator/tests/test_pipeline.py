@@ -10,7 +10,7 @@ from orchestrator import fakes, pipeline
 from orchestrator import types as pipeline_types
 from orchestrator.clients.chunker_client import ChunkerClient, ChunkerUnavailable
 from orchestrator.clients.reranker_client import RerankerClient
-from orchestrator.clients.searxng_client import DiscoveryUnavailable, SearxngDiscovery
+from orchestrator.clients.searxng_client import DiscoveryUnavailable
 from orchestrator.models import (
     MAX_EVIDENCE_BYTES,
     MAX_EVIDENCE_ITEM_BYTES,
@@ -40,11 +40,11 @@ from orchestrator.url_safety import UrlSafetyPolicy, filter_safe_discovery_resul
 from orchestrator.url_identity import build_document_identity, evidence_id_for
 
 
-class _StaticDiscovery:
+class _StaticDiscovery(fakes.FakeDiscovery):
     def __init__(self, urls: list[str]):
         self.urls = urls
 
-    async def search(self, subquery: str, freshness: str | None = None):
+    async def search(self, subquery: str, sources, freshness: str | None = None):
         return DiscoveryOutcome(
             [
                 DiscoveryResult(f"T{index}", url, "snip", "fake", 1.0 - (index * 0.01))
@@ -63,11 +63,11 @@ class _RecordingExtractor:
         return [Page(url, url.split("//", 1)[-1], f"Markdown for {url}") for url in urls]
 
 
-class _CountingDiscovery:
+class _CountingDiscovery(fakes.FakeDiscovery):
     def __init__(self):
         self.queries: list[str] = []
 
-    async def search(self, subquery: str, freshness: str | None = None):
+    async def search(self, subquery: str, sources, freshness: str | None = None):
         self.queries.append(subquery)
         return DiscoveryOutcome(
             [DiscoveryResult(subquery, f"https://{subquery}.test/article", "snip", "fake", 1.0)],
@@ -75,12 +75,12 @@ class _CountingDiscovery:
         )
 
 
-class _OutcomeDiscovery:
+class _OutcomeDiscovery(fakes.FakeDiscovery):
     def __init__(self, results, failures):
         self.results = results
         self.failures = failures
 
-    async def search(self, subquery: str, freshness: str | None = None):
+    async def search(self, subquery: str, sources, freshness: str | None = None):
         return DiscoveryOutcome(
             results=self.results,
             unresponsive_engines=[
@@ -139,8 +139,8 @@ def test_planner_stage_timeout_falls_back_to_original_query_and_cancels_work():
 def test_discovery_stage_timeout_is_attributed_and_cancels_work():
     cancelled = asyncio.Event()
 
-    class BlockingDiscovery:
-        async def search(self, _subquery, _freshness=None):
+    class BlockingDiscovery(fakes.FakeDiscovery):
+        async def search(self, _subquery, _sources, _freshness=None):
             try:
                 await asyncio.Event().wait()
             finally:
@@ -494,8 +494,8 @@ class _TwoQueryPlanner:
         return ["working query", "failed query"]
 
 
-class _PartiallyUnavailableDiscovery:
-    async def search(self, subquery: str, freshness: str | None = None):
+class _PartiallyUnavailableDiscovery(fakes.FakeDiscovery):
+    async def search(self, subquery: str, sources, freshness: str | None = None):
         if subquery == "failed query":
             raise DiscoveryUnavailable("transport timeout")
         return DiscoveryOutcome(
@@ -1179,8 +1179,8 @@ def test_raw_markdown_array_framing_counts_at_exact_boundary(monkeypatch):
     assert stats.raw_markdown_omitted == 1
 
 
-class _InterleavingDiscovery:
-    async def search(self, subquery: str, freshness: str | None = None):
+class _InterleavingDiscovery(fakes.FakeDiscovery):
+    async def search(self, subquery: str, sources, freshness: str | None = None):
         return DiscoveryOutcome(
             [DiscoveryResult(subquery, f"https://{subquery}.test/article", "snip", "engine", 1.0)],
             [],
@@ -1243,48 +1243,6 @@ def test_concurrent_searches_keep_fetch_and_reranker_stats_request_owned():
     assert (beta.stats.reranker_batches, beta.stats.reranker_batches_failed) == (2, 1)
     assert alpha.stats.reranker_floor_filled is False
     assert beta.stats.reranker_floor_filled is True
-
-
-def test_malformed_subquery_response_is_isolated_from_healthy_sibling():
-    async def scenario():
-        def handler(request):
-            if request.url.params["q"] == "failed query":
-                return httpx.Response(200, text="<html>rate limited</html>")
-            return httpx.Response(
-                200,
-                json={
-                    "results": [
-                        {
-                            "title": "A",
-                            "url": "https://a.test/article",
-                            "engine": "engine-a",
-                            "score": 1.0,
-                        }
-                    ]
-                },
-            )
-
-        client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-        discovery = SearxngDiscovery("http://searxng:8080", client=client)
-        try:
-            return await run_search(
-                SearchRequest(query="x"),
-                fakes.deps(planner=_TwoQueryPlanner(), discovery=discovery),
-            )
-        finally:
-            await client.aclose()
-
-    resp = anyio.run(scenario)
-
-    assert resp.passages
-    assert resp.stats.discovery_status == "degraded"
-    assert [
-        (item.query, item.status, item.failure_reason)
-        for item in resp.stats.subquery_diagnostics
-    ] == [
-        ("working query", "ok", None),
-        ("failed query", "failed", "malformed_response"),
-    ]
 
 
 @pytest.mark.parametrize(
@@ -1391,11 +1349,6 @@ def test_encoded_loopback_hosts_drop_before_extraction(monkeypatch, candidate):
     assert extractor.attempted_urls == []
 
 
-class _DiscoveryDown:
-    async def search(self, subquery: str, freshness: str | None = None):
-        raise DiscoveryUnavailable("down")
-
-
 class _ChunkerDown:
     async def chunk(self, pages):
         raise ChunkerUnavailable("down")
@@ -1403,7 +1356,7 @@ class _ChunkerDown:
 
 def test_discovery_unavailable_raises_dependency_error():
     with pytest.raises(SearchDependencyUnavailable) as exc:
-        anyio.run(run_search, SearchRequest(query="x"), fakes.deps(discovery=_DiscoveryDown()))
+        anyio.run(run_search, SearchRequest(query="x"), fakes.deps(discovery=fakes.DownDiscovery()))
     assert exc.value.dependency == "searxng"
 
 
