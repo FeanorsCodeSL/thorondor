@@ -26,6 +26,7 @@ DEFAULT_PAGE_TIMEOUT_S = 15
 DEFAULT_MAX_CRAWL_RESPONSE_BYTES = 40_000_000
 MIN_TIME_TO_SEND_S = 2
 TIME_TO_RETURN_S = 1
+PAGES_PER_BROWSER_SESSION = 25
 MAX_TITLE_BYTES = 1024
 MAX_FINAL_URL_BYTES = 8192
 MAX_RESPONSE_HEADER_BYTES = 1024
@@ -280,6 +281,9 @@ class Crawl4aiExtractor:
 
     def _crawl_payload(self, url: str, options: FetchOptions, page_timeout_s: float) -> dict[str, object]:
         is_site_crawler = options.identity == FetchIdentity.SITE_CRAWLER
+        browser_params: dict[str, object] = {"max_pages_before_recycle": PAGES_PER_BROWSER_SESSION}
+        if is_site_crawler:
+            browser_params["user_agent"] = self.crawler_user_agent
         crawler_params = {
             "stream": False,
             "cache_mode": "bypass",
@@ -292,7 +296,7 @@ class Crawl4aiExtractor:
             "urls": [url],
             "browser_config": {
                 "type": "BrowserConfig",
-                "params": {"user_agent": self.crawler_user_agent} if is_site_crawler else {},
+                "params": browser_params,
             },
             "crawler_config": {
                 "type": "CrawlerRunConfig",

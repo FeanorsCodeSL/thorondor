@@ -8,8 +8,9 @@ How the service asks an embedding server for the vectors of the segments. Read i
 1. `EmbeddingFunction` divides the segments into batches of `EMBEDDING_BATCH_SIZE`.
 2. For each batch, as soon as a [place](#parallel-batches) is free, it sends `POST` with the body `{"model": EMBEDDING_MODEL, "input": [<segment>, ...]}`.
 3. It adds `Authorization: Bearer <EMBEDDING_API_KEY>` when the key is not blank, and `X-Request-ID` with the [ID of the chunk request](chunk-request-and-response.md#request-id).
-4. It accepts only status `200`, orders the entries of `data` by `index`, and takes the `embedding` of each.
-5. It joins the vectors in the order of the segments, whichever batch is answered first.
+4. When the server answers with `502`, `503` or `504`, or the connection breaks, it sends the batch [once more](#second-try).
+5. It accepts only status `200`, orders the entries of `data` by `index`, and takes the `embedding` of each.
+6. It joins the vectors in the order of the segments, whichever batch is answered first.
 
 [Deployment](../deployment/README.md) holds the defaults and the validation of the `EMBEDDING_*` variables. The service reads them once, at startup.
 
@@ -39,9 +40,16 @@ The service derives the URL from `EMBEDDING_ENDPOINT`:
 
 The tests are `test_simultaneous_texts_share_the_limit_and_keep_their_order_and_request_id`, `test_all_batches_use_one_http_client`, `test_no_batch_of_a_text_is_sent_after_its_first_failed_one` and `test_text_at_its_deadline_gives_its_places_back` in `semantic-chunking-service/tests/test_embedding_function.py`, and `test_closing_the_service_closes_its_http_client` in `semantic-chunking-service/tests/test_app.py`.
 
+## Second try
+
+- A batch is sent a second time, at once and in the same place, after status `502`, `503` or `504` or an `httpx.TransportError`. The warning `Batch <n> is sent once more after <reason>` names the reason.
+- Every other status is final, `429` included, and so is the second answer. The batch then counts as failed.
+- The second try gets no time of its own: `EMBEDDING_TIMEOUT_S` covers both.
+
+The tests are `test_batch_that_the_provider_cannot_serve_for_a_moment_is_sent_once_more`, `test_batch_whose_connection_breaks_is_sent_once_more`, `test_batch_that_fails_twice_fails_its_text`, `test_batch_that_the_provider_refuses_is_not_sent_again` and `test_second_try_of_a_batch_does_not_outlast_the_time_of_its_text` in `semantic-chunking-service/tests/test_embedding_function.py`.
+
 ## Limits
 
-- The service does not retry a failed batch.
 - One `EmbeddingFunction` serves all requests of the process. Keep it free of request state.
 - The error events of `EmbeddingFunction` name the status and the URL, and leave out the body that the embedding server returned (`test_embedding_error_log_omits_upstream_body` in `semantic-chunking-service/tests/test_embedding_function.py`). With `LOG_LEVEL` `DEBUG`, the service logs that body.
 
@@ -50,3 +58,4 @@ The tests are `test_simultaneous_texts_share_the_limit_and_keep_their_order_and_
 - [The chunking service loads no embedding model](../../adr/0402-chunking-service-loads-no-embedding-model.md)
 - [The embedding endpoint is a full base URL](../../adr/0420-the-embedding-endpoint-is-a-full-base-url.md)
 - [Embedding batches run in parallel over one HTTP client](../../adr/0423-embedding-batches-run-in-parallel-over-one-client.md)
+- [A batch gets a second try after a momentary failure](../../adr/0424-a-batch-gets-a-second-try-after-a-momentary-failure.md)

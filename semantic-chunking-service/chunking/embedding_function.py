@@ -20,6 +20,8 @@ from .observability import redact_url, request_id_headers
 
 logger = logging.getLogger(__name__)
 
+TEMPORARY_FAILURE_STATUSES = frozenset({502, 503, 504})
+
 
 def _normalize_embedding_endpoint(endpoint: str) -> str:
     """Normalize an embedding endpoint while preserving scheme, host, and path."""
@@ -185,6 +187,29 @@ class EmbeddingFunction:
             raise failures.exceptions[0]
         return [embedding for request in requests for embedding in request.result()]
 
+    async def _post(self, texts: list[str], headers: dict[str, str] | None) -> httpx.Response:
+        return await self._client.post(
+            self._embeddings_url,
+            headers=headers,
+            json={"model": self._model, "input": texts}
+        )
+
+    async def _post_with_second_try(
+        self,
+        texts: list[str],
+        batch_num: int,
+        headers: dict[str, str] | None,
+    ) -> httpx.Response:
+        try:
+            response = await self._post(texts, headers)
+            if response.status_code not in TEMPORARY_FAILURE_STATUSES:
+                return response
+            failure = f"status={response.status_code}"
+        except httpx.TransportError as exc:
+            failure = type(exc).__name__
+        logger.warning(f"[Embedding] Batch {batch_num} is sent once more after {failure}")
+        return await self._post(texts, headers)
+
     async def _call_embedding_api(
         self,
         texts: list[str],
@@ -195,11 +220,7 @@ class EmbeddingFunction:
         """Call the OpenAI-compatible /v1/embeddings API."""
         batch_start_time = time.perf_counter()
 
-        response = await self._client.post(
-            self._embeddings_url,
-            headers=headers,
-            json={"model": self._model, "input": texts}
-        )
+        response = await self._post_with_second_try(texts, batch_num, headers)
 
         batch_elapsed = time.perf_counter() - batch_start_time
 

@@ -3,7 +3,7 @@
 
 How a page is requested from Crawl4AI: the request, its two identities, the machine-readable addresses of some sites, the crawl slots and the batch deadline. Read this page before you change `orchestrator/clients/crawl4ai_client.py`, `orchestrator/site_addresses.py` or a `CRAWL_*` variable. Search, known-URL fetch, site map and site crawl all fetch pages through this client, and the [browser backup](../search/browser-backup.md) opens the result page of DuckDuckGo with it.
 
-`Crawl4aiExtractor` sends one `POST <CRAWL4AI_URL>/crawl` per URL. The request holds the exact URL, or a [machine-readable address](#machine-readable-addresses) for it, `cache_mode` `bypass`, `stream` `false`, `page_timeout`, the time in milliseconds that the browser may take, and the user agent and `check_robots_txt` of its [identity](#identities). It carries the request ID, and a bearer token when `CRAWL4AI_API_KEY` has a value. The orchestrator sends nothing to the target site itself. The networks between the services belong to [URL safety](../url-safety/README.md), and the defaults of the variables to [Deployment](../deployment/README.md).
+`Crawl4aiExtractor` sends one `POST <CRAWL4AI_URL>/crawl` per URL. The request holds the exact URL, or a [machine-readable address](#machine-readable-addresses) for it, `cache_mode` `bypass`, `stream` `false`, `page_timeout`, the time in milliseconds that the browser may take, the pages of one [browser session](#browser-session), and the user agent and `check_robots_txt` of its [identity](#identities). It carries the request ID, and a bearer token when `CRAWL4AI_API_KEY` has a value. The orchestrator sends nothing to the target site itself. The networks between the services belong to [URL safety](../url-safety/README.md), and the defaults of the variables to [Deployment](../deployment/README.md).
 
 ## Identities
 
@@ -18,6 +18,12 @@ The caller of `fetch` passes `FetchOptions` from `orchestrator/types.py`. Its fi
 - Thorondor makes up and rotates no user agent, and uses no proxy pool. A fetch request has no field for headers, cookies, a user agent or a script, so a caller cannot add one.
 
 The other two fields of `FetchOptions` are optional. `settle_s` is sent as `delay_before_return_html`: the seconds that Crawl4AI waits after the page has loaded and before it reads it. Only the browser backup sets it. `allow_site_api` permits the [machine-readable addresses](#machine-readable-addresses), and is `false` by default.
+
+## Browser session
+
+- Crawl4AI keeps one browser for each identity and opens the pages in one session of it, which holds cookies and what sites store. `PAGES_PER_BROWSER_SESSION` in `orchestrator/clients/crawl4ai_client.py` is sent as `max_pages_before_recycle`: after 25 pages the next ones get a new session, and the old one closes with its last open page.
+- A site can leave a service worker in the session. It keeps a browser process of about 30 threads until the session closes, however long it is idle. Without the renewal these processes add up to the [process limit](../deployment/compose-stacks.md#container-limits) of the container. Every page then fails with `Target crashed`, while the health check of Crawl4AI still answers.
+- The limit of 2,048 has room for twelve open pages, and for both browsers with a service worker of each of their 25 pages.
 
 ## Machine-readable addresses
 
@@ -71,3 +77,4 @@ An unexpected error in one task becomes `local_processing_failure` for that URL 
 - [A page waits for its slots until the batch deadline](../../adr/0236-a-page-waits-for-its-slots-until-the-batch-deadline.md)
 - [A requested page and a site crawler have two identities](../../adr/0238-a-requested-page-and-a-site-crawler-have-two-identities.md)
 - [Some sites are read at their machine-readable address](../../adr/0239-some-sites-are-read-at-their-machine-readable-address.md)
+- [A browser session ends after 25 pages](../../adr/0240-a-browser-session-ends-after-25-pages.md)

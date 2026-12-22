@@ -130,6 +130,7 @@ The [verification playbook](../../agents/verify.md) has the live checks. The ser
 - [The size limit counts what is returned](../../adr/0237-the-size-limit-counts-what-is-returned.md)
 - [A requested page and a site crawler have two identities](../../adr/0238-a-requested-page-and-a-site-crawler-have-two-identities.md)
 - [Some sites are read at their machine-readable address](../../adr/0239-some-sites-are-read-at-their-machine-readable-address.md)
+- [A browser session ends after 25 pages](../../adr/0240-a-browser-session-ends-after-25-pages.md)
 
 ## Topics
 

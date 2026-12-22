@@ -27,7 +27,7 @@ def _config() -> dict:
                 "read_only": True,
                 "cap_drop": ["ALL"],
                 "security_opt": ["no-new-privileges:true"],
-                "pids_limit": 512,
+                "pids_limit": 2048,
                 "mem_limit": "3221225472",
                 "tmpfs": [
                     "/tmp",
@@ -144,7 +144,7 @@ def test_requires_digest_pinned_crawl4ai_image():
         ("read_only", False, "crawl4ai root filesystem must be read-only"),
         ("cap_drop", [], "crawl4ai must drop all Linux capabilities"),
         ("security_opt", [], "crawl4ai must disable privilege escalation"),
-        ("pids_limit", 0, "crawl4ai pids_limit must be 512"),
+        ("pids_limit", 512, "crawl4ai pids_limit must be 2048"),
         ("tmpfs", ["/tmp"], "crawl4ai must define every required writable tmpfs"),
     ],
 )
