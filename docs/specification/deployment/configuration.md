@@ -283,7 +283,7 @@ No process receives these variables. "Base" is `docker-compose.yml`, "production
 
 | Variable | Default | Purpose | Blank |
 |---|---|---|---|
-| `LLAMACPP_IMAGE` | [pinned digest](upstream-components.md) of `ghcr.io/ggml-org/llama.cpp:server` | Image of both model servers | Compose stops |
+| `LLAMACPP_IMAGE` | [pinned digest](upstream-components.md) of the server image `ghcr.io/ggml-org/llama.cpp` | Image of both model servers | Compose stops |
 | `LLAMACPP_EMBEDDING_MODEL` | `/models/bge-m3.gguf` | Container path of the embedding file; `/models` is the host folder `models/` | The deploy script stops |
 | `LLAMACPP_EMBEDDING_ALIAS` | `bge-m3` | Value the chunking service receives as `EMBEDDING_MODEL` | The chunking service stops |
 | `LLAMACPP_EMBEDDING_POOLING` | `cls` | `--pooling` of the embedding server | No check in this repository |
