@@ -19,10 +19,10 @@ from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from queue import Empty, Queue
-from typing import BinaryIO
+from typing import Any, BinaryIO
 
 
-Ask = Callable[[Sequence[str], str], dict]
+Ask = Callable[[Sequence[str], str], dict[str, object]]
 Now = Callable[[], datetime]
 Sleep = Callable[[float], None]
 
@@ -115,7 +115,7 @@ class Plan:
 @dataclass(frozen=True)
 class StoredRun:
     plan: Plan
-    records: Mapping[int, dict]
+    records: Mapping[int, dict[str, Any]]
     damaged_lines: int
 
 
@@ -123,7 +123,7 @@ def _described(values: Mapping[str, object]) -> str:
     return ", ".join(f"{name}: {value}" for name, value in values.items())
 
 
-def _message(line: bytes) -> dict:
+def _message(line: bytes) -> dict[str, Any]:
     try:
         message = json.loads(line)
     except ValueError:
@@ -148,7 +148,7 @@ class AgentSession:
         )
         threading.Thread(target=self._read, daemon=True).start()
 
-    def request(self, number: int, method: str, params: dict) -> dict:
+    def request(self, number: int, method: str, params: dict[str, object]) -> dict[str, Any]:
         self._send({"id": number, "method": method, "params": params})
         while (line := self._next_line()) is not None:
             message = _message(line)
@@ -171,7 +171,7 @@ class AgentSession:
         with suppress(OSError):
             self._process.kill()
 
-    def _send(self, message: dict) -> None:
+    def _send(self, message: dict[str, object]) -> None:
         with suppress(OSError):
             self._process.stdin.write(json.dumps({"jsonrpc": "2.0", **message}).encode() + b"\n")
             self._process.stdin.flush()
@@ -195,7 +195,7 @@ class AgentSession:
         return next((line.strip()[:200] for line in reversed(lines) if line.strip()), "")
 
 
-def _evidence(result: dict) -> dict:
+def _evidence(result: dict[str, Any]) -> dict[str, object]:
     answer = result["structuredContent"]
     if "error" in answer:
         raise SearchFailed(_described(answer))
@@ -209,7 +209,7 @@ def _evidence(result: dict) -> dict:
 
 def ask_agents_command(
     command: Sequence[str], question: str, clock: Callable[[], float] = time.monotonic
-) -> dict:
+) -> dict[str, object]:
     began = clock()
 
     def seconds() -> float:
@@ -261,7 +261,7 @@ def _lock(log: BinaryIO) -> None:
         raise UnusableLog("another run writes this log") from error
 
 
-def _append(log: BinaryIO, entry: dict) -> None:
+def _append(log: BinaryIO, entry: dict[str, object]) -> None:
     log.write(json.dumps(entry).encode() + b"\n")
     log.flush()
     os.fsync(log.fileno())
@@ -275,7 +275,7 @@ def read_run(content: bytes) -> StoredRun:
         plan = Plan(**{**values, "first_start": first_start})
     except (ValueError, KeyError, TypeError) as error:
         raise UnusableLog("the log has no plan in its first line") from error
-    records: dict[int, dict] = {}
+    records: dict[int, dict[str, Any]] = {}
     damaged_lines = 0
     for line in filter(None, lines):
         try:
@@ -286,7 +286,9 @@ def read_run(content: bytes) -> StoredRun:
     return StoredRun(plan, records, damaged_lines)
 
 
-def _record(search: Search, command: Sequence[str], ask: Ask, now: Now) -> dict:
+def _record(
+    search: Search, command: Sequence[str], ask: Ask, now: Now
+) -> dict[str, object]:
     return {
         "search": search.number,
         "start": search.start,
@@ -349,7 +351,7 @@ def _outcome(search: Search, record: Mapping[str, object] | None, now: datetime)
     return "answered_with_fewer" if passages else "empty"
 
 
-def _rollback_advice(settled: Iterable[str]) -> dict | None:
+def _rollback_advice(settled: Iterable[str]) -> dict[str, int] | None:
     answered = 0
     for asked, outcome in enumerate(settled, 1):
         answered += outcome == "answered"
@@ -368,7 +370,7 @@ def _verdict(answered: int, ahead: int, answer_seconds: Sequence[float]) -> str:
     return "running" if ahead else "passed"
 
 
-def summarize(stored: StoredRun, now: datetime) -> dict:
+def summarize(stored: StoredRun, now: datetime) -> dict[str, Any]:
     searches = list(itertools.chain.from_iterable(stored.plan.searches_by_start()))
     outcomes = {
         search: _outcome(search, stored.records.get(search.number), now) for search in searches
