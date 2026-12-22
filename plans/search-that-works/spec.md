@@ -116,7 +116,7 @@ Sources are SearXNG engines, asked by name:
 ### Identity
 
 - `ContentExtractor.fetch` takes `FetchOptions` from `orchestrator/types.py` with `identity`, `settle_s` and `allow_site_api`. `identity` is required and is `REQUESTED_PAGE` or `SITE_CRAWLER`.
-- `REQUESTED_PAGE`: pages of a search and of a known-URL fetch, and the browser backup. The request names no user agent, so Crawl4AI sends its default, which is the name of an ordinary Chrome in the version of the Chromium it contains, and `check_robots_txt` is `false`.
+- `REQUESTED_PAGE`: pages of a search and of a known-URL fetch, and the browser backup. The request names no user agent, so Crawl4AI sends its default, which is the name of an ordinary Chrome, and `check_robots_txt` is `false`.
 - `SITE_CRAWLER`: site map, site crawl, crawl jobs, and the `robots.txt` and sitemap files they read. The request keeps `CRAWLER_USER_AGENT`, and `check_robots_txt` follows `CRAWL_RESPECT_ROBOTS_TXT`. With `true`, the default, Crawl4AI refuses a forbidden page, the first one included, before it opens it. The robots policy of the site crawl stays as it is.
 - `CRAWL_RESPECT_ROBOTS_TXT` no longer affects a requested page, and the page cache reads no robots rules for one. Its URL check stays.
 - This is the owner's access policy for single pages. It is not what ended the refusals of the search engines.
