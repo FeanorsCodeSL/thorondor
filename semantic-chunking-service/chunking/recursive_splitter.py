@@ -16,6 +16,10 @@ from typing import Optional
 logger = logging.getLogger(__name__)
 
 
+def count_words(text: str) -> int:
+    return len(text.split())
+
+
 class RecursiveCharacterTextSplitter:
     """
     Recursively splits text using a hierarchy of separators.
@@ -26,15 +30,15 @@ class RecursiveCharacterTextSplitter:
     """
 
     DEFAULT_SEPARATORS = [
-        "\n\n",     # Paragraph break
-        "\n",       # Line break
-        ". ",       # Sentence ending
-        "! ",       # Exclamation
-        "? ",       # Question
-        "; ",       # Semicolon
-        ", ",       # Comma
-        " ",        # Word boundary
-        ""          # Character level (last resort)
+        "\n\n",
+        "\n",
+        ". ",
+        "! ",
+        "? ",
+        "; ",
+        ", ",
+        " ",
+        ""
     ]
 
     def __init__(
@@ -48,9 +52,8 @@ class RecursiveCharacterTextSplitter:
         self.chunk_overlap = chunk_overlap
         self.separators = separators or self.DEFAULT_SEPARATORS.copy()
 
-        # Default length function: simple word count
         if length_function is None:
-            self.length_function = lambda text: len(text.split())
+            self.length_function: Callable[[str], int] = count_words
         else:
             self.length_function = length_function
 

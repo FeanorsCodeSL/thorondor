@@ -38,7 +38,7 @@ from typing import Any, Optional
 import numpy as np
 
 from .base import ChunkResult
-from .recursive_splitter import RecursiveCharacterTextSplitter
+from .recursive_splitter import RecursiveCharacterTextSplitter, count_words
 from .settings import CHUNKER_MAX_SEGMENTS_DP, REWARD_CACHE_MAX_SIZE
 
 logger = logging.getLogger(__name__)
@@ -94,7 +94,7 @@ class ClusterSemanticChunker:
         self._initial_segment_size = initial_segment_size
 
         if length_function is None:
-            self._length_function = lambda text: len(text.split())
+            self._length_function: Callable[[str], int] = count_words
         else:
             self._length_function = length_function
 
@@ -743,7 +743,11 @@ class ClusterSemanticChunker:
 
         if n == 1:
             return [ChunkResult(
-                text=source_text[segment_positions[0][0]:segment_positions[0][1]] if source_text is not None else segments[0],
+                text=(
+                    source_text[segment_positions[0][0]:segment_positions[0][1]]
+                    if source_text is not None
+                    else segments[0]
+                ),
                 start_index=segment_positions[0][0] if segment_positions else 0,
                 end_index=segment_positions[0][1] if segment_positions else len(segments[0]),
                 token_count=segment_lengths[0],
