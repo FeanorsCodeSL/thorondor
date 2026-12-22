@@ -23,7 +23,7 @@ class LlmPlanner:
         client: httpx.AsyncClient | None = None,
         api_key: str | None = None,
         timeout_s: float = 20.0,
-    ):
+    ) -> None:
         self.endpoint = endpoint.rstrip("/")
         self.model = model
         self.api_key = api_key

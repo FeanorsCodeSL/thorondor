@@ -19,7 +19,7 @@ from .discovery_stage import (
 )
 from .interfaces import DiscoverySchedule, SearchDiscovery
 from .models import SearchResponse
-from .pipeline import build_source_schedule
+from .pipeline_seams import build_source_schedule
 from .settings import Settings, load_settings
 
 QUESTION = "Playwright vs Selenium flaky tests"

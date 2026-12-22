@@ -6,7 +6,7 @@ import anyio
 import httpx
 import pytest
 
-from orchestrator import fakes, pipeline
+from orchestrator import fakes, pipeline, pipeline_seams
 from orchestrator import types as pipeline_types
 from orchestrator.clients.chunker_client import ChunkerClient, ChunkerUnavailable
 from orchestrator.clients.reranker_client import RerankerClient
@@ -643,10 +643,10 @@ def test_operator_domain_policy_applies_to_direct_crawl_targets():
         allowlist_only=True,
     )
 
-    assert pipeline._operator_domain_allows("https://allowed.test/page", settings) is True
-    assert pipeline._operator_domain_allows("https://sub.allowed.test/page", settings) is True
-    assert pipeline._operator_domain_allows("https://blocked.test/page", settings) is False
-    assert pipeline._operator_domain_allows("https://outside.test/page", settings) is False
+    assert pipeline_seams._operator_domain_allows("https://allowed.test/page", settings) is True
+    assert pipeline_seams._operator_domain_allows("https://sub.allowed.test/page", settings) is True
+    assert pipeline_seams._operator_domain_allows("https://blocked.test/page", settings) is False
+    assert pipeline_seams._operator_domain_allows("https://outside.test/page", settings) is False
 
 
 def test_request_domain_filters_are_normalized_in_selector_only():

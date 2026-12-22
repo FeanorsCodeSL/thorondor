@@ -62,7 +62,7 @@ def _asks_for_a_proof(attributes: dict[str, str]) -> bool:
 
 
 class _ResultPage(HTMLParser):
-    def __init__(self, html: str):
+    def __init__(self, html: str) -> None:
         super().__init__(convert_charrefs=True)
         self.items: list[_Item] = []
         self.has_area = False
@@ -75,7 +75,7 @@ class _ResultPage(HTMLParser):
     def _part(self) -> PagePart | None:
         return self._open[-1][1] if self._open else None
 
-    def handle_starttag(self, tag: str, attrs) -> None:
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         attributes = {name: value or "" for name, value in attrs}
         self.asks_for_a_proof = self.asks_for_a_proof or _asks_for_a_proof(attributes)
         if tag == "span" or tag in VOID_ELEMENTS:
@@ -172,7 +172,7 @@ def _failed(reason: str) -> DiscoveryOutcome:
 class BrowserDiscovery:
     source = BROWSER_SOURCE.name
 
-    def __init__(self, extractor: ContentExtractor):
+    def __init__(self, extractor: ContentExtractor) -> None:
         self._extractor = extractor
 
     async def aclose(self) -> None:

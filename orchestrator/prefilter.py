@@ -28,7 +28,7 @@ def _source_key(chunk: Chunk) -> str:
 
 
 class CandidatePrefilterImpl:
-    def __init__(self, max_candidates: int = 50):
+    def __init__(self, max_candidates: int = 50) -> None:
         self.max_candidates = max(1, max_candidates)
 
     def filter(self, query: str, chunks: list[Chunk]) -> PrefilteredChunks:

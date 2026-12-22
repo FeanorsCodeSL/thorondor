@@ -7,7 +7,7 @@ import httpx
 import pytest
 
 from orchestrator.outcome_codes import FetchOutcomeCode
-from orchestrator.pipeline import build_deps_from_settings
+from orchestrator.pipeline_seams import build_deps_from_settings
 from orchestrator.resource_policy import ResourcePolicy
 from orchestrator.settings import load_settings
 from orchestrator.tests.crawl4ai_stub import BROWSER, StubbedCrawl4ai, crawler

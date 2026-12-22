@@ -36,7 +36,7 @@ It does not own the fields, status codes and error bodies of the routes and tool
 | Job tables, state transitions, expiry or recovery | `orchestrator/crawl_job_store.py` |
 | Restart check in containers | `scripts/test-crawl-jobs-compose.sh`, `docker-compose.crawl-jobs-test.yml` |
 
-The runtime wires these parts in `build_deps_from_settings` of `orchestrator/pipeline.py`, which [Search](../search/README.md) owns.
+The runtime wires these parts in `build_deps_from_settings` of `orchestrator/pipeline_seams.py`, which [Engineering](../engineering/README.md) owns.
 
 ## Source and verification
 

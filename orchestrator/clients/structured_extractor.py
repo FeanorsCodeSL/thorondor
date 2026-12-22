@@ -58,7 +58,7 @@ class LlmStructuredExtractor:
         api_key: str | None = None,
         timeout_s: float = STRUCTURED_MODEL_DEADLINE_S,
         max_concurrency: int = MAX_STRUCTURED_MODEL_CONCURRENCY,
-    ):
+    ) -> None:
         if max_concurrency < 1:
             raise ValueError("max_concurrency must be at least 1")
         self.endpoint = endpoint.rstrip("/")
@@ -132,27 +132,29 @@ class LlmStructuredExtractor:
         body_limit = MAX_EXTRACTION_OUTPUT_BYTES * 2
         body = bytearray()
         try:
-            async with asyncio.timeout(self.timeout_s):
-                async with self._slots:
-                    async with self._client.stream(
-                        "POST",
-                        f"{self.endpoint}/v1/chat/completions",
-                        headers=headers,
-                        json=payload,
-                    ) as response:
-                        if response.status_code != 200:
-                            return StructuredModelResult(
-                                reason="model_error",
-                                prompt_bytes=prompt_bytes,
-                            )
-                        async for chunk in response.aiter_bytes():
-                            if len(body) + len(chunk) > body_limit:
-                                return StructuredModelResult(
-                                    reason="output_too_large",
-                                    prompt_bytes=prompt_bytes,
-                                    output_bytes=len(body) + len(chunk),
-                                )
-                            body.extend(chunk)
+            async with (
+                asyncio.timeout(self.timeout_s),
+                self._slots,
+                self._client.stream(
+                    "POST",
+                    f"{self.endpoint}/v1/chat/completions",
+                    headers=headers,
+                    json=payload,
+                ) as response,
+            ):
+                if response.status_code != 200:
+                    return StructuredModelResult(
+                        reason="model_error",
+                        prompt_bytes=prompt_bytes,
+                    )
+                async for chunk in response.aiter_bytes():
+                    if len(body) + len(chunk) > body_limit:
+                        return StructuredModelResult(
+                            reason="output_too_large",
+                            prompt_bytes=prompt_bytes,
+                            output_bytes=len(body) + len(chunk),
+                        )
+                    body.extend(chunk)
         except TimeoutError:
             return StructuredModelResult(reason="model_timeout", prompt_bytes=prompt_bytes)
         except httpx.TimeoutException:

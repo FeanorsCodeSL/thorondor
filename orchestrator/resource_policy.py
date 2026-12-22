@@ -1,5 +1,6 @@
 import asyncio
-from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass
 
 from thorondor_contracts import (
@@ -25,7 +26,7 @@ from thorondor_contracts import (
 
 
 class CapacityUnavailable(Exception):
-    def __init__(self, route: str, retry_after_s: int):
+    def __init__(self, route: str, retry_after_s: int) -> None:
         super().__init__(route)
         self.route = route
         self.retry_after_s = retry_after_s
@@ -34,7 +35,7 @@ class CapacityUnavailable(Exception):
 class RouteDeadlineExceeded(Exception):
     reason = "deadline_cancelled"
 
-    def __init__(self, route: str):
+    def __init__(self, route: str) -> None:
         super().__init__(route)
         self.route = route
 
@@ -95,7 +96,7 @@ class ResourcePolicy:
 
 
 class _AdmissionPool:
-    def __init__(self, route: str, limit: int, wait_s: float, retry_after_s: int):
+    def __init__(self, route: str, limit: int, wait_s: float, retry_after_s: int) -> None:
         self.route = route
         self._semaphore = asyncio.Semaphore(limit)
         self._wait_s = wait_s
@@ -103,7 +104,7 @@ class _AdmissionPool:
         self.active = 0
 
     @asynccontextmanager
-    async def slot(self):
+    async def slot(self) -> AsyncIterator[None]:
         acquired = False
         try:
             if self._wait_s == 0:
@@ -128,7 +129,7 @@ class _AdmissionPool:
 
 
 class RuntimeAdmission:
-    def __init__(self, policy: ResourcePolicy):
+    def __init__(self, policy: ResourcePolicy) -> None:
         self.policy = policy
         self._searches = _AdmissionPool(
             "search",
@@ -171,14 +172,14 @@ class RuntimeAdmission:
     def active_crawls(self) -> int:
         return self._crawls.active
 
-    def search_slot(self):
+    def search_slot(self) -> AbstractAsyncContextManager[None]:
         return self._searches.slot()
 
-    def fetch_slot(self):
+    def fetch_slot(self) -> AbstractAsyncContextManager[None]:
         return self._fetches.slot()
 
-    def map_slot(self):
+    def map_slot(self) -> AbstractAsyncContextManager[None]:
         return self._maps.slot()
 
-    def crawl_slot(self):
+    def crawl_slot(self) -> AbstractAsyncContextManager[None]:
         return self._crawls.slot()

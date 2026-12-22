@@ -1,12 +1,26 @@
 """Pure URL selection policy."""
 import math
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Protocol
 
+from .models import SearchRequest
 from .normalize import canonical_host, host_for
 from .types import DiscoveryResult
 
 Candidate = tuple[DiscoveryResult, str, float]
+
+
+class OperatorDomainLists(Protocol):
+    @property
+    def blocklist(self) -> set[str]: ...
+
+    @property
+    def domain_allowlist(self) -> set[str] | None: ...
+
+    @property
+    def allowlist_only(self) -> bool: ...
 
 
 @dataclass
@@ -82,7 +96,10 @@ def _collect_candidates(
     return candidates, decisions
 
 
-def domain_lists(req, deps) -> tuple[set[str], set[str] | None]:
+def domain_lists(
+    req: SearchRequest,
+    deps: OperatorDomainLists,
+) -> tuple[set[str], set[str] | None]:
     blocklist = set(deps.blocklist)
     if req.exclude_domains:
         blocklist.update(req.exclude_domains)
@@ -161,7 +178,7 @@ def _select_pass(
     max_urls: int,
     per_domain_limit: int,
     reason: str,
-    predicate,
+    predicate: Callable[[DiscoveryResult, str, _SelectionState], bool],
 ) -> None:
     for result, host, lexical_score in ordered:
         if len(state.selected) >= max_urls:

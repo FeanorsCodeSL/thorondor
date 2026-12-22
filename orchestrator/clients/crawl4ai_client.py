@@ -57,7 +57,7 @@ TEXT_MEDIA_TYPES = HTML_MEDIA_TYPES | {
     "application/json",
 }
 _SCRIPT_STYLE = re.compile(
-    r"<(script|style|noscript)\b[^>]*>.*?(?:</\1>|\Z)",
+    r"<(script|style|noscript)\b[^>]*>(?:.*?</\1>|.*)",
     re.IGNORECASE | re.DOTALL,
 )
 _HTML_TAG = re.compile(r"<[^>]+>")
@@ -222,7 +222,7 @@ class Crawl4aiExtractor:
         api_key: str | None = None,
         page_timeout_s: float = DEFAULT_PAGE_TIMEOUT_S,
         max_crawl_response_bytes: int = DEFAULT_MAX_CRAWL_RESPONSE_BYTES,
-    ):
+    ) -> None:
         if concurrency < 1:
             raise ValueError("concurrency must be >= 1")
         if timeout_s <= 0:
@@ -279,7 +279,7 @@ class Crawl4aiExtractor:
             if outcome.code == FetchOutcomeCode.CONTENT and outcome.page is not None
         ]
 
-    def _crawl_payload(self, url: str, options: FetchOptions, page_timeout_s: float) -> dict:
+    def _crawl_payload(self, url: str, options: FetchOptions, page_timeout_s: float) -> dict[str, object]:
         is_site_crawler = options.identity == FetchIdentity.SITE_CRAWLER
         browser_params: dict[str, object] = {"max_pages_before_recycle": PAGES_PER_BROWSER_SESSION}
         if is_site_crawler:
@@ -430,7 +430,7 @@ class Crawl4aiExtractor:
         options = request.options
         if not options.allow_site_api or options.identity != FetchIdentity.REQUESTED_PAGE:
             return None
-        step = site_address_for(request.url)
+        step: SiteAddress | Page | None = site_address_for(request.url)
         if step is None:
             return None
         time_to_load_s = self._time_to_load_s(request)
@@ -438,7 +438,7 @@ class Crawl4aiExtractor:
             time_to_load_s / 2,
             time_to_load_s - MIN_TIME_TO_SEND_S - TIME_TO_RETURN_S,
         )
-        api_request = replace(request, deadline=deadline)
+        api_request = _PageRequest(request.url, deadline, request.options)
         try:
             async with asyncio.timeout_at(deadline):
                 while isinstance(step, SiteAddress):
@@ -571,7 +571,7 @@ class Crawl4aiExtractor:
         )
 
     @staticmethod
-    def _strict_result_items(payload: object) -> list[dict] | None:
+    def _strict_result_items(payload: object) -> list[dict[str, JsonValue]] | None:
         if not isinstance(payload, dict):
             return None
         if "results" in payload:
@@ -609,7 +609,7 @@ class Crawl4aiExtractor:
         return len(_visible_text(html)) < 32
 
     @staticmethod
-    def _error_message(item: dict) -> str:
+    def _error_message(item: dict[str, JsonValue]) -> str:
         value = item.get("error_message")
         return value if isinstance(value, str) else ""
 
@@ -665,7 +665,7 @@ class Crawl4aiExtractor:
         source_url: str,
         final_url: str,
         status_code: int | None,
-        item: dict,
+        item: dict[str, JsonValue],
         markdown: str,
         html: str | None,
         content_type: str | None,
@@ -785,14 +785,14 @@ class Crawl4aiExtractor:
         )
 
     @staticmethod
-    def _result_items(payload: dict) -> list[dict]:
+    def _result_items(payload: dict[str, JsonValue]) -> list[dict[str, JsonValue]]:
         results = payload.get("results")
         if isinstance(results, list):
             return [item for item in results if isinstance(item, dict)]
         return [payload]
 
     @staticmethod
-    def _markdown_from_result(item: dict, payload: dict) -> str:
+    def _markdown_from_result(item: dict[str, JsonValue], payload: dict[str, JsonValue]) -> str:
         markdown = item.get("markdown") or payload.get("markdown")
         if isinstance(markdown, dict):
             for key in ("fit_markdown", "raw_markdown", "markdown_with_citations"):
@@ -810,8 +810,8 @@ class Crawl4aiExtractor:
 
     @staticmethod
     def _html_from_result(
-        item: dict,
-        payload: dict,
+        item: dict[str, JsonValue],
+        payload: dict[str, JsonValue],
         content_type: str | None = None,
     ) -> str | None:
         if _media_type(content_type) in {"application/xml", "application/rss+xml", "text/xml"}:
@@ -830,7 +830,7 @@ class Crawl4aiExtractor:
         return value if isinstance(value, str) and value.strip() else None
 
     @staticmethod
-    def _first_html_value(item: dict, payload: dict) -> str | None:
+    def _first_html_value(item: dict[str, JsonValue], payload: dict[str, JsonValue]) -> str | None:
         for key in ("fit_html", "cleaned_html", "html"):
             value = Crawl4aiExtractor._nonempty_string(item.get(key) or payload.get(key))
             if value is not None:
@@ -838,11 +838,11 @@ class Crawl4aiExtractor:
         return None
 
     @staticmethod
-    def _raw_html_from_result(item: dict, payload: dict) -> str | None:
+    def _raw_html_from_result(item: dict[str, JsonValue], payload: dict[str, JsonValue]) -> str | None:
         value = item.get("html") or payload.get("html")
         return value if isinstance(value, str) and value.strip() else None
 
-    def _page_from_payload(self, source_url: str, payload: dict) -> Page | None:
+    def _page_from_payload(self, source_url: str, payload: dict[str, JsonValue]) -> Page | None:
         for item in self._result_items(payload):
             page, stop = self._page_from_item(source_url, payload, item)
             if stop:
@@ -850,7 +850,10 @@ class Crawl4aiExtractor:
         return None
 
     def _page_from_item(
-        self, source_url: str, payload: dict, item: dict
+        self,
+        source_url: str,
+        payload: dict[str, JsonValue],
+        item: dict[str, JsonValue],
     ) -> tuple[Page | None, bool]:
         if item.get("success") is False:
             return None, False
@@ -885,21 +888,25 @@ class Crawl4aiExtractor:
         ), True
 
     @staticmethod
-    def _final_url(source_url: str, item: dict) -> str:
+    def _final_url(source_url: str, item: dict[str, JsonValue]) -> str:
         for value in (item.get("redirected_url"), item.get("url"), source_url):
             if isinstance(value, str) and value:
                 return value
         return source_url
 
     @staticmethod
-    def _status_code(item: dict) -> int | None:
+    def _status_code(item: dict[str, JsonValue]) -> int | None:
         value = item.get("status_code")
         if isinstance(value, int) and not isinstance(value, bool) and 100 <= value <= 599:
             return value
         return None
 
     @staticmethod
-    def _title_from_result(item: dict, metadata: dict, source_url: str) -> str:
+    def _title_from_result(
+        item: dict[str, JsonValue],
+        metadata: dict[str, JsonValue],
+        source_url: str,
+    ) -> str:
         for value in (item.get("title"), metadata.get("title"), source_url):
             if isinstance(value, str) and value:
                 return _bounded_utf8(value, MAX_TITLE_BYTES)
@@ -907,7 +914,7 @@ class Crawl4aiExtractor:
 
     @staticmethod
     def _allowlisted_response_headers(
-        item: dict,
+        item: dict[str, JsonValue],
     ) -> tuple[str | None, str | None, str | None, str | None]:
         headers = item.get("response_headers")
         if not isinstance(headers, dict):

@@ -37,7 +37,7 @@ class HostPoliteness:
         max_cooldown_s: int,
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
-    ):
+    ) -> None:
         self.default_delay_s = default_delay_s
         self.max_jitter_s = max_jitter_s
         self.max_cooldown_s = max_cooldown_s

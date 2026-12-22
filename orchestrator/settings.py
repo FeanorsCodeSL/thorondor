@@ -385,6 +385,27 @@ class Settings:
         self._validate_crawl_jobs()
 
 
+def _load_search_profiles() -> dict[str, SearchProfileDefaults]:
+    return {
+        profile: SearchProfileDefaults(
+            token_budget=_int_env(f"SEARCH_PROFILE_{profile.upper()}_TOKEN_BUDGET"),
+            max_urls=_int_env(f"SEARCH_PROFILE_{profile.upper()}_MAX_URLS"),
+            max_passages=_int_env(f"SEARCH_PROFILE_{profile.upper()}_MAX_PASSAGES"),
+        )
+        for profile in ("quick", "research", "deep")
+    }
+
+
+def _load_url_safety_policy() -> UrlSafetyPolicy:
+    return UrlSafetyPolicy(
+        blocked_ip_categories=_set_env("URL_SAFETY_BLOCKED_IP_CATEGORIES"),
+        blocked_special_ips=_ip_set_env("URL_SAFETY_BLOCKED_SPECIAL_IPS"),
+        nat64_networks=_ipv6_networks_env("URL_SAFETY_NAT64_NETWORKS"),
+        six_to_four_networks=_ipv6_networks_env("URL_SAFETY_SIX_TO_FOUR_NETWORKS"),
+        ipv4_compat_networks=_ipv6_networks_env("URL_SAFETY_IPV4_COMPAT_NETWORKS"),
+    )
+
+
 def load_settings() -> Settings:
     return Settings(
         log_level=_required("LOG_LEVEL").upper(),
@@ -479,19 +500,6 @@ def load_settings() -> Settings:
         ),
         crawl_job_result_page_max_items=_int_env("CRAWL_JOB_RESULT_PAGE_MAX_ITEMS"),
         crawl_job_result_page_max_bytes=_int_env("CRAWL_JOB_RESULT_PAGE_MAX_BYTES"),
-        search_profiles={
-            profile: SearchProfileDefaults(
-                token_budget=_int_env(f"SEARCH_PROFILE_{profile.upper()}_TOKEN_BUDGET"),
-                max_urls=_int_env(f"SEARCH_PROFILE_{profile.upper()}_MAX_URLS"),
-                max_passages=_int_env(f"SEARCH_PROFILE_{profile.upper()}_MAX_PASSAGES"),
-            )
-            for profile in ("quick", "research", "deep")
-        },
-        url_safety_policy=UrlSafetyPolicy(
-            blocked_ip_categories=_set_env("URL_SAFETY_BLOCKED_IP_CATEGORIES"),
-            blocked_special_ips=_ip_set_env("URL_SAFETY_BLOCKED_SPECIAL_IPS"),
-            nat64_networks=_ipv6_networks_env("URL_SAFETY_NAT64_NETWORKS"),
-            six_to_four_networks=_ipv6_networks_env("URL_SAFETY_SIX_TO_FOUR_NETWORKS"),
-            ipv4_compat_networks=_ipv6_networks_env("URL_SAFETY_IPV4_COMPAT_NETWORKS"),
-        ),
+        search_profiles=_load_search_profiles(),
+        url_safety_policy=_load_url_safety_policy(),
     )
