@@ -56,7 +56,7 @@ TEXT_MEDIA_TYPES = HTML_MEDIA_TYPES | {
     "application/json",
 }
 _SCRIPT_STYLE = re.compile(
-    r"<(script|style|noscript)\b[^>]*>.*?(?:</\1>|\Z)",
+    r"<(script|style|noscript)\b[^>]*>(?:.*?</\1>|.*)",
     re.IGNORECASE | re.DOTALL,
 )
 _HTML_TAG = re.compile(r"<[^>]+>")
@@ -426,7 +426,7 @@ class Crawl4aiExtractor:
         options = request.options
         if not options.allow_site_api or options.identity != FetchIdentity.REQUESTED_PAGE:
             return None
-        step = site_address_for(request.url)
+        step: SiteAddress | Page | None = site_address_for(request.url)
         if step is None:
             return None
         time_to_load_s = self._time_to_load_s(request)
@@ -434,7 +434,7 @@ class Crawl4aiExtractor:
             time_to_load_s / 2,
             time_to_load_s - MIN_TIME_TO_SEND_S - TIME_TO_RETURN_S,
         )
-        api_request = replace(request, deadline=deadline)
+        api_request = _PageRequest(request.url, deadline, request.options)
         try:
             async with asyncio.timeout_at(deadline):
                 while isinstance(step, SiteAddress):

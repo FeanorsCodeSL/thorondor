@@ -5,7 +5,7 @@ import time
 import unicodedata
 from collections import Counter, defaultdict
 from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from inspect import isawaitable
 from urllib.parse import unquote
@@ -103,9 +103,9 @@ async def _reserve_listed_sources(
         finally:
             gone = tuple(name for name in reservation.sources if name not in listed)
             if gone:
-                await deps.source_schedule.release(replace(reservation, sources=gone), None)
+                await deps.source_schedule.release(Reservation(reservation.id, gone), None)
         if listed:
-            return replace(reservation, sources=listed)
+            return Reservation(reservation.id, listed)
 
 
 async def _send(
@@ -258,8 +258,9 @@ def _without_results_of(answer: SourceAnswer, off_topic: set[str]) -> SourceAnsw
     outcome = answer.outcome
     if outcome is None or not off_topic:
         return answer
-    return replace(
-        answer,
+    return SourceAnswer(
+        query=answer.query,
+        sources=answer.sources,
         outcome=DiscoveryOutcome(
             [result for result in outcome.results if not _contributors(result) <= off_topic],
             [
@@ -267,6 +268,8 @@ def _without_results_of(answer: SourceAnswer, off_topic: set[str]) -> SourceAnsw
                 *(DiscoveryEngineFailure(source, OFF_TOPIC) for source in off_topic),
             ],
         ),
+        failure_reason=answer.failure_reason,
+        elapsed_ms=answer.elapsed_ms,
     )
 
 
