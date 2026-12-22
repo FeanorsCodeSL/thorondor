@@ -44,6 +44,7 @@ A stored page is deleted `PAGE_CACHE_RETENTION_S` after its fetch. Reading it do
 
 - The database is one SQLite file at `PAGE_CACHE_PATH`. A file that SQLite cannot read is renamed to `<name>.corrupt-<UTC time>` at startup and a new database is created; retention does not cover the renamed file. A database of a newer schema version stops the startup. A row that cannot be decoded is deleted and counts as a miss.
 - The database holds page text and complete URLs. An operator who turns the cache on decides how long these copies may live, and keeps the volume that holds the file out of backups that must not keep them.
+- The key does not say how a page was read. A question or a README from its [machine-readable address](crawl4ai-client.md#machine-readable-addresses) and its normal page share one stored page, and so do two addresses that differ only in the fragment that names an answer. A refresh that reads the page in the other way, or names another answer, replaces the text and reports [`changed`](change-detection.md#states), although the site changed nothing.
 - One refresh per key runs at a time within the process.
 - A background refresh takes a fetch slot and runs under `FETCH_ROUTE_DEADLINE_S`. Its failure is logged and leaves the stored page as it is. A shutdown cancels it.
 - `_conditionally_revalidate` sends validators only to an extractor that has a `revalidate` method. `Crawl4aiExtractor` has none, so every refresh fetches the whole page.

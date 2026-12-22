@@ -18,7 +18,8 @@ What each fetch capability changes, and how much of a page is kept. Read this pa
 - A result repeats the requested capabilities, sorted. A field of a capability that was not requested stays empty.
 - A capability that the extractor does not declare gives every URL the outcome `unsupported_capability`. `Crawl4aiExtractor` declares all seven, so in production this outcome comes from the content type of a page: a PDF without `pdf`, or a document without `document`.
 - A page without a content type is accepted.
-- The request to Crawl4AI is the same for every capability list. Capabilities decide what is accepted and returned, not what is rendered.
+- The request to Crawl4AI for a page is the same for every capability list. Capabilities decide what is accepted and returned, not what is rendered.
+- With `markdown` and without `raw_html`, a page may be read at its [machine-readable address](crawl4ai-client.md#machine-readable-addresses). Such a page has no HTML, so `links` and `metadata` stay empty. A request with a [structured format](structured-formats.md) always reads the normal page.
 
 ## Limits
 
@@ -31,7 +32,7 @@ What each fetch capability changes, and how much of a page is kept. Read this pa
 | Title | 1,024 bytes | Cut |
 | Each response header | 1,024 bytes | The header is left out |
 
-- `MAX_CONTENT_BYTES` applies to a known-URL fetch, a site crawl and a crawl job, in `materialize_fetch_result` of `orchestrator/fetch_pipeline.py`. HTML that is read and discarded does not count, nor does a structured payload.
+- `MAX_CONTENT_BYTES` applies to a known-URL fetch, a site crawl and a crawl job, in `materialize_fetch_result` of `orchestrator/fetch_pipeline.py`. HTML that is read and discarded does not count, nor does a structured payload. For a page from a machine-readable address, the Markdown that was built from the answer counts.
 - `robots.txt` and sitemap files have [their own limits](../site-crawl/README.md). A search applies only `MAX_CRAWL_RESPONSE_BYTES`.
 - Items are counted at every level, keys are read in alphabetical order, and an item that does not fit ends the object or list it is in. The code is `_bounded_json_mapping` in `orchestrator/clients/crawl4ai_client.py`.
 - Of the page's response headers, only `content-type`, `etag`, `last-modified` and `retry-after` are kept.
@@ -42,3 +43,4 @@ What each fetch capability changes, and how much of a page is kept. Read this pa
 - [An unsupported capability is an outcome](../../adr/0205-an-unsupported-capability-is-an-outcome.md)
 - [Only four response headers are kept](../../adr/0209-only-four-response-headers-are-kept.md)
 - [The size limit counts what is returned](../../adr/0237-the-size-limit-counts-what-is-returned.md)
+- [Some sites are read at their machine-readable address](../../adr/0239-some-sites-are-read-at-their-machine-readable-address.md)

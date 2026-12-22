@@ -7,6 +7,7 @@ How Thorondor reads pages whose URLs the caller already knows. Read this page be
 
 - One typed outcome for each of the one to four URLs of a fetch, and its retryability.
 - The client that asks Crawl4AI for a page. Search, site map and site crawl use the same client and the same outcomes.
+- The [machine-readable addresses](crawl4ai-client.md#machine-readable-addresses) at which questions of Stack Exchange sites and READMEs of GitHub repositories are read.
 - Structured output: links, tables, JSON-LD, and an object that matches a caller's schema.
 - The page cache: its SQLite database, its retention and its maintenance command.
 - The comparison of a page with its stored version, and target watches.
@@ -18,7 +19,7 @@ It does not own the URL check ([URL safety](../url-safety/README.md)), the Markd
 1. `run_fetch` in `orchestrator/fetch_pipeline.py` takes a fetch slot and works under `FETCH_ROUTE_DEADLINE_S`. A request without a free slot, or past the deadline, fails as a whole.
 2. Each URL passes the URL check, or ends as `unsafe_target` without a request to the crawler.
 3. When the operator turned the cache on, a usable stored page is returned from the [page cache](page-cache.md).
-4. Every other page is opened as a [requested page](crawl4ai-client.md#identities) by the [Crawl4AI client](crawl4ai-client.md), within the [content limits](capabilities-and-content-limits.md).
+4. Every other page is opened as a [requested page](crawl4ai-client.md#identities) by the [Crawl4AI client](crawl4ai-client.md), within the [content limits](capabilities-and-content-limits.md). When the request asks only for text, a question of a Stack Exchange site and the page of a GitHub repository are read at their [machine-readable address](crawl4ai-client.md#machine-readable-addresses) first.
 5. Each URL gets one [outcome](fetch-outcomes.md). A failed URL does not affect the others.
 6. The result carries what the request asked for: [capabilities](capabilities-and-content-limits.md), [structured formats](structured-formats.md) and [schema extraction](schema-extraction.md).
 7. A page served through the cache also reports its [change](change-detection.md) and the state of a [target watch](target-watches.md).
@@ -31,6 +32,7 @@ Structured output and the cache exclude each other: a request with a structured 
 |---|---|
 | The order of checks, the size limit, cache use and response trimming | `orchestrator/fetch_pipeline.py` |
 | The Crawl4AI request, crawl slots, classification of a page | `orchestrator/clients/crawl4ai_client.py` |
+| Which pages are read at a machine-readable address, and the Markdown built from the answer | `orchestrator/site_addresses.py` |
 | Links, tables and JSON-LD | `orchestrator/structured_extraction.py` |
 | The accepted schema and its limits | `orchestrator/schema_contract.py` |
 | The prompt and the model call | `orchestrator/clients/structured_extractor.py` |
@@ -44,6 +46,7 @@ Structured output and the cache exclude each other: a request with a structured 
 |---|---|---|
 | [Fetch outcomes](fetch-outcomes.md) | `orchestrator/fetch_pipeline.py`, `orchestrator/clients/crawl4ai_client.py` | `orchestrator/tests/test_fetch_pipeline.py`, `orchestrator/tests/test_crawl4ai_client.py` |
 | [Crawl4AI client](crawl4ai-client.md) | `orchestrator/clients/crawl4ai_client.py` | `orchestrator/tests/test_crawl4ai_client.py`, `orchestrator/tests/test_request_identity.py`, `orchestrator/tests/test_http_client_reuse.py` |
+| [Machine-readable addresses](crawl4ai-client.md#machine-readable-addresses) | `orchestrator/site_addresses.py`, `orchestrator/clients/crawl4ai_client.py`, `orchestrator/fetch_pipeline.py`, `orchestrator/pipeline.py` | `orchestrator/tests/test_site_addresses.py`, `orchestrator/tests/test_site_api.py`, `orchestrator/tests/test_request_identity.py`, `orchestrator/tests/test_settings.py` |
 | [Capabilities and content limits](capabilities-and-content-limits.md) | `orchestrator/clients/crawl4ai_client.py`, `orchestrator/fetch_pipeline.py` | `orchestrator/tests/test_crawl4ai_client.py`, `orchestrator/tests/test_fetch_pipeline.py` |
 | [Structured formats](structured-formats.md) | `orchestrator/structured_extraction.py`, `orchestrator/fetch_pipeline.py` | `orchestrator/tests/test_structured_extraction.py`, `orchestrator/tests/test_models.py`, `orchestrator/tests/test_fetch_pipeline.py` |
 | [Schema extraction](schema-extraction.md) | `orchestrator/schema_contract.py`, `orchestrator/clients/structured_extractor.py`, `orchestrator/fetch_pipeline.py` | `orchestrator/tests/test_schema_contract.py`, `orchestrator/tests/test_structured_extractor_client.py`, `orchestrator/tests/test_fetch_pipeline.py` |
@@ -62,6 +65,9 @@ The [verification playbook](../../agents/verify.md) has the live checks. The ser
 | A page behind an unsafe redirect is not accepted as content | Redirect a page to a refused address and read `unsafe_redirect` | `test_unsafe_redirect_takes_precedence_over_page_classification` in `orchestrator/tests/test_crawl4ai_client.py` |
 | A fetch and a search open their pages like a browser | Fetch `https://httpbin.org/user-agent` and read a Chrome | `test_fetch_opens_its_pages_like_a_browser` and `test_search_opens_the_pages_it_found_like_a_browser` in `orchestrator/tests/test_request_identity.py` |
 | A site map, a site crawl and a crawl job name the crawler in every request | Crawl `https://httpbin.org/user-agent` and read `CRAWLER_USER_AGENT` | `test_site_operation_names_the_crawler_in_every_request` in `orchestrator/tests/test_request_identity.py` |
+| A question and a README are returned with their normal address | Fetch `https://stackoverflow.com/questions/231767` and `https://github.com/searxng/searxng`, and read `retrieval_method` `site_api` and `final_url` | `test_fetch_returns_the_text_of_a_site_api_under_the_normal_address` in `orchestrator/tests/test_site_api.py` |
+| A machine-readable address that fails costs no page | Fetch `https://github.com/searxng/no-such-repository-here` and read `retrieval_method` `crawl4ai_browser` | `test_failed_address_leads_to_the_normal_page_after_one_attempt` and `test_address_that_never_answers_leaves_the_normal_page_ten_seconds` in `orchestrator/tests/test_site_api.py` |
+| A request that needs the page itself reads the page | Fetch a question with `raw_html`, a structured format or a watch | `test_fetch_that_asks_for_more_than_the_text_reads_the_normal_page` in `orchestrator/tests/test_site_api.py` |
 | A slow URL does not cost the finished ones | Fetch a fast page and one that never answers | `test_finished_pages_are_kept_when_another_page_never_ends` in `orchestrator/tests/test_crawl4ai_client.py` |
 | A page is judged by the size of what is returned | Fetch a page with much markup and little text | `test_five_megabyte_page_is_judged_by_the_size_of_its_text` in `orchestrator/tests/test_fetch_pipeline.py` |
 | A bot check is reported and yields no structured data | Fetch a challenge page with `structured_formats` | `test_failed_fetch_never_extracts_or_addresses_challenge_content` in `orchestrator/tests/test_fetch_pipeline.py` |
@@ -122,11 +128,12 @@ The [verification playbook](../../agents/verify.md) has the live checks. The ser
 - [A page waits for its slots until the batch deadline](../../adr/0236-a-page-waits-for-its-slots-until-the-batch-deadline.md)
 - [The size limit counts what is returned](../../adr/0237-the-size-limit-counts-what-is-returned.md)
 - [A requested page and a site crawler have two identities](../../adr/0238-a-requested-page-and-a-site-crawler-have-two-identities.md)
+- [Some sites are read at their machine-readable address](../../adr/0239-some-sites-are-read-at-their-machine-readable-address.md)
 
 ## Topics
 
 - [Fetch outcomes](fetch-outcomes.md): what each outcome means, when it occurs and whether to retry.
-- [Crawl4AI client](crawl4ai-client.md): the request, its two identities, the slots and the batch deadline.
+- [Crawl4AI client](crawl4ai-client.md): the request, its two identities, the machine-readable addresses, the slots and the batch deadline.
 - [Capabilities and content limits](capabilities-and-content-limits.md): what each capability changes and how much of a page is kept.
 - [Structured formats](structured-formats.md): the request rules, and links, tables and JSON-LD.
 - [Schema extraction](schema-extraction.md): the accepted schema, the model call and the evidence check.

@@ -98,6 +98,10 @@ _Avoid_: citation ID (a number inside one response)
 A page that a caller asks for by its URL or that a search found. Thorondor opens it as a normal browser would and without the robots rules of the site.
 _Avoid_: known URL (only the URL a caller gives), user-triggered fetch
 
+**Machine-readable address**:
+The address at which a site gives programs the text of one of its pages, and which Thorondor reads instead of that page.
+_Avoid_: API endpoint (a route of Thorondor), mirror
+
 **Fetch outcome**:
 The one word that says how the fetch of a URL ended, such as `content`, `challenge` or `upstream_timeout`. Each URL of a request has its own.
 _Avoid_: terminal outcome, error, status (the HTTP status code of the page)

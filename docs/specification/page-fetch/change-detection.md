@@ -29,6 +29,7 @@ A fetch is compared with the stored page of the same [cache key](page-cache.md#c
 - At most `PAGE_DIFF_MAX_OUTPUT_LINES` added lines, removed lines and sections are returned, each cut to 1,024 characters. More than that sets `truncated`.
 - `\r\n` and `\r` count as `\n`.
 - Any change of the text counts, an advertisement or a timestamp included.
+- A page that is read at its [machine-readable address](crawl4ai-client.md#machine-readable-addresses) once and at its normal address the next time is `changed`, because the two texts differ. A used-up allowance or a [watch](target-watches.md) between two fetches causes this.
 - The history of a page ends with its [retention](page-cache.md#retention): the next fetch is `new`.
 
 ## Decision

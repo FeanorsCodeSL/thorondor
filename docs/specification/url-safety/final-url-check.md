@@ -14,6 +14,7 @@ Search, fetch, map and crawl all read pages through this client, `robots.txt` fi
 
 ## Further checks
 
+- **Machine-readable address.** The check also runs on the final URL of a [machine-readable address](../page-fetch/crawl4ai-client.md#machine-readable-addresses). A refused one gives no page, and the normal page is read. An accepted one is not reported: `final_url` is the requested URL, whose check ran before the fetch.
 - **Map and crawl.** `_fetch_target` in `orchestrator/site_pipeline.py` checks the reported final URL again. A seed that ends at a refused URL gives the operation the outcome `unsafe_redirect`. The [Site crawl](../site-crawl/README.md) rules on scope and robots then apply to an accepted final URL.
 - **Page cache.** Before a stored page is served, `_cached_fetch_one` in `orchestrator/fetch_pipeline.py` checks its final URL again when it differs from the requested one. If the URL is refused, the entry is deleted, the page is fetched again and the cache reason is `cached_final_url_policy`. [Page fetch](../page-fetch/README.md) owns the other cache rules.
 

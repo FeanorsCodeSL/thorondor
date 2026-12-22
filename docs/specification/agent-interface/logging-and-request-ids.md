@@ -40,7 +40,7 @@ Fetch, map and crawl write no event of their own.
 
 | Logger | Level | When |
 |---|---|---|
-| `orchestrator.clients.crawl4ai_client` | `WARNING` | A page is dropped because its final URL is not allowed; with the source URL |
+| `orchestrator.clients.crawl4ai_client` | `WARNING` | A page, or the answer of its [machine-readable address](../page-fetch/crawl4ai-client.md#machine-readable-addresses), is dropped because the final URL is not allowed; with the URL that was sent |
 | `orchestrator.clients.crawl4ai_client` | `ERROR` | Processing a crawled page failed; with the source URL and the exception |
 | `orchestrator.crawl_jobs` | `ERROR` | The worker, its store or a job failed; with the job identifier when a job is concerned |
 | `orchestrator.page_cache` | `ERROR` | A background refresh failed |

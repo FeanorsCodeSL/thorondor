@@ -34,6 +34,7 @@ Request `include_raw_markdown`. For the passage's citation, `cleaned_markdown` i
 
 - An ID identifies a text at a URL. It does not say that the page still shows the text or that the text is true.
 - A new trafilatura version or option can change the cleaned Markdown, and with it every ID of the page.
+- The final URL of a page read at its [machine-readable address](../page-fetch/crawl4ai-client.md#machine-readable-addresses) is the discovered URL, so two addresses of one question, such as `/q/<id>` and `/questions/<id>/<slug>`, give two IDs. The same page read at its normal address has another text and another ID, and a changed score of an answer changes the text too.
 - A search stores nothing, so the service cannot resolve an ID back to its text.
 
 ## Decision
