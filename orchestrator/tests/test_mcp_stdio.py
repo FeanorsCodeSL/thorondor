@@ -410,6 +410,20 @@ def test_orchestrator_image_gets_only_the_relay_of_the_command_package():
     assert copied == {"__init__.py", "mcp_proxy.py"}
 
 
+def test_service_user_can_enter_each_directory_that_the_orchestrator_image_copies():
+    dockerfile = (ROOT / "orchestrator/Dockerfile").read_text(encoding="utf-8")
+
+    modes = {
+        directory: int(mode, 8)
+        for mode, directory in re.findall(
+            r"^COPY .*--chmod=(\d+) .* (\S+/)$", dockerfile, re.MULTILINE
+        )
+    }
+
+    assert "./thorondor_cli/" in modes
+    assert [directory for directory, mode in modes.items() if not mode & 0o001] == []
+
+
 def test_stdio_command_works_with_only_the_files_and_packages_of_the_image(tmp_path):
     files = {
         path.relative_to(IMAGE_WORKDIR): source
