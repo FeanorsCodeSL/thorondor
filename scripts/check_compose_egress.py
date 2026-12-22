@@ -12,6 +12,7 @@ PROXY_ENVIRONMENT_VARIABLES = (
     "all_proxy",
     "NO_PROXY",
     "no_proxy",
+    "CRAWL4AI_UPSTREAM_PROXY",
 )
 REQUIRED_TMPFS_TARGETS = {
     "/tmp",
@@ -73,6 +74,13 @@ def _tmpfs_targets(service: dict) -> set[str]:
         for entry in value
         if isinstance(entry, str) and entry.startswith("/")
     }
+
+
+def _memory_limit_bytes(service: dict) -> int:
+    try:
+        return int(service.get("mem_limit", 0))
+    except (TypeError, ValueError):
+        return 0
 
 
 def _validate_networks(
@@ -146,6 +154,8 @@ def _validate_hardening(crawl: dict, crawl_name: str) -> list[str]:
         errors.append(f"{crawl_name} must disable privilege escalation")
     if crawl.get("pids_limit") != 512:
         errors.append(f"{crawl_name} pids_limit must be 512")
+    if _memory_limit_bytes(crawl) <= 0:
+        errors.append(f"{crawl_name} must define a memory limit")
     if not REQUIRED_TMPFS_TARGETS <= _tmpfs_targets(crawl):
         errors.append(f"{crawl_name} must define every required writable tmpfs")
 

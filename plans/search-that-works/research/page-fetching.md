@@ -27,7 +27,7 @@ Ordered by expected effect. "Share" is the share of the sample, not of productio
 
 | Cause | Evidence | Share | Fix |
 |---|---|---|---|
-| Size limit counts three copies of the page | `crawl4ai_client.py:L554-L561`, `L626`; [ADR 0208](../../../docs/adr/0208-oversized-pages-are-rejected.md) | 42 to 58 % of readable HTML pages (*estimate*) | Apply the limit to what is returned. Keep a separate, larger limit for HTML that is read and discarded. At 1,048,576 bytes, 5 of 62 stay over |
+| Size limit counts three copies of the page | `crawl4ai_client.py:L554-L561`, `L626`; ADR 0208, replaced by [0237](../../../docs/adr/0237-the-size-limit-counts-what-is-returned.md) | 42 to 58 % of readable HTML pages (*estimate*) | Apply the limit to what is returned. Keep a separate, larger limit for HTML that is read and discarded. At 1,048,576 bytes, 5 of 62 stay over |
 | Site challenge or refusal | Sample: 7 Cloudflare challenges, 4 refusals | 12 % | Site APIs, optional paid reader, clear outcome for the agent |
 | Memory check reads host memory | [Memory](#memory-behavior-of-crawl4ai) | Not measured. All browser starts while the host is at 95 % or more | Container memory limit |
 | Browser start inside the deadline | Same section; `CRAWL_TIMEOUT_S=15`, `.env.example:L114-L119` | Not measured | HTTP first; memory limit |

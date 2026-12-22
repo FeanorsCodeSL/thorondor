@@ -120,6 +120,7 @@ class Settings:
     allowlist_only: bool
     crawl_respect_robots_txt: bool
     crawl_per_host_concurrency: int
+    crawl_page_timeout_s: int
     crawler_user_agent: str
     crawler_robots_user_agent: str
     searxng_api_key: str | None
@@ -149,6 +150,7 @@ class Settings:
     admission_retry_after_s: int
     max_internal_fanout: int
     max_content_bytes: int
+    max_crawl_response_bytes: int
     chunk_concurrency: int
     site_default_delay_s: float
     site_max_jitter_s: float
@@ -188,6 +190,12 @@ class Settings:
             raise RuntimeError(f"CRAWL_CONCURRENCY must be between 1 and {MAX_CRAWL_CONCURRENCY}")
         if self.crawl_per_host_concurrency < 1:
             raise RuntimeError("CRAWL_PER_HOST_CONCURRENCY must be >= 1")
+        if self.crawl_page_timeout_s < 1:
+            raise RuntimeError("CRAWL_PAGE_TIMEOUT_S must be >= 1")
+        if self.crawl_timeout_s < 2:
+            raise RuntimeError("CRAWL_TIMEOUT_S must be >= 2")
+        if self.max_crawl_response_bytes < 1:
+            raise RuntimeError("MAX_CRAWL_RESPONSE_BYTES must be >= 1")
         if "\r" in self.crawler_user_agent or "\n" in self.crawler_user_agent:
             raise RuntimeError("CRAWLER_USER_AGENT must not contain newline characters")
         if not _has_contact_url(self.crawler_user_agent):
@@ -223,7 +231,6 @@ class Settings:
                 map_route_deadline_s=self.map_route_deadline_s,
                 site_crawl_route_deadline_s=self.site_crawl_route_deadline_s,
                 discovery_stage_deadline_s=self.discovery_timeout_s,
-                crawl_stage_deadline_s=self.crawl_timeout_s,
                 chunk_stage_deadline_s=self.chunk_timeout_s,
                 rerank_stage_deadline_s=self.reranker_timeout_s,
                 max_inflight_searches=self.max_inflight_searches,
@@ -375,6 +382,7 @@ def load_settings() -> Settings:
         allowlist_only=_bool_env("ALLOWLIST_ONLY"),
         crawl_respect_robots_txt=_bool_env("CRAWL_RESPECT_ROBOTS_TXT"),
         crawl_per_host_concurrency=_int_env("CRAWL_PER_HOST_CONCURRENCY"),
+        crawl_page_timeout_s=_int_env("CRAWL_PAGE_TIMEOUT_S"),
         crawler_user_agent=_required("CRAWLER_USER_AGENT"),
         crawler_robots_user_agent=_required("CRAWLER_ROBOTS_USER_AGENT"),
         searxng_api_key=_configured_optional("SEARXNG_API_KEY"),
@@ -404,6 +412,7 @@ def load_settings() -> Settings:
         admission_retry_after_s=_int_env("ADMISSION_RETRY_AFTER_S"),
         max_internal_fanout=_int_env("MAX_INTERNAL_FANOUT"),
         max_content_bytes=_int_env("MAX_CONTENT_BYTES"),
+        max_crawl_response_bytes=_int_env("MAX_CRAWL_RESPONSE_BYTES"),
         chunk_concurrency=_int_env("CHUNK_CONCURRENCY"),
         site_default_delay_s=_float_env("SITE_DEFAULT_DELAY_S"),
         site_max_jitter_s=_float_env("SITE_MAX_JITTER_S"),

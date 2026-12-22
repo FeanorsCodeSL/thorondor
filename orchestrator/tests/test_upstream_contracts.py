@@ -2,8 +2,13 @@ import copy
 import json
 from collections.abc import Callable
 from pathlib import Path
+from urllib.parse import urlsplit
 
+import anyio
 import pytest
+
+from orchestrator.outcome_codes import FetchOutcomeCode
+from orchestrator.tests.crawl4ai_stub import StubbedCrawl4ai, stubbed_extractor
 
 
 FIXTURE_ROOT = Path(__file__).parent / "fixtures" / "web_intelligence"
@@ -49,6 +54,25 @@ SEARXNG_CAPABILITIES: dict[str, Callable[[object], bool]] = {
     "engines": _is_string_list,
     "positions": _is_integer_list,
     "publishedDate": lambda value: isinstance(value, str),
+}
+
+CRAWL4AI_OUTCOMES = {
+    "redirect-to-a-private-address": (FetchOutcomeCode.UNSAFE_REDIRECT, 200),
+    "rate-limited": (FetchOutcomeCode.RATE_LIMITED, 429),
+    "closed-to-robots": (FetchOutcomeCode.ROBOTS_REFUSED, 403),
+    "blocked-by-the-site": (FetchOutcomeCode.CHALLENGE, 403),
+    "missing-page-without-text": (FetchOutcomeCode.UPSTREAM_FAILURE, 404),
+    "unavailable-page-without-text": (FetchOutcomeCode.UPSTREAM_FAILURE, 503),
+    "page-with-little-text": (FetchOutcomeCode.UPSTREAM_FAILURE, 200),
+    "short-text-file": (FetchOutcomeCode.CONTENT, 200),
+    "short-captcha-page": (FetchOutcomeCode.CHALLENGE, 200),
+    "challenge-page-with-status-503": (FetchOutcomeCode.CHALLENGE, 503),
+    "page-that-never-answers": (FetchOutcomeCode.UPSTREAM_TIMEOUT, None),
+    "host-that-does-not-resolve": (FetchOutcomeCode.UPSTREAM_FAILURE, None),
+    "pdf-download": (FetchOutcomeCode.UNSUPPORTED_CAPABILITY, 200),
+    "archive-download": (FetchOutcomeCode.UNSUPPORTED_CONTENT, 200),
+    "missing-page-with-text": (FetchOutcomeCode.CONTENT, 404),
+    "article-about-captcha": (FetchOutcomeCode.CONTENT, 200),
 }
 
 CRAWL4AI_CAPABILITIES: dict[str, Callable[[object], bool]] = {
@@ -223,3 +247,31 @@ def test_checked_in_malformed_upstream_payloads_fail_closed():
         assert _metadata_status(case["payload"], SEARXNG_CAPABILITIES) == UNSUPPORTED_METADATA, case["name"]
     for case in malformed["crawl4ai"]:
         assert _metadata_status(case["payload"], CRAWL4AI_CAPABILITIES) == UNSUPPORTED_METADATA, case["name"]
+
+
+@pytest.mark.parametrize(
+    "answer",
+    _load_json("crawl4ai-outcome-answers.json")["answers"],
+    ids=lambda answer: answer["name"],
+)
+def test_stored_crawl4ai_answer_becomes_its_outcome(answer: dict):
+    url = answer["requested_url"]
+    expected_code, expected_status = CRAWL4AI_OUTCOMES[answer["name"]]
+    extractor = stubbed_extractor(
+        StubbedCrawl4ai({url: answer["payload"]}),
+        url_safety=lambda final_url: urlsplit(final_url).hostname
+        == "fixtures.thorondor.test",
+    )
+
+    outcomes = anyio.run(extractor.fetch, [url], frozenset({"markdown"}), False)
+
+    assert outcomes[0].code == expected_code
+    assert outcomes[0].status_code == expected_status
+    assert (outcomes[0].page is not None) == (expected_code == FetchOutcomeCode.CONTENT)
+
+
+def test_every_outcome_condition_has_a_stored_crawl4ai_answer():
+    stored = _load_json("crawl4ai-outcome-answers.json")
+
+    assert stored["crawl4ai_version"] == "0.9.6"
+    assert {answer["name"] for answer in stored["answers"]} == set(CRAWL4AI_OUTCOMES)

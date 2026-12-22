@@ -300,6 +300,32 @@ def test_failed_refresh_does_not_report_change_or_replace_cached_page(tmp_path):
     assert fetcher.calls == 2
 
 
+def test_oversized_page_does_not_replace_the_stored_page(tmp_path):
+    fetcher = SequenceFetcher(
+        [
+            _outcome("Available", "<main>Available</main>"),
+            _outcome("x" * 1001, "<main>Available</main>"),
+        ]
+    )
+    deps = _cache_deps(tmp_path, fetcher)
+    deps.resource_policy = replace(deps.resource_policy, max_content_bytes=1000)
+    request = FetchRequest(urls=["https://shop.test/product"])
+
+    anyio.run(run_fetch, request, deps)
+    oversized = anyio.run(
+        run_fetch,
+        FetchRequest(urls=request.urls, force_refresh=True),
+        deps,
+    ).results[0]
+    cached = anyio.run(run_fetch, request, deps).results[0]
+
+    assert oversized.outcome == "content_too_large"
+    assert oversized.change is None
+    assert oversized.diff is None
+    assert cached.markdown == "Available"
+    assert fetcher.calls == 2
+
+
 def test_challenge_with_removed_status_is_not_cached_as_tombstone(tmp_path):
     challenge = FetchStageOutcome(
         requested_url="https://shop.test/product",
@@ -601,6 +627,36 @@ def test_cache_robots_policy_uses_unescaped_plain_text_body(tmp_path):
     assert result.cache.reason == "robots_policy"
     assert anyio.run(deps.page_cache.stats).entries == 0
     assert fetcher.calls == 2
+
+
+@pytest.mark.parametrize(
+    "code",
+    (
+        FetchOutcomeCode.CONTENT_TOO_LARGE,
+        FetchOutcomeCode.CHALLENGE,
+        FetchOutcomeCode.UPSTREAM_FAILURE,
+    ),
+)
+def test_unread_robots_file_keeps_a_page_out_of_the_cache(tmp_path, code):
+    robots = replace(
+        _outcome("", ""),
+        requested_url="https://shop.test/robots.txt",
+        code=code,
+        page=None,
+    )
+    deps = _cache_deps(
+        tmp_path,
+        SequenceFetcher([robots, _outcome("Available", "<main>Available</main>")]),
+        crawl_respect_robots_txt=True,
+    )
+
+    result = anyio.run(
+        run_fetch, FetchRequest(urls=["https://shop.test/product"]), deps
+    ).results[0]
+
+    assert result.outcome == "content"
+    assert result.cache.reason == "robots_policy"
+    assert anyio.run(deps.page_cache.stats).entries == 0
 
 
 def test_cache_hit_rechecks_current_final_url_policy(tmp_path):

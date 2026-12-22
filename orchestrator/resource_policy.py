@@ -7,7 +7,6 @@ from thorondor_contracts import (
     DEFAULT_ADMISSION_WAIT_S,
     DEFAULT_CHUNK_CONCURRENCY,
     DEFAULT_CHUNK_STAGE_DEADLINE_S,
-    DEFAULT_CRAWL_STAGE_DEADLINE_S,
     DEFAULT_DISCOVERY_STAGE_DEADLINE_S,
     DEFAULT_FETCH_ROUTE_DEADLINE_S,
     DEFAULT_MAP_ROUTE_DEADLINE_S,
@@ -49,7 +48,6 @@ class ResourcePolicy:
     map_route_deadline_s: float = DEFAULT_MAP_ROUTE_DEADLINE_S
     site_crawl_route_deadline_s: float = DEFAULT_SITE_CRAWL_ROUTE_DEADLINE_S
     discovery_stage_deadline_s: float = DEFAULT_DISCOVERY_STAGE_DEADLINE_S
-    crawl_stage_deadline_s: float = DEFAULT_CRAWL_STAGE_DEADLINE_S
     chunk_stage_deadline_s: float = DEFAULT_CHUNK_STAGE_DEADLINE_S
     rerank_stage_deadline_s: float = DEFAULT_RERANK_STAGE_DEADLINE_S
     max_inflight_searches: int = DEFAULT_MAX_INFLIGHT_SEARCHES
@@ -84,7 +82,6 @@ class ResourcePolicy:
             "map_route_deadline_s",
             "site_crawl_route_deadline_s",
             "discovery_stage_deadline_s",
-            "crawl_stage_deadline_s",
             "chunk_stage_deadline_s",
             "rerank_stage_deadline_s",
         )

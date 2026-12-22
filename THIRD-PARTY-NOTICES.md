@@ -28,7 +28,7 @@ The [AGPL-3.0](https://www.gnu.org/licenses/agpl-3.0.html) requires that people 
 
 > This product includes software developed by UncleCode (https://x.com/unclecode) as part of the Crawl4AI project (https://github.com/unclecode/crawl4ai).
 
-The [license of the pinned version](https://github.com/unclecode/crawl4ai/blob/v0.9.2/LICENSE), the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) with an added requirement, asks for this sentence in every distribution, publication or public use. Crawl4AI runs as an unmodified upstream image that the orchestrator calls over HTTP. This repository contains none of its source.
+The [license of the pinned version](https://github.com/unclecode/crawl4ai/blob/v0.9.6/LICENSE), the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) with an added requirement, asks for this sentence in every distribution, publication or public use. Crawl4AI runs as an unmodified upstream image that the orchestrator calls over HTTP. This repository contains none of its source.
 
 ### Copies in your own registry
 

@@ -1,12 +1,20 @@
+import re
 from dataclasses import replace
 
 import anyio
+import pytest
 
 from orchestrator import fakes
 from orchestrator.clients.structured_extractor import StructuredModelResult
 from orchestrator.fetch_pipeline import run_fetch
+from orchestrator.markdown_cleaner import MarkdownCleanerImpl
 from orchestrator.models import FetchRequest
 from orchestrator.outcome_codes import FetchOutcomeCode
+from orchestrator.tests.crawl4ai_stub import (
+    StubbedCrawl4ai,
+    page_answer,
+    stubbed_extractor,
+)
 from orchestrator.types import FetchStageOutcome, Page
 
 
@@ -605,3 +613,209 @@ def test_fetch_maps_cleaner_failure_to_local_processing_outcome():
     assert result.outcome == "local_processing_failure"
     assert result.retryable is False
     assert result.markdown is None
+
+
+def _visible_text(html: str, **_options) -> str:
+    without_scripts = re.sub(r"<script>.*?</script>", "", html, flags=re.DOTALL)
+    return re.sub(r"<[^>]+>", "", without_scripts)
+
+
+def _text_cleaner() -> MarkdownCleanerImpl:
+    return MarkdownCleanerImpl(
+        extractor=_visible_text,
+        extractor_name="visible-text",
+        extractor_version="test",
+        favor_recall=True,
+        include_comments=False,
+        include_tables=True,
+        deduplicate=True,
+    )
+
+
+def _limited_deps(outcomes, *, limit: int, cleaner=None, **overrides):
+    deps = fakes.deps(extractor=RecordingFetcher(outcomes), **overrides)
+    deps.markdown_cleaner = cleaner or PassthroughCleaner()
+    deps.resource_policy = replace(deps.resource_policy, max_content_bytes=limit)
+    return deps
+
+
+def _sized_outcome(
+    markdown: str,
+    html: str = "<p>short</p>",
+    url: str = "https://a.test/article",
+) -> FetchStageOutcome:
+    outcome = _content_outcome(url)
+    return replace(
+        outcome,
+        page=replace(outcome.page, markdown=markdown, html=html, raw_html=html),
+    )
+
+
+@pytest.mark.parametrize(
+    ("text_bytes", "expected"),
+    [(50_000, "content"), (300_000, "content_too_large")],
+)
+def test_five_megabyte_page_is_judged_by_the_size_of_its_text(text_bytes, expected):
+    url = "https://a.test/article"
+    text = "x" * text_bytes
+    script = "var state = 1;" * (5_000_000 // 14)
+    html = f"<html><script>{script}</script><body><p>{text}</p></body></html>"
+    deps = fakes.deps(
+        extractor=stubbed_extractor(
+            StubbedCrawl4ai({url: page_answer(url, text, html=html)})
+        )
+    )
+    deps.markdown_cleaner = _text_cleaner()
+
+    response = anyio.run(run_fetch, FetchRequest(urls=[url]), deps)
+
+    result = response.results[0]
+    assert result.outcome == expected
+    assert result.markdown == (text if expected == "content" else None)
+
+
+@pytest.mark.parametrize(
+    ("markdown", "html", "capabilities", "expected"),
+    [
+        ("é" * 500, "<p>short</p>", ["markdown"], "content"),
+        ("é" * 500 + "x", "<p>short</p>", ["markdown"], "content_too_large"),
+        ("x" * 400, "h" * 5000, ["markdown"], "content"),
+        ("x" * 400, "é" * 300, ["markdown", "raw_html"], "content"),
+        ("x" * 400, "é" * 300 + "x", ["markdown", "raw_html"], "content_too_large"),
+    ],
+    ids=(
+        "text-at-the-limit",
+        "text-over-the-limit",
+        "html-is-not-returned",
+        "text-and-raw-html-at-the-limit",
+        "text-and-raw-html-over-the-limit",
+    ),
+)
+def test_content_limit_counts_the_bytes_that_are_returned(
+    markdown, html, capabilities, expected
+):
+    deps = _limited_deps([_sized_outcome(markdown, html)], limit=1000)
+
+    response = anyio.run(
+        run_fetch,
+        FetchRequest(urls=["https://a.test/article"], capabilities=capabilities),
+        deps,
+    )
+
+    result = response.results[0]
+    assert result.outcome == expected
+    assert (result.markdown is not None) == (expected == "content")
+    assert (result.raw_html is not None) == (
+        expected == "content" and "raw_html" in capabilities
+    )
+
+
+@pytest.mark.parametrize(
+    ("crawl4ai_markdown", "cleaner", "expected"),
+    [
+        ("x" * 5000, _text_cleaner(), "content"),
+        ("x" * 1001, EmptyCleaner(), "content_too_large"),
+    ],
+    ids=("cleaned-text-is-short", "replacement-text-is-long"),
+)
+def test_content_limit_counts_the_text_left_after_cleaning(
+    crawl4ai_markdown, cleaner, expected
+):
+    deps = _limited_deps(
+        [_sized_outcome(crawl4ai_markdown, "<article>Short article.</article>")],
+        limit=1000,
+        cleaner=cleaner,
+    )
+
+    response = anyio.run(
+        run_fetch, FetchRequest(urls=["https://a.test/article"]), deps
+    )
+
+    assert response.results[0].outcome == expected
+
+
+@pytest.mark.parametrize(
+    ("html", "expected"),
+    [("é" * 500, "content"), ("é" * 500 + "x", "content_too_large")],
+)
+def test_text_that_was_not_asked_for_does_not_count(html, expected):
+    deps = _limited_deps([_sized_outcome("x" * 1001, html)], limit=1000)
+
+    response = anyio.run(
+        run_fetch,
+        FetchRequest(urls=["https://a.test/article"], capabilities=["raw_html"]),
+        deps,
+    )
+
+    result = response.results[0]
+    assert result.outcome == expected
+    assert result.markdown is None
+    assert result.raw_html == (html if expected == "content" else None)
+
+
+def test_html_read_only_for_structured_output_does_not_count():
+    html = '<a href="/next">Next</a>' + "<p>filler</p>" * 500
+    deps = _limited_deps([_sized_outcome("Short text.", html)], limit=1000)
+
+    response = anyio.run(
+        run_fetch,
+        FetchRequest(
+            urls=["https://a.test/article"],
+            capabilities=["markdown", "links"],
+            structured_formats=["links"],
+        ),
+        deps,
+    )
+
+    result = response.results[0]
+    assert result.outcome == "content"
+    assert result.structured[0].links[0].url == "https://a.test/next"
+
+
+def test_oversized_page_costs_only_itself():
+    large, small = "https://a.test/large", "https://a.test/small"
+    deps = _limited_deps(
+        [_sized_outcome("x" * 1001, url=large), _sized_outcome("Short text.", url=small)],
+        limit=1000,
+    )
+
+    response = anyio.run(run_fetch, FetchRequest(urls=[large, small]), deps)
+
+    refused, returned = response.results
+    assert refused.outcome == "content_too_large"
+    assert refused.retryable is False
+    assert refused.status_code == 200
+    assert refused.final_url == "https://a.test/final"
+    assert returned.outcome == "content"
+    assert returned.markdown == "Short text."
+    assert (response.stats.succeeded, response.stats.failed) == (1, 1)
+
+
+def test_oversized_page_is_neither_structured_nor_sent_to_the_model():
+    model = StaticStructuredExtractor(
+        StructuredModelResult(data={"title": "Article"}, evidence={"/title": "xxxx"})
+    )
+    deps = _limited_deps(
+        [_sized_outcome("x" * 1001, '<a href="/next">Next</a>')],
+        limit=1000,
+        structured_extractor=model,
+    )
+
+    response = anyio.run(
+        run_fetch,
+        FetchRequest(
+            urls=["https://a.test/article"],
+            capabilities=["markdown", "links"],
+            structured_formats=["links", "json_schema"],
+            extraction_schema={
+                "type": "object",
+                "properties": {"title": {"type": "string"}},
+            },
+        ),
+        deps,
+    )
+
+    result = response.results[0]
+    assert result.outcome == "content_too_large"
+    assert [item.status for item in result.structured] == ["unsupported", "unsupported"]
+    assert model.calls == []
