@@ -32,6 +32,13 @@ from .resource_policy import CapacityUnavailable, RouteDeadlineExceeded
 from .site_pipeline import CrawlOperationCancelled
 from .url_identity import dedup_key_for
 
+type ResultSink = Callable[[FetchResult], Awaitable[None]]
+type FailureSink = Callable[[str, str], Awaitable[None]]
+type CrawlJobRunner = Callable[
+    [CrawlRequest, ResultSink, FailureSink, Callable[[], bool]],
+    Awaitable[CrawlResponse],
+]
+
 logger = logging.getLogger(__name__)
 
 MAX_SCOPE_BYTES = 128
@@ -89,16 +96,7 @@ class CrawlJobManager:
         *,
         enabled: bool,
         store: SqliteCrawlJobStore | None,
-        runner: Callable[
-            [
-                CrawlRequest,
-                Callable[[FetchResult], Awaitable[None]],
-                Callable[[str, str], Awaitable[None]],
-                Callable[[], bool],
-            ],
-            Awaitable[CrawlResponse],
-        ]
-        | None,
+        runner: CrawlJobRunner | None,
         synchronous_max_pages: int,
         max_attempts: int,
         retry_base_s: float,
@@ -534,8 +532,8 @@ class CrawlJobManager:
         store: SqliteCrawlJobStore,
         current: CrawlJobRecord,
         cancel_event: asyncio.Event,
-        on_result: Callable[[FetchResult], Awaitable[None]],
-        on_failure: Callable[[str, str], Awaitable[None]],
+        on_result: ResultSink,
+        on_failure: FailureSink,
     ) -> tuple[CrawlResponse | None, bool, str, bool]:
         try:
             response = await self.runner(
@@ -567,8 +565,8 @@ class CrawlJobManager:
         store: SqliteCrawlJobStore,
         record: CrawlJobRecord,
         cancel_event: asyncio.Event,
-        on_result: Callable[[FetchResult], Awaitable[None]],
-        on_failure: Callable[[str, str], Awaitable[None]],
+        on_result: ResultSink,
+        on_failure: FailureSink,
     ) -> tuple[CrawlResponse | None, str, bool]:
         current = record
         response: CrawlResponse | None = None
