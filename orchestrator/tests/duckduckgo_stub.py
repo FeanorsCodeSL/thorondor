@@ -72,6 +72,10 @@ def unreachable(_url: str) -> httpx.Response:
     raise httpx.ConnectError("connection refused")
 
 
+def too_busy(_url: str) -> httpx.Response:
+    return httpx.Response(429)
+
+
 EMPTY_LIST = shown(result_page())
 PAGE_WITHOUT_THE_AREA = shown("<html><body><p>Search without being followed.</p></body></html>")
 TIMED_OUT = failed("Page.goto: Timeout 15000ms exceeded.")
@@ -86,6 +90,7 @@ REFUSALS = {
 OTHER_FAILURES = {
     "page without the area": PAGE_WITHOUT_THE_AREA,
     "Crawl4AI is down": unreachable,
+    "Crawl4AI is too busy": too_busy,
 }
 FAILURES = {
     **{name: answer for name, (answer, _reason) in REFUSALS.items()},

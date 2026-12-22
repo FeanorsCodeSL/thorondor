@@ -20,6 +20,7 @@ from .evidence_quality import filter_evidence_quality
 from .interfaces import (
     CandidatePrefilter,
     ContentExtractor,
+    DiscoveryBackup,
     DiscoverySchedule,
     MarkdownCleaner,
     PageCacheRepository,
@@ -102,6 +103,7 @@ class PipelineDeps:
     planner: QueryPlanner
     discovery: SearchDiscovery
     source_schedule: DiscoverySchedule
+    discovery_backup: DiscoveryBackup | None
     selector: SelectionPolicy
     extractor: ContentExtractor
     structured_extractor: StructuredDataExtractor
@@ -153,6 +155,7 @@ class PipelineDeps:
         for component in (
             self.planner,
             self.discovery,
+            self.discovery_backup,
             self.extractor,
             self.structured_extractor,
             self.chunker,
@@ -738,7 +741,15 @@ async def _search_pages(
 ) -> tuple[list[Page], str | None]:
     subqueries = await _planned_subqueries(req, deps, stats)
     try:
-        candidates = await discover(req, deps, stats, subqueries, max_urls, topic=req.topic)
+        candidates = await discover(
+            req,
+            deps,
+            stats,
+            subqueries,
+            max_urls,
+            topic=req.topic,
+            backup=deps.discovery_backup,
+        )
     except SearchDependencyUnavailable as exc:
         stats.elapsed_ms = _elapsed_ms(started)
         _log_search_summary(req.query, stats, exc.reason)
@@ -921,6 +932,28 @@ async def run_search(req: SearchRequest, deps: PipelineDeps) -> SearchResponse:
             raise RouteDeadlineExceeded("search") from exc
 
 
+def _discovery_backup(settings) -> DiscoveryBackup | None:
+    from .clients.browser_discovery import BrowserDiscovery
+    from .clients.crawl4ai_client import Crawl4aiExtractor
+
+    if not settings.discovery_browser_backup_enabled:
+        return None
+    return BrowserDiscovery(
+        Crawl4aiExtractor(
+            settings.crawl4ai_url,
+            concurrency=1,
+            timeout_s=settings.crawl_timeout_s,
+            respect_robots_txt=settings.crawl_respect_robots_txt,
+            per_host_concurrency=1,
+            crawler_user_agent=settings.crawler_user_agent,
+            url_safety=lambda url: is_safe_crawl_url_async(url, settings.url_safety_policy),
+            api_key=settings.crawl4ai_api_key,
+            page_timeout_s=settings.crawl_page_timeout_s,
+            max_crawl_response_bytes=settings.max_crawl_response_bytes,
+        )
+    )
+
+
 def build_deps_from_settings(settings) -> PipelineDeps:
     from .clients.chunker_client import ChunkerClient
     from .clients.crawl4ai_client import Crawl4aiExtractor
@@ -935,7 +968,7 @@ def build_deps_from_settings(settings) -> PipelineDeps:
     from .prefilter import CandidatePrefilterImpl
     from .selection import SelectionPolicyImpl
     from .site_pipeline import run_crawl_job
-    from .source_schedule import SourceSchedule, configured_sources
+    from .source_schedule import BROWSER_SOURCE, SourceSchedule, configured_sources
 
     if settings.markdown_extractor.lower() != "trafilatura":
         raise RuntimeError("MARKDOWN_EXTRACTOR must be trafilatura")
@@ -1049,14 +1082,18 @@ def build_deps_from_settings(settings) -> PipelineDeps:
         ),
         source_schedule=SourceSchedule(
             settings.discovery_state_path,
-            configured_sources(
-                settings.discovery_open_sources,
-                settings.discovery_engines,
-                settings.discovery_engine_pause_s,
+            (
+                *configured_sources(
+                    settings.discovery_open_sources,
+                    settings.discovery_engines,
+                    settings.discovery_engine_pause_s,
+                ),
+                *([BROWSER_SOURCE] if settings.discovery_browser_backup_enabled else []),
             ),
             rest_s=settings.discovery_rest_s,
             reservation_s=settings.discovery_timeout_s,
         ),
+        discovery_backup=_discovery_backup(settings),
         selector=SelectionPolicyImpl(),
         extractor=Crawl4aiExtractor(
             settings.crawl4ai_url,

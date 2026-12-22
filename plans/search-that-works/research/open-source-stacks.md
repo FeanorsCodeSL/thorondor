@@ -149,7 +149,7 @@ Resources: wigolo's first search peaked at 1.6 GB plus 0.7 GB for child processe
 
 ### Migration cost of the discovery stage
 
-Low for option A. Thorondor reaches SearXNG through one client of 190 lines, `orchestrator/clients/searxng_client.py`, and [ADR 0104](../../../docs/adr/0104-engines-are-reached-only-through-searxng.md) keeps every engine behind it. RustXNG and forage claim to answer the same request, so option C could be tried by changing `SEARXNG_URL`. Neither was run.
+Low for option A. Thorondor reaches SearXNG through one client of 190 lines, `orchestrator/clients/searxng_client.py`, and [ADR 0144](../../../docs/adr/0144-engines-are-reached-through-searxng-and-one-also-through-a-browser.md) keeps every engine behind it, except DuckDuckGo in the browser. RustXNG and forage claim to answer the same request, so option C could be tried by changing `SEARXNG_URL`. Neither was run.
 
 ## Open questions and unknowns
 

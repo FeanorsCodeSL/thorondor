@@ -533,6 +533,22 @@ def test_slow_second_step_ends_in_time_and_keeps_the_first_results(searxng, deps
     assert stage_ended_at == pytest.approx(ended_at, abs=CLOCK_TOLERANCE_S)
 
 
+def test_address_that_cannot_be_read_costs_only_itself(searxng, deps):
+    readable = on_topic("yahoo", QUESTION, 5)
+    searxng.engines["yahoo"].results = [web_result("https://[half/page", QUESTION), *readable]
+
+    async def scenario():
+        return await discover_urls(deps)
+
+    discovered, _ = run_in_virtual_time(scenario)
+
+    assert discovered.urls == {
+        *found(searxng, "mwmbl"),
+        *found(searxng, "duckduckgo"),
+        *urls_of(readable),
+    }
+
+
 def test_failed_second_step_keeps_the_first_results(searxng, deps):
     give_few_results(searxng, "mwmbl", "duckduckgo", "yahoo")
     searxng.refused_queries = {QUESTION}
@@ -1164,6 +1180,49 @@ def test_results_are_compared_with_the_subquery_and_not_with_the_question(
     results = [web_result(f"https://a.test/{index}", title) for index in range(5)]
 
     judgement(judge(searxng, state_path, results, query=OTHER_QUERY), results)
+
+
+@pytest.mark.parametrize(
+    ("first_query", "is_dropped"), [(QUESTION, True), (OTHER_QUERY, False)]
+)
+def test_off_topic_answer_of_the_second_step_is_dropped_beside_sources_with_the_same_question(
+    searxng, state_path, first_query, is_dropped
+):
+    engines = ("duckduckgo", "yahoo", "seznam")
+    deps = discovery_deps(searxng, make_schedule(state_path, make_sources(engines)))
+    give_few_results(searxng, "mwmbl", "duckduckgo", "yahoo")
+    unrelated = off_topic("seznam", 10)
+    searxng.engines["seznam"].results = unrelated
+
+    async def scenario():
+        return await discover_urls(deps, first_query)
+
+    discovered, _ = run_in_virtual_time(scenario)
+
+    assert searxng.asked_sources()[1] == {"seznam"}
+    assert discovered.urls == {
+        *found(searxng, "mwmbl", first_query),
+        *found(searxng, "duckduckgo", first_query),
+        *found(searxng, "yahoo", first_query),
+        *(() if is_dropped else urls_of(unrelated)),
+    }
+    assert discovered.unresponsive == ({("seznam", "off_topic")} if is_dropped else set())
+
+
+def test_answer_of_the_second_step_shows_that_the_first_one_was_off_topic(searxng, state_path):
+    sources = make_sources(("yahoo", "seznam", "bing"), open_sources=())
+    deps = discovery_deps(searxng, make_schedule(state_path, sources))
+    searxng.engines["yahoo"].results = off_topic("yahoo", 10)
+    searxng.engines["seznam"].results = off_topic("seznam", 10)
+
+    async def scenario():
+        return await discover_urls(deps, domains=["bing-0.test"])
+
+    discovered, _ = run_in_virtual_time(scenario)
+
+    assert searxng.asked_sources() == [{"yahoo", "seznam"}, {"bing"}]
+    assert discovered.urls == found(searxng, "bing")
+    assert discovered.unresponsive == {("yahoo", "off_topic"), ("seznam", "off_topic")}
 
 
 def test_off_topic_urls_do_not_count_as_found(searxng, deps):

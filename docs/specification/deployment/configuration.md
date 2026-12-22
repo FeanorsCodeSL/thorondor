@@ -60,6 +60,7 @@ The process reads these variables from its environment; the defaults are those o
 | `DISCOVERY_ENGINE_PAUSE_S` | `10` | Shortest pause between two requests to one engine of `DISCOVERY_ENGINES`; up to 4 seconds are added at random | float, at least 0 | error |
 | `DISCOVERY_REST_S` | `3600,21600,86400` | Seconds that a source rests after its first, second and every further refusal in a row; the last value repeats | list of floats, each above 0 | error |
 | `DISCOVERY_STATE_PATH` | `/var/lib/thorondor/discovery-state.sqlite3` | SQLite file with the pauses and rests of the sources, in the `thorondor-page-cache` volume; its folder is created | none | error |
+| `DISCOVERY_BROWSER_BACKUP_ENABLED` | `true` | Opens the result page of DuckDuckGo in the browser of Crawl4AI when the other sources bring too few URLs; [Browser backup](../search/browser-backup.md) | bool | error |
 | `DEFAULT_TOKEN_BUDGET` | `4000` | Token budget of a search without a budget or a profile | int | error |
 | `MAX_URLS` | `6` | Pages read by a search without a count or a profile | int, 1 to 20 | error |
 | `MAX_SUBQUERIES` | `3` | Sub-queries of one search | int, 1 to 8 | error |
@@ -94,7 +95,7 @@ The process reads these variables from its environment; the defaults are those o
 
 | Variable | Default | Purpose | Validation | Blank |
 |---|---|---|---|---|
-| `CRAWL_CONCURRENCY` | `12` | Pages requested from Crawl4AI at once, in the whole process | int, 1 to 20 | error |
+| `CRAWL_CONCURRENCY` | `12` | Pages requested from Crawl4AI at once, in the whole process; the [browser backup](../search/browser-backup.md#flow) adds at most one | int, 1 to 20 | error |
 | `CRAWL_PER_HOST_CONCURRENCY` | `3` | Pages requested at once from one host | int, at least 1 | error |
 | `CRAWL_PAGE_TIMEOUT_S` | `15` | Longest time the browser may take for one page; [Crawl4AI](upstream-components.md#crawl4ai) caps it at 60 seconds | int, at least 1 | error |
 | `CRAWL_TIMEOUT_S` | `25` | Deadline of all pages that one call requests together, the wait for a slot included | int, at least 2 | error |

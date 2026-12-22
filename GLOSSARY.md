@@ -11,23 +11,27 @@ One query that the planner forms from the caller's query and that discovery send
 _Avoid_: search term (a word of the query), expanded query
 
 **Discovery**:
-Turning sub-queries into candidate URLs by asking sources through SearXNG, before any page is read.
+Turning sub-queries into candidate URLs by asking sources, before any page is read.
 _Avoid_: search (the whole path from a query to passages), crawl (reading the pages of one site)
 
 **Source**:
-One place that discovery asks for results by its name in SearXNG, with a pause, a rest and sometimes an allowance of its own. A source is a program interface, an engine, or belongs to a topic.
+One place that discovery asks for results, with a pause, a rest and sometimes an allowance of its own. A source is the browser backup, or has a name in SearXNG and is a program interface, an engine, or belongs to a topic.
 _Avoid_: provider (the service behind one or more sources), backend (SearXNG itself)
 
 **Rest**:
 The time in which a source is not asked because it refused. It grows with each refusal in a row and outlasts a restart.
 _Avoid_: pause (the short gap after every request), suspension (the rest that SearXNG itself would start), cooldown (the wait of a site crawl after a block)
 
+**Browser backup**:
+The source that opens the result page of DuckDuckGo in a real browser when the other sources bring too few URLs.
+_Avoid_: fallback (what replaces a failed planner, chunker or reranker), browser search
+
 **Engine**:
 One public search provider that SearXNG queries.
 _Avoid_: backend (SearXNG itself), provider (a server that runs a model)
 
 **Unresponsive engine**:
-An engine that was asked and brought nothing usable inside an answer that otherwise succeeds: SearXNG reports it as failed, or its answer was off topic.
+An engine that was asked and brought nothing usable inside an answer that otherwise succeeds: it was reported as failed, or its answer was off topic.
 _Avoid_: dead engine, missing engine, resting engine (it is not asked)
 
 **Contribution**:

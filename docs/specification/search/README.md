@@ -16,7 +16,7 @@ It does not own how a page is fetched ([Page fetch](../page-fetch/README.md)), h
 ## How it behaves
 
 1. [Query planning](query-planning.md) turns the query into one to three sub-queries. Without a configured language model, the query is the only one.
-2. [Discovery](discovery-and-engines.md) asks a few free sources for each sub-query through SearXNG, by name and with a pause between two requests to one source. A source that refuses rests. Off-topic answers are dropped, and the other results are merged by URL.
+2. [Discovery](discovery-and-engines.md) asks a few free sources for each sub-query through SearXNG, by name and with a pause between two requests to one source. A source that refuses rests. When these sources bring too few URLs, the [browser backup](browser-backup.md) opens the result page of DuckDuckGo once. Off-topic answers are dropped, and the other results are merged by URL.
 3. [URL selection](url-selection.md) drops unsafe and excluded URLs and keeps at most `max_urls`, spread over engines and domains.
 4. Crawl4AI fetches the selected pages. A failed page is left out.
 5. [Cleaning](cleaning-and-deduplication.md) turns each page into the Markdown that is cited, drops equal pages, and sends the others to the chunking service.
@@ -39,6 +39,7 @@ Three rules hold throughout:
 | The group, pause, allowance or rest of a source | `orchestrator/source_schedule.py` |
 | The steps of discovery, when it has enough URLs, or the off-topic rule | `orchestrator/discovery_stage.py` |
 | What is read from SearXNG | `orchestrator/clients/searxng_client.py` |
+| The result page that the browser opens, and what is read from it | `orchestrator/clients/browser_discovery.py` |
 | When two URLs are the same, or which copy wins | `orchestrator/normalize.py`, `orchestrator/merge.py` |
 | Which URLs are read | `orchestrator/selection.py` |
 | The text that is cited | `orchestrator/markdown_cleaner.py` |
@@ -59,6 +60,7 @@ The tests are in `orchestrator/tests/`. They replace every service with a fake f
 |---|---|---|
 | [Query planning](query-planning.md) | `orchestrator/clients/planner.py`, `orchestrator/pipeline.py` | `test_planner.py`, `test_pipeline.py` |
 | [Discovery and engines](discovery-and-engines.md) | `orchestrator/discovery_stage.py`, `orchestrator/source_schedule.py`, `orchestrator/clients/searxng_client.py`, `orchestrator/merge.py`, `orchestrator/normalize.py`, `searxng/` | `test_discovery_stage.py`, `test_source_schedule.py`, `test_discovery_configuration.py`, `test_searxng_client.py`, `test_merge.py`, `test_upstream_contracts.py` |
+| [Browser backup](browser-backup.md) | `orchestrator/clients/browser_discovery.py`, `orchestrator/discovery_stage.py`, `orchestrator/source_schedule.py` | `test_browser_discovery.py`, `test_browser_backup.py`, `test_discovery_configuration.py` |
 | [URL selection](url-selection.md) | `orchestrator/selection.py` | `test_selection.py`, `test_pipeline.py` |
 | [Cleaning and deduplication](cleaning-and-deduplication.md) | `orchestrator/markdown_cleaner.py`, `orchestrator/content_dedup.py` | `test_markdown_cleaner.py`, `test_content_dedup.py` |
 | [Citation metadata](citation-metadata.md) | `orchestrator/evidence_metadata.py` | `test_evidence_metadata.py` |
@@ -79,7 +81,9 @@ A test without a path is in `orchestrator/tests/test_pipeline.py`.
 | A chunk whose text does not match its offsets gets no `evidence_id` | Return a wrong offset from a fake chunking service | `test_mismatched_or_unmarked_chunks_cannot_receive_evidence_ids` in `orchestrator/tests/test_chunker_client.py` |
 | Document and evidence IDs do not depend on the order of results | Assemble the same chunks in two orders | `test_document_and_evidence_ids_do_not_depend_on_result_order` in `orchestrator/tests/test_assembly.py` |
 | A reranker that is down gives passages with `stats.reranked` `false` | Stop the reranker and search | `test_reranker_down_degrades_not_fails` |
-| SearXNG or the chunking service being down fails the call by name | Stop the service and search | `test_discovery_unavailable_raises_dependency_error`, `test_chunker_unavailable_raises_dependency_error` |
+| The chunking service being down fails the call by name, and so does SearXNG when the browser backup brings nothing | Stop the service and search | `test_discovery_unavailable_raises_dependency_error`, `test_chunker_unavailable_raises_dependency_error`, `test_search_fails_when_searxng_is_stopped_and_the_browser_brings_nothing` in `orchestrator/tests/test_browser_backup.py` |
+| Too few results open the browser once, enough results never | Rest every other source in the state, search, and read `stats.engine_contributions` | `test_too_few_results_open_the_browser_once_with_the_question` and `test_search_with_enough_results_never_opens_the_browser` in `orchestrator/tests/test_browser_backup.py` |
+| A challenge in the browser is never answered and rests both ways to DuckDuckGo; a refusal of the engine leaves the browser free | Read `stats.resting_engines` after a refusal | `test_refusal_of_the_browser_is_reported_and_rests_it_and_duckduckgo` and `test_refusal_of_duckduckgo_leaves_the_browser_free_after_the_pause` in `orchestrator/tests/test_browser_backup.py` |
 | A page that the chunking service refuses or answers too late costs only itself | Search with a chunking service that answers one page and refuses the others | `test_search_keeps_the_page_beside_a_slow_a_refused_and_a_malformed_one` in `orchestrator/tests/test_chunk_stage.py` |
 | Failed engines are not reported as an empty web | Read `stats.reason` when `stats.unresponsive_engines` has entries | `test_engine_failure_without_results_is_provider_unavailable` |
 | A source gets one request at a time, with its pause between two of them, whatever number of searches or processes ask | Read `sources`, `started_at` and `elapsed_ms` of the `discovery_request` lines of simultaneous searches | `test_searches_at_the_same_moment_never_share_a_source_and_keep_its_pause` and `test_two_services_on_one_state_never_share_a_source_and_keep_its_pause` in `orchestrator/tests/test_discovery_stage.py`, `test_one_of_two_processes_gets_a_provider_that_both_ask_for_at_once` in `orchestrator/tests/test_source_schedule.py` |
@@ -101,7 +105,6 @@ Search has no entry point of its own; [Agent interface](../agent-interface/READM
 - [SearXNG runs unmodified behind an HTTP interface](../../adr/0100-searxng-runs-unmodified.md)
 - [SearXNG serves its results as JSON](../../adr/0101-searxng-serves-json.md)
 - [API-backed engines are the operator's choice](../../adr/0103-api-backed-engines-are-the-operators-choice.md)
-- [Search engines are reached only through SearXNG](../../adr/0104-engines-are-reached-only-through-searxng.md)
 - [Engine failures are not an empty result](../../adr/0105-engine-failures-are-not-an-empty-result.md)
 - [SearXNG requests carry a loopback client address](../../adr/0106-searxng-requests-carry-a-loopback-client-address.md)
 - [The SearXNG limiter passes the container address range](../../adr/0107-the-searxng-limiter-passes-the-container-range.md)
@@ -141,12 +144,14 @@ Search has no entry point of its own; [Agent interface](../agent-interface/READM
 - [Search asks program interfaces and three engines without a key](../../adr/0141-search-asks-program-interfaces-and-three-engines.md)
 - [Requests to a source are spaced, and a refusal starts a growing rest](../../adr/0142-requests-are-spaced-and-refusals-start-growing-rests.md)
 - [Off-topic answers are dropped](../../adr/0143-off-topic-answers-are-dropped.md)
+- [Engines are reached through SearXNG, and one of them also through a browser](../../adr/0144-engines-are-reached-through-searxng-and-one-also-through-a-browser.md)
 - [The caller names the topic](../../adr/0145-the-caller-names-the-topic.md)
 
 ## Topics
 
 - [Query planning](query-planning.md): how a query becomes sub-queries, and when the query stands alone.
 - [Discovery and engines](discovery-and-engines.md): the sources, their pauses and rests, the steps of discovery, the off-topic rule and the merge of results.
+- [Browser backup](browser-backup.md): when DuckDuckGo is opened in a real browser, what is read from its result page, and what a refusal does.
 - [URL selection](url-selection.md): which URLs are read, the per-domain limit and the URL diagnostics.
 - [Cleaning and deduplication](cleaning-and-deduplication.md): how a page becomes the Markdown that is cited.
 - [Citation metadata](citation-metadata.md): where titles, dates and authors come from.

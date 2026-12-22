@@ -7,7 +7,7 @@ What the orchestrator does with the URL that Crawl4AI reports after a fetch. Thi
 
 1. `Crawl4aiExtractor` takes the final URL from the field `redirected_url` of the crawler's result, then from `url`, then from the requested URL.
 2. A final URL of more than 8,192 UTF-8 bytes makes the result `malformed_upstream_response`.
-3. When the final URL differs from the requested URL, `_has_unsafe_final_url` applies the operator's [domain lists](domain-lists.md) and the [address policy](address-policy.md) to it.
+3. When the final URL differs from the requested URL, `_has_unsafe_final_url` applies the operator's [domain lists](domain-lists.md) and the [address policy](address-policy.md) to it. For the result page of the [browser backup](../search/browser-backup.md) it applies the address policy alone.
 4. If the final URL is refused, or the check itself fails, the outcome is `unsafe_redirect`, and the page is not accepted as content. This decision comes before every other classification of the page, and the log gets a warning with the requested URL without its query string.
 
 Search, fetch, map and crawl all read pages through this client, `robots.txt` files and sitemaps included.

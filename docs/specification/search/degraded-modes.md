@@ -20,16 +20,19 @@ Any failure is partial: the original query becomes the only sub-query. No other 
 
 | Failure | Effect | Proving test |
 |---|---|---|
-| SearXNG answers no request, or its `/config` is unusable | Total: `searxng`, `searxng_unavailable`. No source rests for it | `test_discovery_unavailable_raises_dependency_error`; `test_unusable_config_fails_the_search_without_a_search_request` and `test_searxng_that_does_not_answer_rests_no_source` in `orchestrator/tests/test_discovery_stage.py` |
+| SearXNG answers no request, or its `/config` is unusable, and the [browser backup](browser-backup.md) brings no result or is off | Total: `searxng`, `searxng_unavailable`. No SearXNG source rests for it | `test_discovery_unavailable_raises_dependency_error`; `test_search_fails_when_searxng_is_stopped_and_the_browser_brings_nothing` in `orchestrator/tests/test_browser_backup.py`; `test_unusable_config_fails_the_search_without_a_search_request` and `test_searxng_that_does_not_answer_rests_no_source` in `orchestrator/tests/test_discovery_stage.py` |
+| SearXNG answers no request, and the browser backup has results | Partial: `stats.discovery_status` `degraded`; the search continues with those results | `test_browser_answers_at_once_when_searxng_is_stopped` in `orchestrator/tests/test_browser_backup.py` |
 | Every request passes `DISCOVERY_TIMEOUT_S` | Total, as above | `test_discovery_stage_timeout_is_attributed_and_cancels_work` |
 | Some requests fail or are late | Partial: `stats.discovery_status` `degraded`; the results that arrived stay; the failed entry of `stats.subquery_diagnostics` has `status` `failed` and a `failure_reason` | `test_partial_subquery_failure_keeps_results_and_reports_attempts_and_engines`; `test_slow_first_step_ends_in_time_and_keeps_the_finished_results` and `test_failed_second_step_keeps_the_first_results` in `orchestrator/tests/test_discovery_stage.py` |
 | One sub-query returns malformed data | Partial, with `failure_reason` `malformed_response` | `test_malformed_subquery_response_is_isolated_from_healthy_sibling` in `orchestrator/tests/test_discovery_stage.py` |
 | No source becomes free for one sub-query in time, and another one has results | Partial, with `failure_reason` `search_provider_unavailable` | `test_subquery_that_never_gets_a_source_costs_only_itself` in `orchestrator/tests/test_discovery_stage.py` |
 | SearXNG reports failed engines and has results | Partial: `stats.discovery_status` `degraded`; `stats.unresponsive_engines` names at most 32 engines and their reasons | `test_partial_engine_failure_returns_results_as_degraded` |
 | A source refuses | Partial, as above, and `stats.resting_engines` names the source and the end of its [rest](discovery-and-engines.md#rests) | `test_refusal_is_reported_and_starts_a_rest` in `orchestrator/tests/test_discovery_stage.py` |
+| The browser backup refuses, fails or is too slow, and another source has results | Partial: `stats.discovery_status` `degraded`; `stats.unresponsive_engines` names `duckduckgo-browser` with the [reason](browser-backup.md#failures), or the failed entry of `stats.subquery_diagnostics` has the `failure_reason` `timeout` | `test_browser_that_brings_nothing_leaves_the_results_of_the_steps` and `test_browser_that_never_answers_ends_with_the_stage_and_rests_nobody` in `orchestrator/tests/test_browser_backup.py` |
+| Every SearXNG source rests, and the browser backup has results | Partial: `stats.discovery_status` `degraded`, because no source was free for the sub-query | `test_browser_is_asked_at_once_when_every_other_source_rests` in `orchestrator/tests/test_browser_backup.py` |
 | A source rests and is not asked | None on `stats.discovery_status`; `stats.resting_engines` names it | `test_resting_source_that_was_not_asked_leaves_the_status_ok` in `orchestrator/tests/test_discovery_stage.py` |
 | The answer of a source is [off topic](discovery-and-engines.md#off-topic-answers) | Partial: `stats.discovery_status` `degraded`; its own results are dropped, and `stats.unresponsive_engines` names it with the reason `off_topic` | `test_off_topic_answer_is_dropped_and_reported` in `orchestrator/tests/test_discovery_stage.py` |
-| Every source rests, or `/config` lists none of them | Empty: `stats.discovery_status` `unavailable`, `stats.reason` `search_provider_unavailable`, and `stats.resting_engines` | `test_search_while_every_source_rests_says_that_no_provider_is_available` and `test_nothing_is_searched_when_config_lists_no_configured_source` in `orchestrator/tests/test_discovery_stage.py` |
+| Every source rests, or `/config` lists none of them, and the browser backup brings no result | Empty: `stats.discovery_status` `unavailable`, `stats.reason` `search_provider_unavailable`, and `stats.resting_engines` | `test_search_while_every_source_rests_says_that_no_provider_is_available` and `test_nothing_is_searched_when_config_lists_no_configured_source` in `orchestrator/tests/test_discovery_stage.py`; `test_search_without_any_source_is_empty_and_names_the_resting_ones` in `orchestrator/tests/test_browser_backup.py` |
 | Engines or sub-queries fail and nothing is found | Empty: `stats.discovery_status` `unavailable`, `stats.reason` `search_provider_unavailable` | `test_engine_failure_without_results_is_provider_unavailable` |
 | Nothing fails and nothing is found | Empty: `stats.discovery_status` `ok`, `stats.reason` `no_results_from_discovery` | `test_no_discovery_returns_reason` |
 
@@ -83,7 +86,7 @@ Any failure is partial: the original query becomes the only sub-query. No other 
 
 ## Limits
 
-- A search repeats no request to a source. Step 2 of [discovery](discovery-and-engines.md#flow) asks other engines when too few URLs were found. The caller decides whether to ask again.
+- A search repeats no request to a source. Step 2 of [discovery](discovery-and-engines.md#flow) asks other engines when too few URLs were found, and step 3 opens one page in the browser. The caller decides whether to ask again.
 - A stage that passes its deadline cancels its pending work. `SEARCH_ROUTE_DEADLINE_S` limits the whole search; passing it fails the call.
 
 ## Decision
@@ -97,3 +100,4 @@ Any failure is partial: the original query becomes the only sub-query. No other 
 - [A search keeps the pages it split in time](../../adr/0140-a-search-keeps-the-pages-it-split-in-time.md)
 - [Requests to a source are spaced, and a refusal starts a growing rest](../../adr/0142-requests-are-spaced-and-refusals-start-growing-rests.md)
 - [Off-topic answers are dropped](../../adr/0143-off-topic-answers-are-dropped.md)
+- [Engines are reached through SearXNG, and one of them also through a browser](../../adr/0144-engines-are-reached-through-searxng-and-one-also-through-a-browser.md)

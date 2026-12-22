@@ -114,6 +114,18 @@ The APIs that the [machine-readable addresses](../page-fetch/crawl4ai-client.md#
 | `/repos/<owner>/<repository>/readme` returns the README in Base64. Above 1 MB, the answer holds no text | [Repository contents](https://docs.github.com/en/rest/repos/contents) |
 | Crawl4AI returns the JSON of such an address as an HTML page with the text in `<pre>` | An answer of the pinned image |
 
+## DuckDuckGo result page
+
+What the [browser backup](../search/browser-backup.md) relies on. DuckDuckGo documents neither the structure of the page nor the parameters of its address.
+
+| Fact | Source |
+|---|---|
+| `https://duckduckgo.com/?ia=web&q=<query>` shows its results in the element with `data-testid="mainline"`. A result of the web is an `li` with `data-layout="organic"`. It holds the title in the link `data-testid="result-title-a"` and the snippet in `data-result="snippet"`, where a date is a `span` of its own. An advertisement has the `data-layout` `ad`; `related_searches` and `wikinlp` were seen too | Pages opened by the pinned Crawl4AI |
+| Such a page had ten results of the web, and a request for it took 2.6 to 3.7 s, with the two seconds in which it settles | As above, eight requests |
+| `df` with `d`, `w`, `m` or `y` limits the age of the results | `time_range_dict` in [`searx/engines/duckduckgo.py`](https://github.com/searxng/searxng/blob/3d7dbb6a3d56a70ee3126750a152168a9baca078/searx/engines/duckduckgo.py) |
+| `!` before a word sends the query to the search of another site, and `\` before the query opens the first result | [Search syntax](https://duckduckgo.com/duckduckgo-help-pages/results/syntax/) |
+| A challenge is a form with `id="challenge-form"`. Its parts have classes and `data-testid` values that start with `anomaly-modal`. This project has not met one: the marks come from the pages without scripts that others stored, and nobody checked them on the page with scripts | `is_ddg_captcha` in `searx/engines/duckduckgo.py`, stored pages of [DonSeTch](https://github.com/dondai44423/donsetch/blob/1f3b342caed5241187a3c06c901c6973f618e035/tests/fixtures/ddg-anomaly.html) and [svipall](https://github.com/illien-dev/svipall/blob/6f66e2ec5bd2e8ef43bd897a650c58129efba6ab/crates/svipall/tests/fixtures/search/ddg-html.anomaly.html) |
+
 ## GitHub
 
 | Fact | Source |

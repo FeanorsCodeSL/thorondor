@@ -412,7 +412,7 @@ def test_other_failures_rest_the_browser_after_the_third_in_a_row(
 
     assert len(opened_result_pages(crawl4ai)) == 6
     assert after_two_in_a_row == {}
-    assert BROWSER_BACKUP in after_three_in_a_row
+    assert set(after_three_in_a_row) == {BROWSER_BACKUP}
 
 
 def test_timeouts_of_the_browser_rest_nobody(searxng, crawl4ai, deps):

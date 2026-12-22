@@ -22,6 +22,7 @@ from orchestrator.tests.duckduckgo_stub import (
     item,
     opened_result_pages,
     page_of,
+    questions_of_the_browser,
     result_page,
     shown,
     stored,
@@ -32,6 +33,7 @@ from orchestrator.tests.virtual_time import run_in_virtual_time
 from orchestrator.types import (
     DiscoveryContribution,
     DiscoveryEngineFailure,
+    DiscoveryOutcome,
     FetchIdentity,
     FetchOptions,
 )
@@ -195,6 +197,18 @@ def test_links_that_only_mention_duckduckgo_stay(address):
     assert read(page_of([result])) == as_read(result)
 
 
+def test_date_before_a_snippet_does_not_run_into_its_text():
+    dated = (
+        '<div data-result="snippet"><div><span><span>Sep 15, 2026</span>'
+        "<span>Two <b>pump</b>s keep a house warm.</span></span></div></div></article>"
+    )
+    undated = web_result("https://dated.test/page", "Dated title")
+
+    [(_url, _title, snippet)] = read(result_page(item(undated).replace("</article>", dated)))
+
+    assert snippet == "Sep 15, 2026 Two pumps keep a house warm."
+
+
 def test_address_that_the_page_lists_twice_is_one_result():
     again = web_result(FIRST["url"], "Another title", "Another snippet")
 
@@ -272,6 +286,36 @@ def test_question_is_opened_on_the_result_page(query):
         "",
     )
     assert parse_qs(parts.query, keep_blank_values=True) == {"ia": ["web"], "q": [query]}
+
+
+@pytest.mark.parametrize(
+    ("query", "asked"),
+    [
+        ("!g heat pumps", "g heat pumps"),
+        ("heat pumps !w", "heat pumps w"),
+        ("heat g! pumps", "heat g pumps"),
+        ("\\heat pumps", "heat pumps"),
+        ("heat \\pumps", "heat pumps"),
+        ("!\\!heat pumps!!", "heat pumps"),
+        ("! heat \\ pumps !", "heat  pumps"),
+        ("\u3000!g\u3000heat", "g\u3000heat"),
+        ("a!b C:\\heat x != y", "a!b C:\\heat x = y"),
+    ],
+)
+def test_question_reaches_duckduckgo_without_its_commands(query, asked):
+    outcome, crawl4ai = ask(shown(page_of([FIRST])), query)
+
+    assert questions_of_the_browser(crawl4ai) == [asked]
+    [result] = outcome.results
+    assert [item.subquery for item in result.contributions] == [query]
+
+
+@pytest.mark.parametrize("query", ["!", "\\", "!! \\ !"])
+def test_question_of_nothing_but_command_marks_opens_no_page(query):
+    outcome, crawl4ai = ask(EMPTY_LIST, query)
+
+    assert outcome == DiscoveryOutcome([], [])
+    assert crawl4ai.payloads == []
 
 
 @pytest.mark.parametrize(

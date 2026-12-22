@@ -3,7 +3,7 @@ import logging
 import re
 import time
 import unicodedata
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -24,11 +24,12 @@ from .models import (
 from .normalize import normalize_url, truncate_utf8
 from .observability import query_hash
 from .selection import domain_lists, within_domain_lists
-from .source_schedule import Reservation, SourceGroup
+from .source_schedule import Reservation, SourceGroup, provider_of
 from .types import DiscoveryEngineFailure, DiscoveryOutcome, DiscoveryResult
 
 ENOUGH_URLS = 5
 BACKUP_TIME_S = 10
+LARGEST_BACKUP_SHARE = 1 / 3
 SHORTEST_STEP_S = 1
 COMPARED_RESULTS = 10
 FEWEST_JUDGED_RESULTS = 5
@@ -68,6 +69,11 @@ class SourceAnswer:
 
 def source_names(schedule: DiscoverySchedule, *groups: str) -> list[str]:
     return [source.name for source in schedule.sources if source.group in groups]
+
+
+def _sources_that_share_the_provider(schedule: DiscoverySchedule, name: str) -> set[str]:
+    providers = {provider_of(source) for source in schedule.sources if source.name == name}
+    return {source.name for source in schedule.sources if provider_of(source) in providers}
 
 
 def _elapsed_ms(started: float) -> int:
@@ -237,16 +243,20 @@ def _is_off_topic(query: str, results: Sequence[DiscoveryResult]) -> bool:
     )
 
 
-def _without_off_topic_results(answer: SourceAnswer) -> SourceAnswer:
+def _off_topic_sources(answer: SourceAnswer) -> set[str]:
     outcome = answer.outcome
     if outcome is None or not _long_words(answer.query):
-        return answer
-    off_topic = {
+        return set()
+    return {
         source
         for source in answer.sources
         if _is_off_topic(answer.query, _results_of(source, outcome.results))
     }
-    if off_topic == set(answer.sources):
+
+
+def _without_results_of(answer: SourceAnswer, off_topic: set[str]) -> SourceAnswer:
+    outcome = answer.outcome
+    if outcome is None or not off_topic:
         return answer
     return replace(
         answer,
@@ -258,6 +268,20 @@ def _without_off_topic_results(answer: SourceAnswer) -> SourceAnswer:
             ],
         ),
     )
+
+
+def _without_off_topic_results(answers: Sequence[SourceAnswer]) -> list[SourceAnswer]:
+    asked: defaultdict[str, set[str]] = defaultdict(set)
+    off_topic: defaultdict[str, set[str]] = defaultdict(set)
+    for answer in answers:
+        asked[answer.query].update(answer.sources)
+        off_topic[answer.query].update(_off_topic_sources(answer))
+    return [
+        answer
+        if off_topic[answer.query] == asked[answer.query]
+        else _without_results_of(answer, off_topic[answer.query].intersection(answer.sources))
+        for answer in answers
+    ]
 
 
 async def _safe_candidates(
@@ -280,6 +304,7 @@ class _Findings:
         self._enough_urls = min(ENOUGH_URLS, max_urls)
         self._checked: set[str] = set()
         self._safe: set[str] = set()
+        self._received: list[SourceAnswer] = []
         self.answers: list[SourceAnswer] = []
         self.merged: list[DiscoveryResult] = []
 
@@ -296,7 +321,8 @@ class _Findings:
         return len(within_domain_lists(self.safe, *self._domain_lists)) < self._enough_urls
 
     async def add(self, answers: Sequence[SourceAnswer]) -> None:
-        self.answers.extend(map(_without_off_topic_results, answers))
+        self._received.extend(answers)
+        self.answers = _without_off_topic_results(self._received)
         self.merged = merge_dedup(
             [outcome.results for outcome in self.outcomes],
             [answer.query for answer in self.answers if answer.outcome is not None],
@@ -368,11 +394,13 @@ async def discover(
     backup: DiscoveryBackup | None = None,
 ) -> list[DiscoveryResult]:
     schedule = deps.source_schedule
-    ends_at = (
-        asyncio.get_running_loop().time() + deps.resource_policy.discovery_stage_deadline_s
-    )
+    deadline_s = deps.resource_policy.discovery_stage_deadline_s
+    ends_at = asyncio.get_running_loop().time() + deadline_s
     backup_is_available = backup is not None and backup.source not in await schedule.resting()
-    steps_end_at = ends_at - BACKUP_TIME_S if backup_is_available else ends_at
+    backup_time_s = (
+        min(BACKUP_TIME_S, deadline_s * LARGEST_BACKUP_SHARE) if backup_is_available else 0
+    )
+    steps_end_at = ends_at - backup_time_s
     findings = _Findings(req, deps, max_urls)
 
     names = source_names(schedule, *GENERAL_GROUPS, topic)
@@ -383,13 +411,15 @@ async def discover(
     )
 
     if findings.are_too_few and _remaining_s(steps_end_at) > SHORTEST_STEP_S:
-        already_asked = {
+        left_out = {
             source
             for answer in findings.answers
             if answer.query == req.query
             for source in answer.sources
         }
-        engines = [name for name in source_names(schedule, "engine") if name not in already_asked]
+        if backup_is_available:
+            left_out |= _sources_that_share_the_provider(schedule, backup.source)
+        engines = [name for name in source_names(schedule, "engine") if name not in left_out]
         answer = await ask_sources(deps, req.query, engines, req.freshness, steps_end_at)
         if answer.failure_reason != NO_SOURCE:
             await findings.add([answer])
