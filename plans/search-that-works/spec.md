@@ -49,20 +49,20 @@ These stories stay in this file: contracts exist only for the configurator ([090
 | 2 | Status `429` | `rate_limited` |
 | 3 | `error_message` contains `Access denied by robots.txt` | `robots_refused` |
 | 4 | `error_message` contains `Blocked by anti-bot protection`, and the reason after it starts with none of `Structural:`, `Near-empty content` and `HTTP 5` | `challenge` |
-| 5 | A challenge marker, together with status `403` or `503` or with less than 500 characters of visible text | `challenge` |
+| 5 | A challenge marker, together with status `403` or `503` or with less than 500 characters of visible text; never for a text file | `challenge` |
 | 6 | `success` is `false` and `error_message` contains `Timeout` and `ms exceeded` | `upstream_timeout` |
 | 7 | `success` is `false` | `upstream_failure` |
 | 8 | The content type is not supported | As today |
 
 - Crawl4AI writes the text of row 4 also for a plain `404` or `503` page with almost no text, which the exceptions leave to row 7.
-- Crawl4AI also marks a page as failed only because it has little text: the reason in row 4 then starts with `Structural:` or `Near-empty content`. With a status from 200 to 299 and a content type that is supported text other than HTML, such as a short `robots.txt`, JSON or text file, rows 4, 6 and 7 do not apply and the text is used. An HTML page with such a reason is `upstream_failure`.
+- Crawl4AI also marks a page as failed only because it has little text: the reason in row 4 then starts with `Structural:` or `Near-empty content`. With a status from 200 to 299 and a content type that is supported text other than HTML (a **text file**, such as a short `robots.txt` or a JSON answer), rows 4, 6 and 7 do not apply and the text is used. An HTML page with such a reason is `upstream_failure`.
 - A `robots.txt` that was answered but could not be read, because it is too large, a challenge or a failure, closes the site like one that cannot be reached. An empty file allows everything, as before.
 - Crawl4AI runs with the memory limit `CRAWL4AI_MEM_LIMIT`. Without a limit it reads the memory of the host and refuses to open a browser on a busy one.
 - New: `0236`, page slots and the batch deadline, replaces `0203`. `0237`, the size limit counts what is returned, replaces `0208`.
 
 ### Splitting pages into passages
 
-- `ChunkerClient` cuts the text it sends at the last paragraph break before 200,000 characters, the limit of the chunking service; without one at the last white space, and without that at the limit. `stats.pages_shortened` counts these pages.
+- `ChunkerClient` cuts the text it sends at the last paragraph break between 100,000 and 200,000 characters, the limit of the chunking service; without one at the last white space, and without that at the limit. The lower bound keeps a long table that follows a short introduction. `stats.pages_shortened` counts these pages.
 - The page identity, the comparison of duplicate pages and the check of the returned offsets use the complete cleaned text ([0117](../../docs/adr/0117-only-pages-with-equal-full-text-are-duplicates.md), [0134](../../docs/adr/0134-a-document-id-hashes-the-url-and-the-full-text.md)).
 - The chunking service sends embedding batches in parallel, at most `EMBEDDING_CONCURRENCY` at once **for the process**, over one HTTP client that lives as long as the service. The order of the vectors, the model, the request ID on each call and the chunk boundaries do not change.
 - `EMBEDDING_TIMEOUT_S` is the time for all batches of one text, the wait for a free place included. A failed batch or the end of this time gives that text the existing fallback (`embedding_degraded`). It is shorter than `CHUNK_TIMEOUT_S`, so the fallback arrives in time.

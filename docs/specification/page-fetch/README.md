@@ -29,7 +29,7 @@ Structured output and the cache exclude each other: a request with a structured 
 
 | Change | Start in |
 |---|---|
-| The order of checks, cache use and response trimming | `orchestrator/fetch_pipeline.py` |
+| The order of checks, the size limit, cache use and response trimming | `orchestrator/fetch_pipeline.py` |
 | The Crawl4AI request, crawl slots, classification of a page | `orchestrator/clients/crawl4ai_client.py` |
 | Links, tables and JSON-LD | `orchestrator/structured_extraction.py` |
 | The accepted schema and its limits | `orchestrator/schema_contract.py` |
@@ -60,7 +60,8 @@ The [verification playbook](../../agents/verify.md) has the live checks. The ser
 |---|---|---|
 | A URL that fails the URL check is never sent to the crawler | Fetch a private address and read `unsafe_target` | `test_fetch_rejects_unsafe_targets_without_dispatch` in `orchestrator/tests/test_fetch_pipeline.py` |
 | A page behind an unsafe redirect is not accepted as content | Redirect a page to a refused address and read `unsafe_redirect` | `test_unsafe_redirect_takes_precedence_over_page_classification` in `orchestrator/tests/test_crawl4ai_client.py` |
-| A slow URL does not cost the finished ones | Fetch a fast and a slow page under a short deadline | `test_extract_returns_completed_pages_within_overall_deadline` in `orchestrator/tests/test_crawl4ai_client.py` |
+| A slow URL does not cost the finished ones | Fetch a fast page and one that never answers | `test_finished_pages_are_kept_when_another_page_never_ends` in `orchestrator/tests/test_crawl4ai_client.py` |
+| A page is judged by the size of what is returned | Fetch a page with much markup and little text | `test_five_megabyte_page_is_judged_by_the_size_of_its_text` in `orchestrator/tests/test_fetch_pipeline.py` |
 | A bot check is reported and yields no structured data | Fetch a challenge page with `structured_formats` | `test_failed_fetch_never_extracts_or_addresses_challenge_content` in `orchestrator/tests/test_fetch_pipeline.py` |
 | Model values without exact evidence are refused | Return a value whose excerpt does not contain it | `test_fetch_rejects_evidence_that_does_not_contain_its_value` in `orchestrator/tests/test_fetch_pipeline.py` |
 | Any schema or evidence failure removes all model data | Return a property that the schema does not name | `test_fetch_reports_schema_and_evidence_failures_without_trusting_model_output` in `orchestrator/tests/test_fetch_pipeline.py` |
@@ -88,12 +89,10 @@ The [verification playbook](../../agents/verify.md) has the live checks. The ser
 - [Crawl4AI fetches every page](../../adr/0200-crawl4ai-fetches-every-page.md)
 - [A failed URL does not fail the batch](../../adr/0201-a-failed-url-does-not-fail-the-batch.md)
 - [One configured crawler identity](../../adr/0202-one-configured-crawler-identity.md)
-- [Crawl slots per process and per host](../../adr/0203-crawl-slots-per-process-and-per-host.md)
 - [A fetch asks Crawl4AI to check robots rules](../../adr/0204-a-fetch-asks-crawl4ai-to-check-robots-rules.md)
 - [An unsupported capability is an outcome](../../adr/0205-an-unsupported-capability-is-an-outcome.md)
 - [Challenges and empty shells are not content](../../adr/0206-challenges-and-empty-shells-are-not-content.md)
 - [Crawl4AI Markdown replaces empty cleaned text](../../adr/0207-crawl4ai-markdown-replaces-empty-cleaned-text.md)
-- [Oversized pages are rejected](../../adr/0208-oversized-pages-are-rejected.md)
 - [Only four response headers are kept](../../adr/0209-only-four-response-headers-are-kept.md)
 - [Structured values point to their source](../../adr/0210-structured-values-point-to-their-source.md)
 - [Conflicting structured formats are refused](../../adr/0211-conflicting-structured-formats-are-refused.md)
@@ -120,6 +119,8 @@ The [verification playbook](../../agents/verify.md) has the live checks. The ser
 - [A watch fires only on the declared transition](../../adr/0232-a-watch-fires-only-on-the-declared-transition.md)
 - [Watch targets are declarative](../../adr/0233-watch-targets-are-declarative.md)
 - [A watch keeps its last found state](../../adr/0234-a-watch-keeps-its-last-found-state.md)
+- [A page waits for its slots until the batch deadline](../../adr/0236-a-page-waits-for-its-slots-until-the-batch-deadline.md)
+- [The size limit counts what is returned](../../adr/0237-the-size-limit-counts-what-is-returned.md)
 
 ## Topics
 

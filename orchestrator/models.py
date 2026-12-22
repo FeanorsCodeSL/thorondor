@@ -313,6 +313,8 @@ class SearchStats(BaseModel):
     markdown_chars_after: int = 0
     markdown_blocks_dropped: int = 0
     markdown_cleaner_version: str | None = None
+    pages_shortened: int = 0
+    pages_unchunked: int = 0
     chunks_produced: int = 0
     chunks_prefiltered: int = 0
     chunks_sent_to_reranker: int = 0

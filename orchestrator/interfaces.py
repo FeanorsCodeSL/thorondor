@@ -7,6 +7,7 @@ from .types import (
     AssembledCitation,
     AssembledPassage,
     Chunk,
+    ChunkOutcome,
     CleanedPage,
     DiscoveryOutcome,
     DiscoveryResult,
@@ -99,7 +100,7 @@ class MarkdownCleaner(Protocol):
 
 
 class SemanticChunker(Protocol):
-    async def chunk(self, pages: list[Page]) -> list[Chunk]: ...
+    async def chunk(self, pages: list[Page]) -> ChunkOutcome: ...
 
 
 class CandidatePrefilter(Protocol):

@@ -89,9 +89,10 @@ The process reads these variables from its environment; the defaults are those o
 
 | Variable | Default | Purpose | Validation | Blank |
 |---|---|---|---|---|
-| `CRAWL_CONCURRENCY` | `4` | Pages requested from Crawl4AI at once, in the whole process | int, 1 to 20 | error |
-| `CRAWL_PER_HOST_CONCURRENCY` | `1` | Pages requested at once from one host | int, at least 1 | error |
-| `CRAWL_TIMEOUT_S` | `15` | Deadline of the crawl stage and of each Crawl4AI request | int, at least 1 | error |
+| `CRAWL_CONCURRENCY` | `12` | Pages requested from Crawl4AI at once, in the whole process | int, 1 to 20 | error |
+| `CRAWL_PER_HOST_CONCURRENCY` | `3` | Pages requested at once from one host | int, at least 1 | error |
+| `CRAWL_PAGE_TIMEOUT_S` | `15` | Longest time the browser may take for one page; [Crawl4AI](upstream-components.md#crawl4ai) caps it at 60 seconds | int, at least 1 | error |
+| `CRAWL_TIMEOUT_S` | `25` | Deadline of all pages that one call requests together, the wait for a slot included | int, at least 2 | error |
 | `CRAWL_RESPECT_ROBOTS_TXT` | `true` | Sent to Crawl4AI as `check_robots_txt` with every page; also decides whether a cached page is checked against `robots.txt` | bool | error |
 | `CRAWLER_USER_AGENT` | `ThorondorBot/1.0 (+https://github.com/FeanorsCodeSL/thorondor)` | User agent sent to Crawl4AI with every page | One line with an `http` or `https` contact URL | error |
 | `CRAWLER_ROBOTS_USER_AGENT` | `ThorondorBot` | Token matched against `robots.txt` groups | `[A-Za-z][A-Za-z0-9._-]*`, contained in `CRAWLER_USER_AGENT` | error |
@@ -103,22 +104,26 @@ The process reads these variables from its environment; the defaults are those o
 | Variable | Default | Purpose | Validation | Blank |
 |---|---|---|---|---|
 | `MAX_REQUEST_BODY_BYTES` | `32768` | Largest REST or MCP request body | int, at least 1 | error |
-| `MAX_RESPONSE_BODY_BYTES` | `2097152` | Largest REST or MCP response body, and largest Crawl4AI response read | int, at least 1 | error |
-| `MAX_CONTENT_BYTES` | `262144` | Largest content of one page, Markdown and HTML together | int, 1 to `MAX_RESPONSE_BODY_BYTES` | error |
-| `SEARCH_ROUTE_DEADLINE_S` | `120` | Deadline of a whole search | float, above 0 | error |
+| `MAX_RESPONSE_BODY_BYTES` | `2097152` | Largest REST or MCP response body | int, at least 1 | error |
+| `MAX_CONTENT_BYTES` | `262144` | Largest content that a fetch, crawl or crawl job returns for one page: Markdown, and raw HTML when it was requested | int, 1 to `MAX_RESPONSE_BODY_BYTES` | error |
+| `MAX_CRAWL_RESPONSE_BYTES` | `40000000` | Largest Crawl4AI answer read for one page | int, at least 1 | error |
+| `SEARCH_ROUTE_DEADLINE_S` | `150` | Deadline of a whole search | float, above 0 | error |
 | `FETCH_ROUTE_DEADLINE_S` | `60` | Deadline of a whole fetch | float, above 0 | error |
 | `MAP_ROUTE_DEADLINE_S` | `90` | Deadline of a whole site map | float, above 0 | error |
 | `SITE_CRAWL_ROUTE_DEADLINE_S` | `120` | Deadline of a whole synchronous crawl | float, above 0 | error |
 | `DISCOVERY_TIMEOUT_S` | `20` | Deadline of query planning and of discovery | float, above 0 | error |
-| `CHUNK_TIMEOUT_S` | `45` | Deadline of the chunking stage | float, above 0 | error |
+| `CHUNK_TIMEOUT_S` | `45` | Deadline of the chunking stage; pages that were split before it are kept | float, above 0 | error |
 | `CHUNK_CONCURRENCY` | `4` | Chunk requests at once, in the whole process | int, at least 1 | error |
 | `MAX_INFLIGHT_SEARCHES` | `4` | Searches at once, in the whole process | int, at least 1 | error |
 | `MAX_INFLIGHT_FETCHES` | `8` | Fetches at once | int, at least 1 | error |
 | `MAX_INFLIGHT_MAPS` | `4` | Site maps at once | int, at least 1 | error |
 | `MAX_INFLIGHT_CRAWLS` | `2` | Synchronous crawls at once | int, at least 1 | error |
-| `ADMISSION_WAIT_S` | `0.05` | Wait for a free slot before a refusal | float, at least 0 | error |
+| `ADMISSION_WAIT_S` | `30` | Longest wait of a search, fetch, site map, crawl or job API request for a free slot, before a refusal | float, at least 0 | error |
 | `ADMISSION_RETRY_AFTER_S` | `1` | `Retry-After` value of a refusal | int, at least 1 | error |
 | `MAX_INTERNAL_FANOUT` | `20` | Cap on the internal requests one call fans out to | int, at least the largest of `MAX_URLS`, `MAX_SUBQUERIES`, `CRAWL_CONCURRENCY`, `CHUNK_CONCURRENCY` and every `SEARCH_PROFILE_*_MAX_URLS` | error |
+
+- Keep `SEARCH_ROUTE_DEADLINE_S` at or above the sum of `DISCOVERY_TIMEOUT_S`, `CRAWL_TIMEOUT_S`, `CHUNK_TIMEOUT_S` and `RERANKER_TIMEOUT_S`, which its default covers. With `LLM_ENDPOINT` and `LLM_MODEL` set, query planning takes up to a further `DISCOVERY_TIMEOUT_S` before discovery: raise the value to cover that too.
+- The [stdio proxy](../agent-interface/stdio-routes.md#wait-for-an-answer) reads the four route deadlines, `ADMISSION_WAIT_S` and `MAX_RESPONSE_BODY_BYTES` from its own environment. Give a proxy on another machine the changed values too.
 
 ### Site map and crawl
 
@@ -211,7 +216,8 @@ Compose passes these variables to the `chunker` service. [Chunking](../chunking/
 | `EMBEDDING_MODEL` | `BAAI/bge-m3` | Model name in the embedding request; the `bundled-models` profile also loads this Hugging Face model | none | error |
 | `EMBEDDING_API_KEY` | blank | Bearer token sent to the embedding server | none | No `Authorization` header |
 | `EMBEDDING_BATCH_SIZE` | `64` | Texts in one embedding request | int, at least 1 | error |
-| `EMBEDDING_TIMEOUT_S` | `60` | Timeout of one embedding request | float, above 0 | error |
+| `EMBEDDING_CONCURRENCY` | `16` | Embedding requests at once, in the whole process; the [llama.cpp template](#llamacpp-template) sets `1` | int, at least 1 | error |
+| `EMBEDDING_TIMEOUT_S` | `30` | Time for all embedding requests of one text; keep it below `CHUNK_TIMEOUT_S`, so that the [fallback](../chunking/fallbacks.md) arrives in time | float, above 0 | error |
 
 ## Egress proxy
 
@@ -241,6 +247,7 @@ No process receives these variables. "Base" is `docker-compose.yml`, "production
 | `ORCHESTRATOR_HOST` | `127.0.0.1` | Base, managed | Host address on which port `8080` of the orchestrator is published; `deploy.ps1`, `smoke.ps1` and the dashboard also connect to it | Always set it: `deploy.ps1` and `smoke.ps1` stop on a blank value |
 | `ORCHESTRATOR_PORT` | `8080` | Base, managed | Host port of the orchestrator | Always set it: `deploy.ps1` and `smoke.ps1` stop on a blank value |
 | `CHUNKER_MEM_LIMIT` | `768m` | All | [Memory limit](compose-stacks.md#container-limits) of the chunking service | Compose stops |
+| `CRAWL4AI_MEM_LIMIT` | `3g` | All | [Memory limit](compose-stacks.md#container-limits) of Crawl4AI | Compose stops |
 | `EMBEDDING_MODEL_REVISION` | `5617a9f61b028005a4858fdac845db406aefb181` | Base, managed | Hugging Face revision that the bundled `embedding` service loads | The server receives an empty `--revision` |
 | `RERANKER_MODEL_REVISION` | `953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e` | Base, managed | Hugging Face revision that the bundled `reranker` service loads | The server receives an empty `--revision` |
 | `THORONDOR_ORCHESTRATOR_IMAGE` | `ghcr.io/feanorscodesl/thorondor-orchestrator:0.1.0` | Production, managed | Orchestrator image | Compose stops |
@@ -279,7 +286,7 @@ No process receives these variables. "Base" is `docker-compose.yml`, "production
 
 ## llama.cpp template
 
-`docker-compose.llamacpp.yml` reads the keys of `.env.llamacpp.example`; the [deploy scripts](deploy-scripts.md) also read the two `*_MODEL` keys. The overlay sets `EMBEDDING_ENDPOINT`, `RERANKER_ENDPOINT` and `RERANKER_PATH` itself, so their values in `.env` have no effect with it.
+`docker-compose.llamacpp.yml` reads the keys of `.env.llamacpp.example`, except `EMBEDDING_CONCURRENCY`, which the base file passes to the chunking service; the [deploy scripts](deploy-scripts.md) also read the two `*_MODEL` keys. The overlay sets `EMBEDDING_ENDPOINT`, `RERANKER_ENDPOINT` and `RERANKER_PATH` itself, so their values in `.env` have no effect with it.
 
 | Variable | Default | Purpose | Blank |
 |---|---|---|---|
@@ -288,6 +295,7 @@ No process receives these variables. "Base" is `docker-compose.yml`, "production
 | `LLAMACPP_EMBEDDING_ALIAS` | `bge-m3` | Value the chunking service receives as `EMBEDDING_MODEL` | The chunking service stops |
 | `LLAMACPP_EMBEDDING_POOLING` | `cls` | `--pooling` of the embedding server | No check in this repository |
 | `LLAMACPP_EMBEDDING_CONTEXT` | `8192` | `-c` of the embedding server | No check in this repository |
+| `EMBEDDING_CONCURRENCY` | `1` | Replaces the value of `.env`, because this file is loaded after it | The chunking service stops |
 | `LLAMACPP_RERANKER_MODEL` | `/models/bge-reranker-v2-m3.gguf` | Container path of the reranker file | The deploy script stops |
 | `LLAMACPP_RERANKER_ALIAS` | `bge-reranker-v2-m3` | Value the orchestrator receives as `RERANKER_MODEL` | The orchestrator stops |
 | `LLAMACPP_RERANKER_CONTEXT` | `8192` | `-c` of the reranker | No check in this repository |

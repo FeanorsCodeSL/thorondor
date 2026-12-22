@@ -850,6 +850,16 @@
           "title": "Pages Deduped",
           "type": "integer"
         },
+        "pages_shortened": {
+          "default": 0,
+          "title": "Pages Shortened",
+          "type": "integer"
+        },
+        "pages_unchunked": {
+          "default": 0,
+          "title": "Pages Unchunked",
+          "type": "integer"
+        },
         "passages_dropped_below_threshold": {
           "default": 0,
           "title": "Passages Dropped Below Threshold",

@@ -34,11 +34,14 @@ class Settings:
     embedding_model: str
     embedding_api_key: str | None
     embedding_batch_size: int
+    embedding_concurrency: int
     embedding_timeout_s: float
 
     def __post_init__(self) -> None:
         if self.embedding_batch_size < 1:
             raise RuntimeError("EMBEDDING_BATCH_SIZE must be >= 1")
+        if self.embedding_concurrency < 1:
+            raise RuntimeError("EMBEDDING_CONCURRENCY must be >= 1")
         if self.embedding_timeout_s <= 0:
             raise RuntimeError("EMBEDDING_TIMEOUT_S must be > 0")
 
@@ -51,6 +54,7 @@ def load_settings() -> Settings:
         embedding_model=require_env("EMBEDDING_MODEL"),
         embedding_api_key=configured_optional_env("EMBEDDING_API_KEY"),
         embedding_batch_size=required_int_env("EMBEDDING_BATCH_SIZE"),
+        embedding_concurrency=required_int_env("EMBEDDING_CONCURRENCY"),
         embedding_timeout_s=required_float_env("EMBEDDING_TIMEOUT_S"),
     )
 

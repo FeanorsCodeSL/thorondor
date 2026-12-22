@@ -62,7 +62,7 @@ The tests are in `orchestrator/tests/`. They replace every service with a fake f
 | [Passage selection and reranking](passage-selection-and-reranking.md) | `orchestrator/prefilter.py`, `orchestrator/clients/reranker_client.py`, `orchestrator/evidence_quality.py` | `test_prefilter.py`, `test_reranker_client.py`, `test_evidence_quality.py` |
 | [Response assembly](response-assembly.md) | `orchestrator/assembly.py`, `orchestrator/pipeline.py` | `test_assembly.py`, `test_pipeline.py` |
 | [Evidence identity](evidence-identity.md) | `orchestrator/clients/chunker_client.py`, `orchestrator/url_identity.py` | `test_chunker_client.py`, `test_url_identity.py`, `test_models.py` |
-| [Degraded modes](degraded-modes.md) | `orchestrator/pipeline.py`, `orchestrator/clients/` | `test_pipeline.py`, `test_chunker_client.py`, `test_reranker_client.py` |
+| [Degraded modes](degraded-modes.md) | `orchestrator/pipeline.py`, `orchestrator/clients/` | `test_pipeline.py`, `test_chunk_stage.py`, `test_chunker_client.py`, `test_reranker_client.py` |
 | The whole path | `orchestrator/pipeline.py` | `test_investigation_flow.py` |
 
 ## Outcomes to preserve
@@ -77,6 +77,7 @@ A test without a path is in `orchestrator/tests/test_pipeline.py`.
 | Document and evidence IDs do not depend on the order of results | Assemble the same chunks in two orders | `test_document_and_evidence_ids_do_not_depend_on_result_order` in `orchestrator/tests/test_assembly.py` |
 | A reranker that is down gives passages with `stats.reranked` `false` | Stop the reranker and search | `test_reranker_down_degrades_not_fails` |
 | SearXNG or the chunking service being down fails the call by name | Stop the service and search | `test_discovery_unavailable_raises_dependency_error`, `test_chunker_unavailable_raises_dependency_error` |
+| A page that the chunking service refuses or answers too late costs only itself | Search with a chunking service that answers one page and refuses the others | `test_search_keeps_the_page_beside_a_slow_a_refused_and_a_malformed_one` in `orchestrator/tests/test_chunk_stage.py` |
 | Failed engines are not reported as an empty web | Read `stats.reason` when `stats.unresponsive_engines` has entries | `test_engine_failure_without_results_is_provider_unavailable` |
 | Weak chunks do not fill the answer | Search for something no page answers | `test_relevance_floor_returns_fewer_passages_instead_of_padding_weak_chunks` |
 | A request cannot widen the operator's domain list | Set `ALLOWLIST_ONLY` and name another domain | `test_operator_allowlist_only_intersects_request_domains` |
@@ -129,6 +130,7 @@ Search has no entry point of its own; [Agent interface](../agent-interface/READM
 - [Raw Markdown is matched to citations by source ID](../../adr/0137-raw-markdown-is-matched-by-source-id.md)
 - [The pipeline alone resolves request limits](../../adr/0138-the-pipeline-alone-resolves-request-limits.md)
 - [Three search profiles name preset limits](../../adr/0139-three-search-profiles-name-preset-limits.md)
+- [A search keeps the pages it split in time](../../adr/0140-a-search-keeps-the-pages-it-split-in-time.md)
 
 ## Topics
 

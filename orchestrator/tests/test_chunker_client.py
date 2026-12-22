@@ -6,7 +6,12 @@ import pytest
 
 from orchestrator.clients.chunker_client import ChunkerClient, ChunkerUnavailable
 from orchestrator.observability import reset_request_id, set_request_id
+from orchestrator.tests.virtual_time import run_in_virtual_time
 from orchestrator.types import Page
+from orchestrator.url_identity import build_document_identity, evidence_id_for
+
+MAX_SENT_CHARS = 200_000
+CHUNK_TIMEOUT_S = 45.0
 
 
 def test_flattens_chunks_with_provenance(monkeypatch):
@@ -35,7 +40,9 @@ def test_flattens_chunks_with_provenance(monkeypatch):
     real_async_client = httpx.AsyncClient
     monkeypatch.setattr(httpx, "AsyncClient", lambda *a, **k: real_async_client(transport=transport))
 
-    out = anyio.run(ChunkerClient("http://chunker:8000").chunk, [Page("https://a.test", "A", "md", 7)])
+    out = anyio.run(
+        ChunkerClient("http://chunker:8000").chunk, [Page("https://a.test", "A", "md", 7)]
+    ).chunks
 
     assert seen["metadata"]["source_id"] == 7
     assert seen["source_type"] == "ORCHESTRATOR_MARKDOWN"
@@ -107,7 +114,7 @@ def test_exact_chunks_receive_document_evidence_identity_and_section_heading():
         final_url="https://final.test/article",
     )
 
-    chunks = anyio.run(ChunkerClient("http://chunker:8000", client=client).chunk, [page])
+    chunks = anyio.run(ChunkerClient("http://chunker:8000", client=client).chunk, [page]).chunks
 
     assert len(chunks) == 3
     assert all(chunk.text == document[chunk.start_index:chunk.end_index] for chunk in chunks)
@@ -143,7 +150,7 @@ def test_mismatched_or_unmarked_chunks_cannot_receive_evidence_ids():
     chunks = anyio.run(
         ChunkerClient("http://chunker:8000", client=client).chunk,
         [Page("https://a.test", "A", "Alpha evidence")],
-    )
+    ).chunks
 
     assert len(chunks) == 2
     assert all(chunk.verbatim is False for chunk in chunks)
@@ -187,7 +194,8 @@ def test_per_page_4xx_skips_page_and_continues(monkeypatch):
         ],
     )
 
-    assert [chunk.source_url for chunk in out] == ["https://a.test", "https://c.test"]
+    assert [chunk.source_url for chunk in out.chunks] == ["https://a.test", "https://c.test"]
+    assert out.pages_unchunked == 1
 
 
 def test_all_pages_rejected_by_chunker_is_an_explicit_dependency_failure():
@@ -212,7 +220,7 @@ def test_api_key_is_sent_as_bearer_header(monkeypatch):
 
     def handler(req):
         seen["authorization"] = req.headers.get("authorization")
-        return httpx.Response(200, json={"chunks": []})
+        return httpx.Response(200, json={"chunks": [{"text": "md", "token_count": 1}]})
 
     transport = httpx.MockTransport(handler)
     real_async_client = httpx.AsyncClient
@@ -231,7 +239,7 @@ def test_request_id_is_forwarded(monkeypatch):
 
     def handler(req):
         seen["request_id"] = req.headers.get("x-request-id")
-        return httpx.Response(200, json={"chunks": []})
+        return httpx.Response(200, json={"chunks": [{"text": "md", "token_count": 1}]})
 
     transport = httpx.MockTransport(handler)
     real_async_client = httpx.AsyncClient
@@ -281,7 +289,7 @@ def test_chunking_uses_bounded_concurrency_and_preserves_page_order():
     chunks = anyio.run(
         chunker.chunk,
         [Page("https://a.test/a", "A", "a"), Page("https://b.test/b", "B", "b")],
-    )
+    ).chunks
 
     assert peak == 2
     assert [chunk.text for chunk in chunks] == ["a", "b"]
@@ -347,3 +355,351 @@ def test_chunk_concurrency_is_shared_across_calls():
 
     assert peak == 1
     anyio.run(client.aclose)
+
+
+def _chunk_items(text, count=1):
+    return [
+        {
+            "text": text,
+            "token_count": 1,
+            "position": position,
+            "start_index": 0,
+            "end_index": len(text),
+            "verbatim": True,
+        }
+        for position in range(count)
+    ]
+
+
+def _chunks_response(text):
+    return httpx.Response(200, json={"chunks": _chunk_items(text)})
+
+
+def _page(name):
+    return Page(f"https://{name}.test/article", name, name)
+
+
+def _client(handler, **options):
+    return ChunkerClient(
+        "http://chunker:8000",
+        client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+        **options,
+    )
+
+
+async def _never():
+    await asyncio.Event().wait()
+
+
+def test_deadline_keeps_the_pages_that_were_split_in_time():
+    sent = []
+    cancelled = []
+
+    async def handler(request):
+        text = json.loads(request.content)["text"]
+        sent.append(text)
+        if text.startswith("stuck"):
+            try:
+                await _never()
+            finally:
+                cancelled.append(text)
+        await asyncio.sleep(10)
+        return _chunks_response(text)
+
+    chunker = _client(handler, concurrency=2, timeout_s=CHUNK_TIMEOUT_S)
+    names = ["first", "stuck-one", "second", "stuck-two", "waiting"]
+
+    outcome, elapsed_s = run_in_virtual_time(chunker.chunk, [_page(name) for name in names])
+
+    assert [chunk.text for chunk in outcome.chunks] == ["first", "second"]
+    assert outcome.pages_unchunked == 3
+    assert elapsed_s == CHUNK_TIMEOUT_S
+    assert sent == ["first", "stuck-one", "second", "stuck-two"]
+    assert sorted(cancelled) == ["stuck-one", "stuck-two"]
+
+
+def _raise(error):
+    raise error
+
+
+BROKEN_ANSWERS = {
+    "read timeout": lambda: _raise(httpx.ReadTimeout("slow")),
+    "no connection": lambda: _raise(httpx.ConnectError("refused")),
+    "connection lost": lambda: _raise(httpx.RemoteProtocolError("broken off")),
+    "status 422": lambda: httpx.Response(422, json={"detail": "too long"}),
+    "status 500": lambda: httpx.Response(500, text="Internal Server Error"),
+    "status 503": lambda: httpx.Response(503),
+    "not JSON": lambda: httpx.Response(200, text="<html></html>"),
+    "not an object": lambda: httpx.Response(200, json=[]),
+    "chunks is not a list": lambda: httpx.Response(200, json={"chunks": "none"}),
+    "chunk is not an object": lambda: httpx.Response(
+        200, json={"chunks": [*_chunk_items("broken"), "chunk"]}
+    ),
+    "chunk without text": lambda: httpx.Response(
+        200, json={"chunks": [*_chunk_items("broken"), {"token_count": 1}]}
+    ),
+    "chunk with null text": lambda: httpx.Response(
+        200, json={"chunks": [*_chunk_items("broken"), {"text": None, "token_count": 1}]}
+    ),
+    "chunk without size": lambda: httpx.Response(
+        200, json={"chunks": [*_chunk_items("broken"), {"text": "broken"}]}
+    ),
+    "chunk with unreadable size": lambda: httpx.Response(
+        200, json={"chunks": [*_chunk_items("broken"), {"text": "broken", "token_count": "many"}]}
+    ),
+}
+
+
+@pytest.mark.parametrize("broken_answer", BROKEN_ANSWERS.values(), ids=BROKEN_ANSWERS)
+def test_page_with_a_broken_answer_costs_only_itself(broken_answer):
+    def handler(request):
+        text = json.loads(request.content)["text"]
+        return broken_answer() if text == "broken" else _chunks_response(text)
+
+    outcome = anyio.run(
+        _client(handler, concurrency=1).chunk,
+        [_page("first"), _page("broken"), _page("last")],
+    )
+
+    assert [chunk.text for chunk in outcome.chunks] == ["first", "last"]
+    assert outcome.pages_unchunked == 1
+
+
+@pytest.mark.parametrize("broken_answer", BROKEN_ANSWERS.values(), ids=BROKEN_ANSWERS)
+def test_call_fails_when_every_page_has_a_broken_answer(broken_answer):
+    with pytest.raises(ChunkerUnavailable):
+        anyio.run(
+            _client(lambda _request: broken_answer()).chunk, [_page("first"), _page("last")]
+        )
+
+
+async def _slow_refused_or_malformed(request):
+    text = json.loads(request.content)["text"]
+    if text == "slow":
+        await _never()
+    if text == "refused":
+        return httpx.Response(500)
+    if text == "malformed":
+        return httpx.Response(200, json={"chunks": None})
+    return _chunks_response(text)
+
+
+def test_slow_refused_and_malformed_pages_leave_the_passages_of_the_fourth():
+    chunker = _client(_slow_refused_or_malformed, timeout_s=CHUNK_TIMEOUT_S)
+    names = ["slow", "refused", "malformed", "good"]
+
+    outcome, _elapsed_s = run_in_virtual_time(chunker.chunk, [_page(name) for name in names])
+
+    assert [chunk.text for chunk in outcome.chunks] == ["good"]
+    assert outcome.pages_unchunked == 3
+
+
+def test_call_fails_with_timeout_when_the_deadline_ends_it_without_chunks():
+    chunker = _client(_slow_refused_or_malformed, timeout_s=CHUNK_TIMEOUT_S)
+    pages = [_page(name) for name in ("slow", "refused", "malformed")]
+
+    with pytest.raises(ChunkerUnavailable) as exc_info:
+        run_in_virtual_time(chunker.chunk, pages)
+
+    assert exc_info.value.reason == "timeout"
+
+
+def test_call_without_chunks_before_the_deadline_is_no_timeout():
+    chunker = _client(_slow_refused_or_malformed, timeout_s=CHUNK_TIMEOUT_S)
+
+    with pytest.raises(ChunkerUnavailable) as exc_info:
+        run_in_virtual_time(chunker.chunk, [_page("refused"), _page("malformed")])
+
+    assert exc_info.value.reason != "timeout"
+
+
+def test_answered_page_without_chunks_counts_as_unchunked():
+    def handler(request):
+        text = json.loads(request.content)["text"]
+        return _chunks_response(text) if text == "good" else httpx.Response(200, json={"chunks": []})
+
+    outcome = anyio.run(_client(handler).chunk, [_page("blank"), _page("good")])
+
+    assert [chunk.text for chunk in outcome.chunks] == ["good"]
+    assert outcome.pages_unchunked == 1
+
+
+def test_pages_answered_without_chunks_are_an_empty_success():
+    outcome = anyio.run(
+        _client(lambda _request: httpx.Response(200, json={"chunks": []})).chunk,
+        [_page("first"), _page("last")],
+    )
+
+    assert outcome.chunks == []
+    assert outcome.pages_unchunked == 2
+
+
+def test_call_fails_when_the_only_answered_page_has_no_chunks():
+    def handler(request):
+        text = json.loads(request.content)["text"]
+        return httpx.Response(200, json={"chunks": []}) if text == "blank" else httpx.Response(500)
+
+    with pytest.raises(ChunkerUnavailable) as exc_info:
+        anyio.run(_client(handler).chunk, [_page("blank"), _page("refused")])
+
+    assert exc_info.value.reason != "timeout"
+
+
+def test_cancelled_call_stops_its_open_requests():
+    open_requests = []
+    cancelled = []
+
+    async def handler(request):
+        text = json.loads(request.content)["text"]
+        open_requests.append(text)
+        try:
+            await _never()
+        finally:
+            cancelled.append(text)
+
+    async def exercise():
+        chunker = _client(handler, timeout_s=CHUNK_TIMEOUT_S)
+        call = asyncio.create_task(chunker.chunk([_page("first"), _page("second")]))
+        while len(open_requests) < 2:
+            await asyncio.sleep(0)
+        call.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await call
+
+    run_in_virtual_time(exercise)
+
+    assert sorted(cancelled) == ["first", "second"]
+
+
+def _send(document):
+    sent = []
+
+    def handler(request):
+        text = json.loads(request.content)["text"]
+        sent.append(text)
+        return _chunks_response(text[:5])
+
+    outcome = anyio.run(
+        _client(handler).chunk, [Page("https://long.test/article", "Long", document)]
+    )
+    return sent[0], outcome
+
+
+@pytest.mark.parametrize(
+    "document",
+    [
+        "short text",
+        ("a" * 99 + "\n\n") * 1_980 + "b" * 20,
+        "é" * MAX_SENT_CHARS,
+    ],
+    ids=["short", "at the limit with paragraphs", "at the limit with multi-byte characters"],
+)
+def test_text_up_to_the_limit_is_sent_whole(document):
+    sent, outcome = _send(document)
+
+    assert len(document) <= MAX_SENT_CHARS
+    assert sent == document
+    assert outcome.pages_shortened == 0
+
+
+@pytest.mark.parametrize(
+    ("kept", "rest"),
+    [
+        ("first\n\n" + "s" * 100_000, "\n\n" + "third part " * 10_000),
+        ("a" * (MAX_SENT_CHARS - 2), "\n\nb"),
+        ("a" * 150_000, "\n\n" + "b" * MAX_SENT_CHARS + "\n\nc"),
+        ("a" * 150_000, "\r\n\r\n" + "third part " * 20_000),
+    ],
+    ids=[
+        "last of several breaks before later white space",
+        "break that ends at the limit",
+        "break after the limit is ignored",
+        "break with carriage returns",
+    ],
+)
+def test_longer_text_is_cut_at_the_last_paragraph_break(kept, rest):
+    document = kept + rest
+
+    sent, outcome = _send(document)
+
+    assert len(document) > MAX_SENT_CHARS
+    assert document.startswith(sent)
+    assert sent.rstrip() == kept
+    assert outcome.pages_shortened == 1
+
+
+@pytest.mark.parametrize(
+    ("kept", "rest"),
+    [
+        ("word " * 39_999 + "word", " word"),
+        ("a" * 1_000 + "\n" + "b" * 1_000, "\n" + "c" * MAX_SENT_CHARS),
+        ("a" * 1_000, "\t" + "b" * MAX_SENT_CHARS + " c"),
+    ],
+    ids=["white space ends at the limit", "single line break", "white space after the limit is ignored"],
+)
+def test_longer_text_without_paragraphs_is_cut_at_the_last_white_space(kept, rest):
+    document = kept + rest
+
+    sent, outcome = _send(document)
+
+    assert len(document) > MAX_SENT_CHARS
+    assert document.startswith(sent)
+    assert sent.rstrip() == kept
+    assert outcome.pages_shortened == 1
+
+
+def test_short_introduction_does_not_replace_the_long_block_after_it():
+    rows = "| cell | value |\n" * 20_000
+
+    sent, outcome = _send("Introduction.\n\n" + rows)
+
+    assert MAX_SENT_CHARS - len("| cell | value |\n") <= len(sent) <= MAX_SENT_CHARS
+    assert outcome.pages_shortened == 1
+
+
+@pytest.mark.parametrize("rest", ["b", " b", "\n\nb"], ids=["none", "space", "paragraph"])
+def test_longer_text_without_white_space_before_the_limit_is_cut_at_the_limit(rest):
+    sent, outcome = _send("a" * MAX_SENT_CHARS + rest)
+
+    assert sent == "a" * MAX_SENT_CHARS
+    assert outcome.pages_shortened == 1
+
+
+def test_shortened_page_keeps_the_identity_and_offsets_of_its_full_text():
+    document = "First paragraph.\n\n" + "word " * 20_000 + "evidence\n\n" + "tail " * 40_000
+    start = document.index("evidence")
+    end = start + len("evidence")
+    metadata = {}
+
+    def handler(request):
+        metadata.update(json.loads(request.content)["metadata"])
+        return httpx.Response(
+            200,
+            json={
+                "chunks": [
+                    {
+                        "text": "evidence",
+                        "token_count": 1,
+                        "start_index": start,
+                        "end_index": end,
+                        "verbatim": True,
+                    }
+                ]
+            },
+        )
+
+    page = Page("https://long.test/article", "Long", document)
+    outcome = anyio.run(_client(handler).chunk, [page])
+
+    identity = build_document_identity(page.url, document)
+    assert metadata["document_id"] == identity.document_id
+    assert metadata["cleaned_markdown_sha256"] == identity.cleaned_markdown_sha256
+    chunk = outcome.chunks[0]
+    assert outcome.pages_shortened == 1
+    assert chunk.verbatim is True
+    assert (chunk.start_index, chunk.end_index) == (start, end)
+    assert chunk.document_id == identity.document_id
+    assert chunk.cleaned_markdown_sha256 == identity.cleaned_markdown_sha256
+    assert chunk.evidence_id == evidence_id_for(
+        page.url, identity.cleaned_markdown_sha256, start, end
+    )

@@ -53,7 +53,7 @@ curl.exe -s -X POST http://127.0.0.1:18091/v1/fetch -H "content-type: applicatio
 ```powershell
 $env:LOG_LEVEL = 'INFO'; $env:CHUNKER_DEFAULT_STRATEGY_VERSION = 'cluster-semantic@1'
 $env:EMBEDDING_ENDPOINT = 'http://127.0.0.1:9'; $env:EMBEDDING_MODEL = 'unreachable'; $env:EMBEDDING_API_KEY = ' '
-$env:EMBEDDING_BATCH_SIZE = '64'; $env:EMBEDDING_TIMEOUT_S = '2'
+$env:EMBEDDING_BATCH_SIZE = '64'; $env:EMBEDDING_CONCURRENCY = '4'; $env:EMBEDDING_TIMEOUT_S = '2'
 $env:CHUNKER_MAX_SEGMENTS_DP = '10000'; $env:REWARD_CACHE_MAX_SIZE = '1000'
 python -m uvicorn chunking.app:app --app-dir semantic-chunking-service --port 18092
 ```

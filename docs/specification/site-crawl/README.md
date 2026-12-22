@@ -21,7 +21,7 @@ It does not own the fields, status codes and error bodies of the routes and tool
 - [Sitemaps](sitemaps.md) supply URLs in a fixed order, within limits on documents, bytes and entries.
 - Requests to one host are [spaced](politeness.md), and an answer of 403 or 429 starts a cooldown for that host.
 - A [crawl job](crawl-jobs.md) runs the same crawl in the background. Jobs exist only over REST and only while `CRAWL_JOBS_ENABLED` is `true`.
-- One orchestrator process owns a [crawl-job database](job-storage-and-recovery.md). Do not open the file of `CRAWL_JOB_PATH` from a second replica, a second Uvicorn worker or another runtime. The in-process stdio entry point of `orchestrator/mcp_server.py` starts its own runtime, so run it only with `CRAWL_JOBS_ENABLED=false`.
+- One orchestrator process owns a [crawl-job database](job-storage-and-recovery.md). Do not open the file of `CRAWL_JOB_PATH` from a second replica, a second Uvicorn worker or another runtime. The [stdio sessions](../agent-interface/stdio-routes.md) of agents start no runtime, so they work beside enabled jobs.
 
 ## Where to change it
 

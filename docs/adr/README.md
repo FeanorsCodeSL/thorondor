@@ -2,7 +2,7 @@
 
 One record per decision that explains today's behavior, grouped by capability. A record's title states the choice; one paragraph gives the context, the decision, the reason and the rejected alternative; a `Governs` line links what it governs. The rules are in [Documentation governance](../DOCUMENTATION_GOVERNANCE.md#principles).
 
-Each capability has a block of one hundred numbers, which its heading names. A new record takes the number after the highest one its block has ever held. The numbers of deleted records, `0235`, `0302` and `0714` among them, are not used again; `git log --diff-filter=D --name-only -- docs/adr` lists them.
+Each capability has a block of one hundred numbers, which its heading names. A new record takes the number after the highest one its block has ever held. The numbers of deleted records, `0235`, `0302`, `0421` and `0714` among them, are not used again; `git log --diff-filter=D --name-only -- docs/adr` lists them.
 
 ## Search
 
@@ -48,6 +48,7 @@ Numbers `0100` to `0199`.
 - [Raw Markdown is matched to citations by source ID](0137-raw-markdown-is-matched-by-source-id.md)
 - [The pipeline alone resolves request limits](0138-the-pipeline-alone-resolves-request-limits.md)
 - [Three search profiles name preset limits](0139-three-search-profiles-name-preset-limits.md)
+- [A search keeps the pages it split in time](0140-a-search-keeps-the-pages-it-split-in-time.md)
 
 ## Page fetch
 
@@ -56,12 +57,10 @@ Numbers `0200` to `0299`.
 - [Crawl4AI fetches every page](0200-crawl4ai-fetches-every-page.md)
 - [A failed URL does not fail the batch](0201-a-failed-url-does-not-fail-the-batch.md)
 - [One configured crawler identity](0202-one-configured-crawler-identity.md)
-- [Crawl slots per process and per host](0203-crawl-slots-per-process-and-per-host.md)
 - [A fetch asks Crawl4AI to check robots rules](0204-a-fetch-asks-crawl4ai-to-check-robots-rules.md)
 - [An unsupported capability is an outcome](0205-an-unsupported-capability-is-an-outcome.md)
 - [Challenges and empty shells are not content](0206-challenges-and-empty-shells-are-not-content.md)
 - [Crawl4AI Markdown replaces empty cleaned text](0207-crawl4ai-markdown-replaces-empty-cleaned-text.md)
-- [Oversized pages are rejected](0208-oversized-pages-are-rejected.md)
 - [Only four response headers are kept](0209-only-four-response-headers-are-kept.md)
 - [Structured values point to their source](0210-structured-values-point-to-their-source.md)
 - [Conflicting structured formats are refused](0211-conflicting-structured-formats-are-refused.md)
@@ -88,6 +87,8 @@ Numbers `0200` to `0299`.
 - [A watch fires only on the declared transition](0232-a-watch-fires-only-on-the-declared-transition.md)
 - [Watch targets are declarative](0233-watch-targets-are-declarative.md)
 - [A watch keeps its last found state](0234-a-watch-keeps-its-last-found-state.md)
+- [A page waits for its slots until the batch deadline](0236-a-page-waits-for-its-slots-until-the-batch-deadline.md)
+- [The size limit counts what is returned](0237-the-size-limit-counts-what-is-returned.md)
 
 ## Site crawl
 
@@ -138,8 +139,8 @@ Numbers `0400` to `0499`.
 - [The reward cache lives for one run](0418-the-reward-cache-lives-for-one-run.md)
 - [Vectors and matrix are released before the chunks are built](0419-vectors-and-matrix-are-released-early.md)
 - [The embedding endpoint is a full base URL](0420-the-embedding-endpoint-is-a-full-base-url.md)
-- [The embedding client opens one HTTP client per batch](0421-one-http-client-per-embedding-batch.md)
 - [The chunker is a first-party implementation of a published algorithm](0422-the-chunker-is-a-first-party-implementation.md)
+- [Embedding batches run in parallel over one HTTP client](0423-embedding-batches-run-in-parallel-over-one-client.md)
 
 ## URL safety
 
@@ -188,7 +189,6 @@ Numbers `0600` to `0699`.
 - [MCP cache hints are private with no lifetime](0616-mcp-cache-hints-are-private-with-no-lifetime.md)
 - [`web_fetch` is not annotated as read-only](0617-web-fetch-is-not-annotated-as-read-only.md)
 - [Prompts and resources stay empty and lists send no notification](0618-prompts-and-resources-stay-empty-and-lists-send-no-notification.md)
-- [An in-process stdio server exists beside the proxy](0619-an-in-process-stdio-server-exists-beside-the-proxy.md)
 - [One request ID follows a request through every service](0620-one-request-id-follows-a-request-through-every-service.md)
 - [Logs are JSON with listed fields and a hashed query](0621-logs-are-json-with-listed-fields-and-a-hashed-query.md)
 - [Web content is labeled as untrusted](0622-web-content-is-labeled-as-untrusted.md)
@@ -199,6 +199,7 @@ Numbers `0600` to `0699`.
 - [An unknown conformance check fails the run](0627-an-unknown-conformance-check-fails-the-run.md)
 - [The conformance tools are pinned exactly and twice](0628-the-conformance-tools-are-pinned-exactly-and-twice.md)
 - [A fetch takes at most four URLs](0629-a-fetch-takes-at-most-four-urls.md)
+- [One process serves every agent](0630-one-process-serves-every-agent.md)
 
 ## Configurator
 
@@ -236,7 +237,7 @@ Numbers `0800` to `0899`.
 - [First-party images run as a non-root user](0809-non-root-images.md)
 - [llama.cpp servers use a context of 8192 and CLS pooling](0810-llamacpp-server-values.md)
 - [SearXNG reads its configuration from a mounted folder](0811-searxng-configuration-mount.md)
-- [Embedding requests use batches of 64 texts and a timeout of 60 seconds](0812-embedding-batch-and-timeout.md)
+- [Embedding requests use batches of 64 texts, and a text has 30 seconds](0812-embedding-batch-and-timeout.md)
 - [Security fixes ship only in the next release](0813-security-fixes-ship-in-the-next-release.md)
 - [The README starts the llama.cpp stack built from source](0814-readme-starts-the-llamacpp-stack-from-source.md)
 

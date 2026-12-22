@@ -9,6 +9,7 @@ from mcp.server.caching import CACHEABLE_METHODS, CacheHint
 from mcp.server.mcpserver import MCPServer
 from thorondor_contracts import (
     CRAWL_TOOL_DESCRIPTION,
+    DEFAULT_ADMISSION_WAIT_S,
     DEFAULT_FETCH_ROUTE_DEADLINE_S,
     DEFAULT_MAP_ROUTE_DEADLINE_S,
     DEFAULT_MAX_RESPONSE_BODY_BYTES,
@@ -23,6 +24,14 @@ from thorondor_contracts import (
     TargetWatch,
 )
 from thorondor_mcp import tool_annotations, unknown_tool_middleware, wrap_mcp_tool
+
+ANSWER_MARGIN_S = 10
+ROUTE_DEADLINES = {
+    "search": ("SEARCH_ROUTE_DEADLINE_S", DEFAULT_SEARCH_ROUTE_DEADLINE_S),
+    "fetch": ("FETCH_ROUTE_DEADLINE_S", DEFAULT_FETCH_ROUTE_DEADLINE_S),
+    "map": ("MAP_ROUTE_DEADLINE_S", DEFAULT_MAP_ROUTE_DEADLINE_S),
+    "crawl": ("SITE_CRAWL_ROUTE_DEADLINE_S", DEFAULT_SITE_CRAWL_ROUTE_DEADLINE_S),
+}
 
 mcp = MCPServer(
     "thorondor",
@@ -46,6 +55,15 @@ def _max_response_body_bytes() -> int:
     if value < 1:
         raise ValueError("MAX_RESPONSE_BODY_BYTES must be >= 1")
     return value
+
+
+def _seconds(name: str, default: float) -> float:
+    return float(os.environ.get(name, default))
+
+
+def _answer_timeout_s(route: str) -> float:
+    admission_wait_s = _seconds("ADMISSION_WAIT_S", DEFAULT_ADMISSION_WAIT_S)
+    return _seconds(*ROUTE_DEADLINES[route]) + admission_wait_s + ANSWER_MARGIN_S
 
 
 def _error_response(
@@ -75,13 +93,14 @@ def _error_response(
     return result
 
 
-async def _post(path: str, payload: dict, route: str, timeout_s: float) -> dict:
+async def _post(route: str, payload: dict) -> dict:
     max_response_body_bytes = _max_response_body_bytes()
+    timeout_s = _answer_timeout_s(route)
     try:
         async with httpx.AsyncClient(timeout=timeout_s) as client:
             async with client.stream(
                 "POST",
-                f"{_base_url()}{path}",
+                f"{_base_url()}/v1/{route}",
                 json=payload,
                 headers=_headers(),
             ) as response:
@@ -138,12 +157,7 @@ async def web_search(
         "include_raw_markdown": include_raw_markdown,
     }
     payload = {key: value for key, value in request_data.items() if value is not None}
-    return await _post(
-        "/v1/search",
-        payload,
-        "search",
-        DEFAULT_SEARCH_ROUTE_DEADLINE_S,
-    )
+    return await _post("search", payload)
 
 
 async def web_fetch(
@@ -186,12 +200,7 @@ async def web_fetch(
         "watch": watch.model_dump() if watch is not None else None,
     }
     payload = {key: value for key, value in request_data.items() if value is not None}
-    return await _post(
-        "/v1/fetch",
-        payload,
-        "fetch",
-        DEFAULT_FETCH_ROUTE_DEADLINE_S,
-    )
+    return await _post("fetch", payload)
 
 
 async def web_map(
@@ -224,12 +233,7 @@ async def web_map(
         "include_search": include_search,
     }
     payload = {key: value for key, value in request_data.items() if value is not None}
-    return await _post(
-        "/v1/map",
-        payload,
-        "map",
-        DEFAULT_MAP_ROUTE_DEADLINE_S,
-    )
+    return await _post("map", payload)
 
 
 async def web_crawl(
@@ -268,12 +272,7 @@ async def web_crawl(
         "extraction_schema": extraction_schema,
     }
     payload = {key: value for key, value in request_data.items() if value is not None}
-    return await _post(
-        "/v1/crawl",
-        payload,
-        "crawl",
-        DEFAULT_SITE_CRAWL_ROUTE_DEADLINE_S,
-    )
+    return await _post("crawl", payload)
 
 
 def _max_mcp_response_bytes() -> int:

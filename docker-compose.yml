@@ -49,6 +49,7 @@ services:
       CRAWL_CONCURRENCY: "${CRAWL_CONCURRENCY}"
       CRAWL_TIMEOUT_S: "${CRAWL_TIMEOUT_S}"
       CRAWL_PER_HOST_CONCURRENCY: "${CRAWL_PER_HOST_CONCURRENCY}"
+      CRAWL_PAGE_TIMEOUT_S: "${CRAWL_PAGE_TIMEOUT_S}"
       CRAWL_RESPECT_ROBOTS_TXT: "${CRAWL_RESPECT_ROBOTS_TXT}"
       CRAWLER_USER_AGENT: "${CRAWLER_USER_AGENT}"
       CRAWLER_ROBOTS_USER_AGENT: "${CRAWLER_ROBOTS_USER_AGENT}"
@@ -85,6 +86,7 @@ services:
       ADMISSION_RETRY_AFTER_S: "${ADMISSION_RETRY_AFTER_S}"
       MAX_INTERNAL_FANOUT: "${MAX_INTERNAL_FANOUT}"
       MAX_CONTENT_BYTES: "${MAX_CONTENT_BYTES}"
+      MAX_CRAWL_RESPONSE_BYTES: "${MAX_CRAWL_RESPONSE_BYTES}"
       CHUNK_CONCURRENCY: "${CHUNK_CONCURRENCY}"
       SITE_DEFAULT_DELAY_S: "${SITE_DEFAULT_DELAY_S}"
       SITE_MAX_JITTER_S: "${SITE_MAX_JITTER_S}"
@@ -156,6 +158,7 @@ services:
       EMBEDDING_MODEL: "${EMBEDDING_MODEL}"
       EMBEDDING_API_KEY: "${EMBEDDING_API_KEY?}"
       EMBEDDING_BATCH_SIZE: "${EMBEDDING_BATCH_SIZE}"
+      EMBEDDING_CONCURRENCY: "${EMBEDDING_CONCURRENCY}"
       EMBEDDING_TIMEOUT_S: "${EMBEDDING_TIMEOUT_S}"
       CHUNKER_MAX_SEGMENTS_DP: "${CHUNKER_MAX_SEGMENTS_DP}"
       REWARD_CACHE_MAX_SIZE: "${REWARD_CACHE_MAX_SIZE}"
@@ -183,7 +186,7 @@ services:
         gw_priority: 1
     # Public upstream self-hosted Docker API. Keep this as an image dependency
     # and integrate over HTTP; do not vendor or build Crawl4AI in this repo.
-    image: unclecode/crawl4ai@sha256:bd36741e7bdd35ddc1a05d9183e1d6d8cefb61dd640d944a25d026b76e917690
+    image: unclecode/crawl4ai@sha256:4603d7c4d69769673dfa1214fa9abbcac2a874d4d9af07d784782af528b65c68
     environment:
       CRAWL4AI_API_TOKEN: "${CRAWL4AI_API_KEY?}"
       CRAWL4AI_ALLOW_INTERNAL_URLS: "${CRAWL4AI_ALLOW_INTERNAL_URLS}"
@@ -199,6 +202,7 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     pids_limit: 512
+    mem_limit: "${CRAWL4AI_MEM_LIMIT}"
     shm_size: "1g"
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:11235/health"]
