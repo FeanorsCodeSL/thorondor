@@ -7,13 +7,13 @@ How a map or crawl reads, matches and keeps `robots.txt`. `orchestrator/robots_p
 
 1. The first URL of an origin causes one request for `<origin>/robots.txt` through Crawl4AI, unless the process holds a valid snapshot of that origin. A robots URL that [URL safety](../url-safety/README.md) refuses is not requested, and the snapshot is `unreachable`.
 2. `robots_body` takes the text of the `<pre>` element when a `text/plain` file comes back wrapped in HTML by the browser.
-3. `RobotsSnapshot.from_http` sets the state of the snapshot from the HTTP status and the body:
+3. `RobotsSnapshot.from_http` sets the state of the snapshot from the HTTP status and the text that the fetch returned:
 
    | Status | State | Effect |
    |---|---|---|
    | 4xx | `unavailable` | Every URL of the origin is allowed |
    | 3xx, 5xx, or none and no page | `unreachable` | Every URL of the origin is refused |
-   | Any other, with a body above `MAX_ROBOTS_BYTES` | `unreachable` | Every URL of the origin is refused |
+   | Any other, with a returned text above `MAX_ROBOTS_BYTES` | `unreachable` | Every URL of the origin is refused |
    | Any other | `available` | The rules of the file apply |
 
 4. `RobotsSnapshot.allows` decides each URL of the origin. The final URL of a page is checked with the snapshot of its own origin.
