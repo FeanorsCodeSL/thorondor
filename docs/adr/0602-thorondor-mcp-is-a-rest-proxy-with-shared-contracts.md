@@ -1,0 +1,5 @@
+# `thorondor-mcp` is a REST proxy with shared contracts
+
+Agent clients start a local command for MCP over stdio, on a machine that may not hold the pipeline. `thorondor-mcp` is a thin proxy that forwards each tool to the REST route of a running stack, and its package never imports `orchestrator/`, because that import would bring the heavy dependencies of the pipeline to the host. The types, limits, descriptions and result shape that both sides need are in two modules at the repository root, `thorondor_contracts.py` and `thorondor_mcp.py`, and tests compare the two sets of signatures and descriptors, because a duplicated signature must not drift. The reason for two root modules, instead of a shared package, was not recorded.
+
+Governs [Agent interface](../specification/agent-interface/README.md), [Stdio routes](../specification/agent-interface/stdio-routes.md), [MCP tools](../specification/agent-interface/mcp-tools.md), `thorondor_cli/mcp_proxy.py`, `thorondor_contracts.py` and `thorondor_mcp.py`.
