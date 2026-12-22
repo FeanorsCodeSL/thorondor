@@ -28,7 +28,7 @@ The row "Any change" applies to every change, together with the row of its kind.
 | A Python dependency | [Dependencies and locks](#dependencies-and-locks) | `python scripts/check_requirement_locks.py` exits `0`, the suites pass with the locked versions, and [THIRD-PARTY-NOTICES.md](../../../THIRD-PARTY-NOTICES.md) names a component that is new |
 | A Compose file or an image pin | [Deployment](../deployment/README.md), [URL safety](../url-safety/README.md) for a crawler network, [Files copied into the configurator](#files-copied-into-the-configurator) | The three Compose renders of the [Gate 1 commands](../../agents/verify.md#gate-1-deterministic-checks-reference) and both release guards pass, and `IMAGES` in `scripts/propose_updates.py` names a third-party image that is new |
 | A file that `thorondor_cli/assets` or `thorondor_cli/templates` copies | [Files copied into the configurator](#files-copied-into-the-configurator) | Source and copy change together, and both release guards pass |
-| A script in `scripts/` | The capability that owns the script in the [implementation map](../implementation.md), [Release guard](quality-checks.md#release-guard) | A script with a Bash and a PowerShell version changes in both, and each version ran |
+| A script in `scripts/` | The capability that owns the script in the [implementation map](../implementation.md), [Release guard](quality-checks.md#release-guard) | A script with a Bash and a PowerShell version changes in both, and each version ran. A change of `scripts/update-searxng.sh` ran on Linux |
 | A workflow | [Workflows](quality-checks.md#workflows), and [Deployment](../deployment/README.md) for `publish-images.yml` | The jobs of the `release-guard` workflow pass on the pull request |
 | Documentation | [Documentation governance](../../DOCUMENTATION_GOVERNANCE.md) | `python scripts/docs/check_knowledge_base.py` exits `0` and each claim matches the code |
 
@@ -66,7 +66,7 @@ Run `python -m pytest` from the repository root: some tests open files by a path
 |---|---|
 | `orchestrator/tests` | The orchestrator, `ssrf-proxy/proxy.py`, `scripts/check_compose_egress.py` and the MCP conformance profile |
 | `semantic-chunking-service/tests` | The chunking service and its golden files |
-| `thorondor_cli/tests` | The command, the dashboard, `thorondor-mcp`, `scripts/check_requirement_locks.py`, `scripts/propose_updates.py`, and the job `publish` of `propose-updates`, which is skipped where no `sh` exists |
+| `thorondor_cli/tests` | The command, the dashboard, `thorondor-mcp`, `scripts/check_requirement_locks.py`, `scripts/propose_updates.py`, and two parts that are skipped where no `sh` exists: the job `publish` of `propose-updates`, and `scripts/update-searxng.sh` against a fake Docker command |
 
 - Put a test in the suite of the code it covers, and name it after the condition and the outcome.
 - Test pure policy with a unit test and no fake, an HTTP contract with the FastAPI `TestClient`, and code that calls another service with a fake or a stubbed HTTP transport.
@@ -131,7 +131,7 @@ The configurator deploys from copies inside its package. Change the source and t
 
 The two base Compose files differ in three ways:
 
-- The copy takes every image from a `THORONDOR_*_IMAGE` variable, where the source builds the first-party images and pins the others.
+- The copy takes every image from a `THORONDOR_*_IMAGE` variable, where the source builds the first-party images, takes only SearXNG from its variable and pins the others.
 - The copy mounts the SearXNG configuration read-only from the folder that `THORONDOR_SEARXNG_CONFIG_DIR` names.
 - The source passes `MCP_ALLOWED_HOSTS` and `MCP_ALLOWED_ORIGINS` to the orchestrator, and the copy does not.
 
