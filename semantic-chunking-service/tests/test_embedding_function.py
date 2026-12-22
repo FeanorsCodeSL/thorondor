@@ -142,6 +142,63 @@ def test_no_batch_of_a_text_is_sent_after_its_first_failed_one(embedding_upstrea
     assert [call.texts for call in embedding_upstream.calls] == [["first"]]
 
 
+@pytest.mark.parametrize("status", (502, 503, 504))
+def test_batch_that_the_provider_cannot_serve_for_a_moment_is_sent_once_more(
+    embedding_upstream, status
+):
+    def answer(call):
+        if len(embedding_upstream.calls) == 1:
+            return httpx.Response(status)
+        return embedding_response(call.texts)
+
+    embedding_upstream.answer = answer
+
+    assert _embedding_function()(["page"]) == fake_embed(["page"])
+    assert [call.texts for call in embedding_upstream.calls] == [["page"], ["page"]]
+
+
+def test_batch_whose_connection_breaks_is_sent_once_more(embedding_upstream):
+    def answer(call):
+        if len(embedding_upstream.calls) == 1:
+            raise httpx.RemoteProtocolError("server disconnected")
+        return embedding_response(call.texts)
+
+    embedding_upstream.answer = answer
+
+    assert _embedding_function()(["page"]) == fake_embed(["page"])
+
+
+def test_batch_that_fails_twice_fails_its_text(embedding_upstream):
+    embedding_upstream.answer = lambda _call: httpx.Response(503)
+
+    with pytest.raises(RuntimeError, match="503"):
+        _embedding_function()(["page"])
+
+    assert len(embedding_upstream.calls) == 2
+
+
+@pytest.mark.parametrize("status", (400, 401, 429, 500))
+def test_batch_that_the_provider_refuses_is_not_sent_again(embedding_upstream, status):
+    embedding_upstream.answer = lambda _call: httpx.Response(status)
+
+    with pytest.raises(RuntimeError, match=str(status)):
+        _embedding_function()(["page"])
+
+    assert len(embedding_upstream.calls) == 1
+
+
+def test_second_try_of_a_batch_does_not_outlast_the_time_of_its_text(embedding_upstream):
+    def answer(call):
+        if len(embedding_upstream.calls) == 1:
+            return httpx.Response(503)
+        return embedding_upstream.never_answer(call)
+
+    embedding_upstream.answer = answer
+
+    with pytest.raises(TimeoutError):
+        _embedding_function(timeout_s=0.25)(["page"])
+
+
 def test_text_at_its_deadline_gives_its_places_back(embedding_upstream):
     def answer(call):
         if call.texts == ["stuck"]:

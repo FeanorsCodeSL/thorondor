@@ -110,6 +110,7 @@ The orchestrator calls `POST /chunk` during a [search](../search/README.md). No 
 - [The embedding endpoint is a full base URL](../../adr/0420-the-embedding-endpoint-is-a-full-base-url.md)
 - [The chunker is a first-party implementation of a published algorithm](../../adr/0422-the-chunker-is-a-first-party-implementation.md)
 - [Embedding batches run in parallel over one HTTP client](../../adr/0423-embedding-batches-run-in-parallel-over-one-client.md)
+- [A batch gets a second try after a momentary failure](../../adr/0424-a-batch-gets-a-second-try-after-a-momentary-failure.md)
 
 ## Topics
 
