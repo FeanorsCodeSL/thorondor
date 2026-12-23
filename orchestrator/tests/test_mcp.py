@@ -10,6 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 from mcp import Client, ClientSession
 from mcp.client.streamable_http import streamable_http_client
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.shared.exceptions import MCPError
 from mcp_types import CallToolResult
 from pydantic import BaseModel
@@ -51,7 +52,9 @@ def test_web_search_advertises_concise_descriptor_with_stable_input_schema():
     ) in description
     assert "POST /v1/search" not in description
     assert "SearchResponse" not in description
-    assert schema_digest == "fcf789c7c965afb5defec1b61393d53e91f3dac7fcbe77a519117fa201ccc07e"
+    assert schema_digest == "34c88d77f31670f78858469b21509fe03dcec7eec34e4c221dde1a3bececceb4"
+    assert "decompose" not in tool.input_schema["properties"]
+    assert tool.input_schema["additionalProperties"] is False
 
 
 def test_mcp_identity_annotations_and_version_are_shared():
@@ -68,12 +71,7 @@ def test_mcp_identity_annotations_and_version_are_shared():
     assert cli_version == THORONDOR_VERSION
     assert annotations == {
         "web_search": {"readOnlyHint": True, "openWorldHint": True},
-        "web_fetch": {
-            "readOnlyHint": False,
-            "destructiveHint": False,
-            "idempotentHint": False,
-            "openWorldHint": True,
-        },
+        "web_fetch": {"readOnlyHint": True, "openWorldHint": True},
         "web_map": {"readOnlyHint": True, "openWorldHint": True},
         "web_crawl": {"readOnlyHint": True, "openWorldHint": True},
     }
@@ -539,34 +537,54 @@ def test_map_and_crawl_advertise_concise_agent_oriented_descriptors():
     assert len(tools["web_crawl"].description) <= 300
 
 
-def test_web_fetch_advertises_typed_target_watch_schema():
-    async def advertised():
-        return next(tool for tool in await mcpmod.mcp.list_tools() if tool.name == "web_fetch")
-
-    tool = anyio.run(advertised)
-    watch_schema = tool.input_schema["properties"]["watch"]
-
-    assert watch_schema["anyOf"][0]["$ref"] == "#/$defs/TargetWatch"
-    assert set(tool.input_schema["$defs"]["TargetWatch"]["properties"]) == {
-        "target",
-        "desired",
-        "expected",
-        "match",
-    }
-
-
-def test_fetch_and_crawl_mcp_advertise_closed_structured_formats():
+def test_mcp_tool_schemas_omit_removed_arguments():
     async def advertised():
         return {tool.name: tool for tool in await mcpmod.mcp.list_tools()}
 
     tools = anyio.run(advertised)
 
-    for name in ("web_fetch", "web_crawl"):
-        schema = tools[name].input_schema["properties"]["structured_formats"]
-        item_schema = schema["anyOf"][0]["items"]
-        assert item_schema["enum"] == ["links", "tables", "json_ld", "json_schema"]
-        extraction_schema = tools[name].input_schema["properties"]["extraction_schema"]
-        assert extraction_schema["anyOf"][0]["type"] == "object"
+    assert "decompose" not in tools["web_search"].input_schema["properties"]
+    assert set(tools["web_fetch"].input_schema["properties"]) == {"urls", "capabilities"}
+    assert "structured_formats" not in tools["web_crawl"].input_schema["properties"]
+    assert "extraction_schema" not in tools["web_crawl"].input_schema["properties"]
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments"),
+    [
+        ("web_search", {"query": "x", "decompose": True}),
+        ("web_fetch", {"urls": ["https://a.test/article"], "structured_formats": ["links"]}),
+        (
+            "web_fetch",
+            {
+                "urls": ["https://a.test/article"],
+                "extraction_schema": {"type": "object", "properties": {}},
+            },
+        ),
+        ("web_fetch", {"urls": ["https://a.test/article"], "force_refresh": True}),
+        ("web_fetch", {"urls": ["https://a.test/article"], "stale_while_revalidate": True}),
+        (
+            "web_fetch",
+            {
+                "urls": ["https://a.test/article"],
+                "watch": {"target": {"css": "#price"}, "desired": {"text": "ok"}},
+            },
+        ),
+        ("web_crawl", {"url": "https://a.test/article", "structured_formats": ["links"]}),
+        (
+            "web_crawl",
+            {
+                "url": "https://a.test/article",
+                "extraction_schema": {"type": "object", "properties": {}},
+            },
+        ),
+    ],
+)
+def test_mcp_call_rejects_removed_arguments(tool, arguments):
+    mcpmod.set_deps(fakes.deps())
+
+    with pytest.raises(ToolError):
+        anyio.run(mcpmod.mcp.call_tool, tool, arguments)
 
 
 def test_fetch_mcp_returns_closed_capacity_error():

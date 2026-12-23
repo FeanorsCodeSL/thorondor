@@ -39,21 +39,21 @@ The row "Any change" applies to every change, together with the row of its kind.
 
 - Keep a change surgical: edit what its purpose needs, follow the style of the module, and leave unrelated code, formatting and files as they are.
 - Add no abstraction, option or layer for a need that does not exist.
-- Keep these properties, which their capabilities define: equal results over REST and MCP, closed outcome codes, bounded and cancellable work ([Agent interface](../agent-interface/README.md)), the address checks ([URL safety](../url-safety/README.md)), the robots policy ([Site crawl](../site-crawl/README.md)), the `untrusted` label on page content ([Search](../search/README.md)), and storage that stays off until the operator enables it ([Page fetch](../page-fetch/README.md), [Site crawl](../site-crawl/README.md)).
+- Keep these properties, which their capabilities define: equal results over REST and MCP, closed outcome codes, bounded and cancellable work ([Agent interface](../agent-interface/README.md)), the address checks ([URL safety](../url-safety/README.md)), the robots policy ([Site crawl](../site-crawl/README.md)), and the `untrusted` label on page content ([Search](../search/README.md)).
 - Never copy, vendor or adapt source, tests or text from Wigolo, Firecrawl, SearXNG or Crawl4AI. SearXNG and Crawl4AI run as upstream images that the orchestrator calls over HTTP. Decision 0901 in [Architectural decisions](#architectural-decisions) has the reason.
 - Commit no third-party source and no model weights; `.gitignore` excludes `models/`.
 
 ### Python code
 
 - Python 3.13, four-space indentation, `snake_case` functions and modules, `PascalCase` classes, and type annotations on functions and data.
-- The request and response bodies of the REST routes, the MCP tools and the chunking service are Pydantic models in `orchestrator/models.py`, `orchestrator/structured_models.py` and `semantic-chunking-service/chunking/models.py`; `thorondor_contracts.py` holds the types that the orchestrator and `thorondor-mcp` share. A value that passes between pipeline stages is a dataclass in `orchestrator/types.py`.
+- The request and response bodies of the REST routes, the MCP tools and the chunking service are Pydantic models in `orchestrator/models.py` and `semantic-chunking-service/chunking/models.py`; `thorondor_contracts.py` holds the types that the orchestrator and `thorondor-mcp` share. A value that passes between pipeline stages is a dataclass in `orchestrator/types.py`.
 - `thorondor_cli/` imports nothing from `orchestrator/`; only its tests do. Code that both need is in `thorondor_contracts.py` or `thorondor_mcp.py`.
 - Write no explanatory comment: names, types and tests carry the intent, and explanations go in the documentation. The comments in `semantic-chunking-service/`, in some scripts and in some YAML files are not a model for new code. Decision 0904 in [Architectural decisions](#architectural-decisions) has the reason.
 - `thorondor_cli/` passes Ruff ([Ruff](quality-checks.md#ruff)). The other Python folders do not pass its rules, so do not reformat them as part of another change.
 
 ### Pipeline seams
 
-- `orchestrator/interfaces.py` holds one small `Protocol` per replaceable part: `QueryPlanner`, `SearchDiscovery`, `DiscoverySchedule`, `DiscoveryBackup`, `SelectionPolicy`, `ContentExtractor`, `StructuredDataExtractor`, `PageCacheRepository`, `MarkdownCleaner`, `SemanticChunker`, `CandidatePrefilter`, `Reranker` and `ResultAssembler`. Decision 0900 in [Architectural decisions](#architectural-decisions) has the reason.
+- `orchestrator/interfaces.py` holds one small `Protocol` per replaceable part: `SearchDiscovery`, `DiscoverySchedule`, `DiscoveryBackup`, `SelectionPolicy`, `ContentExtractor`, `MarkdownCleaner`, `SemanticChunker`, `CandidatePrefilter`, `Reranker` and `ResultAssembler`. Decision 0900 in [Architectural decisions](#architectural-decisions) has the reason.
 - `PipelineDeps` in `orchestrator/pipeline.py` carries one object per seam. `build_deps_from_settings` in `orchestrator/pipeline_seams.py` builds the production objects, and `deps(**overrides)` in `orchestrator/fakes.py` builds the test objects.
 - `DiscoveryDeps` and `SourceDeps` in `orchestrator/discovery_stage.py` and `OperatorDomainLists` in `orchestrator/selection.py` name the fields of `PipelineDeps` that those stages read. A caller that is not the pipeline, such as `orchestrator/discovery_check.py`, passes an object with only these fields.
 - `orchestrator/fakes.py` holds deterministic fakes. The prefix says how a fake behaves: `Fake` succeeds, `Empty` returns nothing, `Partial` returns part of the result, and `Down` raises.
@@ -96,7 +96,6 @@ Keep these degraded cases covered:
 - `orchestrator/tests/golden/search-v1-compatibility-contract.json` holds the request values, the required response fields and the enum values that `thorondor.search.v1` keeps. `orchestrator/tests/test_phase0_compatibility.py` fails when one of them is removed or changes type.
 - A change to a tool changes the orchestrator and `thorondor-mcp` together. The tests `test_mcp_proxy_signatures_match_orchestrator`, `test_web_fetch_signature_matches_orchestrator` and `test_site_tool_signatures_match_orchestrator` in `thorondor_cli/tests/test_mcp_proxy.py` compare the signatures.
 - Give no request field that lets a caller supply code, request headers, cookies, a regular expression or the address of a model server.
-- Structured extraction stays an explicit choice of the caller, with bounded output, and is not part of a search ([Page fetch](../page-fetch/README.md)).
 
 ### Dependencies and locks
 

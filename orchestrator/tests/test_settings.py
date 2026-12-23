@@ -57,8 +57,6 @@ REQUIRED = [
     "RERANKER_TIMEOUT_S",
     "RELEVANCE_SCORE_FLOOR",
     "EVIDENCE_QUALITY_ENABLED",
-    "LLM_ENDPOINT",
-    "LLM_MODEL",
     "MAX_URLS",
     "CRAWL_CONCURRENCY",
     "CRAWL_TIMEOUT_S",
@@ -76,12 +74,9 @@ REQUIRED = [
     "CRAWL4AI_API_KEY",
     "CHUNKER_API_KEY",
     "RERANKER_API_KEY",
-    "LLM_API_KEY",
-    "MARKDOWN_EXTRACTOR",
     "MARKDOWN_EXTRACTOR_FAVOR_RECALL",
     "MARKDOWN_EXTRACTOR_INCLUDE_COMMENTS",
     "MARKDOWN_EXTRACTOR_INCLUDE_TABLES",
-    "MAX_SUBQUERIES",
     "MAX_REQUEST_BODY_BYTES",
     "MAX_RESPONSE_BODY_BYTES",
     "SEARCH_ROUTE_DEADLINE_S",
@@ -113,28 +108,6 @@ REQUIRED = [
     "MAX_SITEMAP_BYTES",
     "MAX_SITEMAP_ENTRIES",
     "MAX_SITEMAP_DOCUMENTS",
-    "PAGE_CACHE_ENABLED",
-    "PAGE_CACHE_PATH",
-    "PAGE_CACHE_TTL_S",
-    "PAGE_CACHE_STALE_S",
-    "PAGE_CACHE_RETENTION_S",
-    "PAGE_CACHE_RAW_HTML_ENABLED",
-    "PAGE_DIFF_MAX_INPUT_LINES",
-    "PAGE_DIFF_MAX_OPERATIONS",
-    "PAGE_DIFF_MAX_OUTPUT_LINES",
-    "CRAWL_JOBS_ENABLED",
-    "CRAWL_JOB_PATH",
-    "CRAWL_SYNC_MAX_PAGES",
-    "CRAWL_JOB_RETENTION_S",
-    "CRAWL_JOB_EXPIRED_TOMBSTONE_S",
-    "CRAWL_JOB_MAX_ATTEMPTS",
-    "CRAWL_JOB_RETRY_BASE_S",
-    "CRAWL_JOB_ATTEMPT_DEADLINE_S",
-    "CRAWL_JOB_MAX_RECORDS",
-    "CRAWL_JOB_RAW_HTML_ENABLED",
-    "CRAWL_JOB_MAX_INFLIGHT_REQUESTS",
-    "CRAWL_JOB_RESULT_PAGE_MAX_ITEMS",
-    "CRAWL_JOB_RESULT_PAGE_MAX_BYTES",
     "SEARCH_PROFILE_QUICK_TOKEN_BUDGET",
     "SEARCH_PROFILE_QUICK_MAX_URLS",
     "SEARCH_PROFILE_QUICK_MAX_PASSAGES",
@@ -165,8 +138,6 @@ def set_required_env(monkeypatch):
         "RERANKER_TIMEOUT_S": "30",
         "RELEVANCE_SCORE_FLOOR": "0.0",
         "EVIDENCE_QUALITY_ENABLED": "false",
-        "LLM_ENDPOINT": "",
-        "LLM_MODEL": "",
         "MAX_URLS": "6",
         "CRAWL_CONCURRENCY": "12",
         "CRAWL_TIMEOUT_S": "25",
@@ -184,12 +155,9 @@ def set_required_env(monkeypatch):
         "CRAWL4AI_API_KEY": "",
         "CHUNKER_API_KEY": "",
         "RERANKER_API_KEY": "",
-        "LLM_API_KEY": "",
-        "MARKDOWN_EXTRACTOR": "trafilatura",
         "MARKDOWN_EXTRACTOR_FAVOR_RECALL": "true",
         "MARKDOWN_EXTRACTOR_INCLUDE_COMMENTS": "false",
         "MARKDOWN_EXTRACTOR_INCLUDE_TABLES": "true",
-        "MAX_SUBQUERIES": "3",
         "MAX_REQUEST_BODY_BYTES": "32768",
         "MAX_RESPONSE_BODY_BYTES": "2097152",
         "SEARCH_ROUTE_DEADLINE_S": "120",
@@ -221,28 +189,6 @@ def set_required_env(monkeypatch):
         "MAX_SITEMAP_BYTES": "262144",
         "MAX_SITEMAP_ENTRIES": "500",
         "MAX_SITEMAP_DOCUMENTS": "16",
-        "PAGE_CACHE_ENABLED": "false",
-        "PAGE_CACHE_PATH": "/var/lib/thorondor/page-cache.sqlite3",
-        "PAGE_CACHE_TTL_S": "300",
-        "PAGE_CACHE_STALE_S": "900",
-        "PAGE_CACHE_RETENTION_S": "604800",
-        "PAGE_CACHE_RAW_HTML_ENABLED": "false",
-        "PAGE_DIFF_MAX_INPUT_LINES": "2000",
-        "PAGE_DIFF_MAX_OPERATIONS": "1000000",
-        "PAGE_DIFF_MAX_OUTPUT_LINES": "24",
-        "CRAWL_JOBS_ENABLED": "false",
-        "CRAWL_JOB_PATH": "/var/lib/thorondor/crawl-jobs.sqlite3",
-        "CRAWL_SYNC_MAX_PAGES": "10",
-        "CRAWL_JOB_RETENTION_S": "86400",
-        "CRAWL_JOB_EXPIRED_TOMBSTONE_S": "3600",
-        "CRAWL_JOB_MAX_ATTEMPTS": "3",
-        "CRAWL_JOB_RETRY_BASE_S": "1",
-        "CRAWL_JOB_ATTEMPT_DEADLINE_S": "600",
-        "CRAWL_JOB_MAX_RECORDS": "100",
-        "CRAWL_JOB_RAW_HTML_ENABLED": "false",
-        "CRAWL_JOB_MAX_INFLIGHT_REQUESTS": "16",
-        "CRAWL_JOB_RESULT_PAGE_MAX_ITEMS": "10",
-        "CRAWL_JOB_RESULT_PAGE_MAX_BYTES": "524288",
         "SEARCH_PROFILE_QUICK_TOKEN_BUDGET": "2000",
         "SEARCH_PROFILE_QUICK_MAX_URLS": "5",
         "SEARCH_PROFILE_QUICK_MAX_PASSAGES": "5",
@@ -305,11 +251,9 @@ def test_domain_blocklist_parses_explicit_configuration(monkeypatch):
     assert settings.relevance_score_floor == 0.25
     assert settings.evidence_quality_enabled is False
     assert settings.log_level == "INFO"
-    assert settings.markdown_extractor == "trafilatura"
     assert settings.markdown_extractor_favor_recall is True
     assert settings.markdown_extractor_include_comments is False
     assert settings.markdown_extractor_include_tables is True
-    assert settings.max_subqueries == 3
     assert settings.max_request_body_bytes == 32768
     assert settings.max_response_body_bytes == 2097152
     assert settings.search_route_deadline_s == 120
@@ -341,15 +285,6 @@ def test_domain_blocklist_parses_explicit_configuration(monkeypatch):
     assert settings.max_sitemap_bytes == 262144
     assert settings.max_sitemap_entries == 500
     assert settings.max_sitemap_documents == 16
-    assert settings.page_cache_enabled is False
-    assert settings.page_cache_path == "/var/lib/thorondor/page-cache.sqlite3"
-    assert settings.page_cache_ttl_s == 300
-    assert settings.page_cache_stale_s == 900
-    assert settings.page_cache_retention_s == 604800
-    assert settings.page_cache_raw_html_enabled is False
-    assert settings.page_diff_max_input_lines == 2000
-    assert settings.page_diff_max_operations == 1000000
-    assert settings.page_diff_max_output_lines == 24
     assert settings.search_profiles["quick"].token_budget == 2000
     assert settings.search_profiles["research"].max_urls == 12
     assert settings.search_profiles["deep"].max_passages == 40
@@ -449,10 +384,11 @@ def test_optional_vars_must_exist_but_can_be_blank(monkeypatch):
 
     settings = load_settings()
 
-    assert settings.llm_endpoint is None
-    assert settings.llm_model is None
     assert settings.domain_blocklist == set()
     assert settings.searxng_api_key is None
+    assert settings.crawl4ai_api_key is None
+    assert settings.chunker_api_key is None
+    assert settings.reranker_api_key is None
 
 
 def test_invalid_crawl_concurrency_rejected(monkeypatch):
@@ -463,12 +399,21 @@ def test_invalid_crawl_concurrency_rejected(monkeypatch):
         load_settings()
 
 
-def test_max_subqueries_above_wire_limit_is_rejected(monkeypatch):
+@pytest.mark.parametrize("value", ["0", "-1", "16001"])
+def test_default_token_budget_out_of_bounds_is_rejected(monkeypatch, value):
     set_required_env(monkeypatch)
-    monkeypatch.setenv("MAX_SUBQUERIES", "9")
+    monkeypatch.setenv("DEFAULT_TOKEN_BUDGET", value)
 
-    with pytest.raises(RuntimeError, match="MAX_SUBQUERIES must be between 1 and 8"):
+    with pytest.raises(RuntimeError, match="DEFAULT_TOKEN_BUDGET must be between 1 and 16000"):
         load_settings()
+
+
+@pytest.mark.parametrize("value", ["1", "16000"])
+def test_default_token_budget_boundaries_are_accepted(monkeypatch, value):
+    set_required_env(monkeypatch)
+    monkeypatch.setenv("DEFAULT_TOKEN_BUDGET", value)
+
+    assert load_settings().default_token_budget == int(value)
 
 
 @pytest.mark.parametrize(
@@ -530,30 +475,16 @@ def test_compose_manifests_forward_resource_policy(path):
         "MAX_SITEMAP_BYTES",
         "MAX_SITEMAP_ENTRIES",
         "MAX_SITEMAP_DOCUMENTS",
-        "PAGE_CACHE_ENABLED",
-        "PAGE_CACHE_PATH",
-        "PAGE_CACHE_TTL_S",
-        "PAGE_CACHE_STALE_S",
-        "PAGE_CACHE_RETENTION_S",
-        "PAGE_CACHE_RAW_HTML_ENABLED",
-        "PAGE_DIFF_MAX_INPUT_LINES",
-        "PAGE_DIFF_MAX_OPERATIONS",
-        "PAGE_DIFF_MAX_OUTPUT_LINES",
-        "CRAWL_JOBS_ENABLED",
-        "CRAWL_JOB_PATH",
-        "CRAWL_SYNC_MAX_PAGES",
-        "CRAWL_JOB_RETENTION_S",
-        "CRAWL_JOB_EXPIRED_TOMBSTONE_S",
-        "CRAWL_JOB_MAX_ATTEMPTS",
-        "CRAWL_JOB_RETRY_BASE_S",
-        "CRAWL_JOB_ATTEMPT_DEADLINE_S",
-        "CRAWL_JOB_MAX_RECORDS",
-        "CRAWL_JOB_RAW_HTML_ENABLED",
-        "CRAWL_JOB_MAX_INFLIGHT_REQUESTS",
-        "CRAWL_JOB_RESULT_PAGE_MAX_ITEMS",
-        "CRAWL_JOB_RESULT_PAGE_MAX_BYTES",
     ):
         assert f'{name}: "${{{name}}}"' in manifest
+
+
+@pytest.mark.parametrize("path", COMPOSE_MANIFESTS)
+def test_compose_manifests_use_thorondor_state_volume(path):
+    manifest = Path(path).read_text(encoding="utf-8")
+
+    assert "thorondor-state:/var/lib/thorondor" in manifest
+    assert "thorondor-page-cache" not in manifest
 
 
 @pytest.mark.parametrize(
@@ -580,38 +511,6 @@ def test_compose_manifests_forward_resource_policy(path):
         ("MAX_SITEMAP_BYTES", "262145", "MAX_SITEMAP_BYTES"),
         ("MAX_SITEMAP_ENTRIES", "501", "MAX_SITEMAP_ENTRIES"),
         ("MAX_SITEMAP_DOCUMENTS", "21", "MAX_SITEMAP_DOCUMENTS"),
-        ("PAGE_CACHE_TTL_S", "0", "PAGE_CACHE_TTL_S"),
-        ("PAGE_CACHE_STALE_S", "-1", "PAGE_CACHE_STALE_S"),
-        ("PAGE_CACHE_RETENTION_S", "1199", "PAGE_CACHE_RETENTION_S"),
-        ("PAGE_DIFF_MAX_INPUT_LINES", "0", "PAGE_DIFF_MAX_INPUT_LINES"),
-        ("PAGE_DIFF_MAX_OPERATIONS", "0", "PAGE_DIFF_MAX_OPERATIONS"),
-        ("PAGE_DIFF_MAX_OUTPUT_LINES", "25", "PAGE_DIFF_MAX_OUTPUT_LINES"),
-        ("CRAWL_SYNC_MAX_PAGES", "21", "CRAWL_SYNC_MAX_PAGES"),
-        ("CRAWL_JOB_RETENTION_S", "0", "CRAWL_JOB_RETENTION_S"),
-        (
-            "CRAWL_JOB_EXPIRED_TOMBSTONE_S",
-            "0",
-            "CRAWL_JOB_EXPIRED_TOMBSTONE_S",
-        ),
-        ("CRAWL_JOB_MAX_ATTEMPTS", "6", "CRAWL_JOB_MAX_ATTEMPTS"),
-        ("CRAWL_JOB_RETRY_BASE_S", "61", "CRAWL_JOB_RETRY_BASE_S"),
-        (
-            "CRAWL_JOB_ATTEMPT_DEADLINE_S",
-            "3601",
-            "CRAWL_JOB_ATTEMPT_DEADLINE_S",
-        ),
-        ("CRAWL_JOB_MAX_RECORDS", "10001", "CRAWL_JOB_MAX_RECORDS"),
-        (
-            "CRAWL_JOB_MAX_INFLIGHT_REQUESTS",
-            "129",
-            "CRAWL_JOB_MAX_INFLIGHT_REQUESTS",
-        ),
-        ("CRAWL_JOB_RESULT_PAGE_MAX_ITEMS", "21", "CRAWL_JOB_RESULT_PAGE_MAX_ITEMS"),
-        (
-            "CRAWL_JOB_RESULT_PAGE_MAX_BYTES",
-            "1048577",
-            "CRAWL_JOB_RESULT_PAGE_MAX_BYTES",
-        ),
         ("MAX_URLS", "21", "MAX_URLS must be between 1 and 20"),
         (
             "SEARCH_PROFILE_DEEP_MAX_URLS",
@@ -820,7 +719,6 @@ def test_response_limit_of_thorondor_does_not_limit_an_answer_of_crawl4ai(monkey
         MAX_CONTENT_BYTES="128",
         MAX_ROBOTS_BYTES="128",
         MAX_SITEMAP_BYTES="128",
-        CRAWL_JOB_RESULT_PAGE_MAX_BYTES="128",
     )
 
     outcomes, _ended_at = run_in_virtual_time(

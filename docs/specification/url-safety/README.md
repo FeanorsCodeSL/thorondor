@@ -40,7 +40,7 @@ Which addresses Thorondor may contact, how it identifies a URL, and which networ
 |---|---|---|
 | [Address policy](address-policy.md) | `orchestrator/url_safety.py` | `orchestrator/tests/test_url_safety_async.py`, `orchestrator/tests/test_pipeline.py`, `orchestrator/tests/test_fetch_pipeline.py`, `orchestrator/tests/test_site_pipeline.py` |
 | [Domain lists](domain-lists.md) | `orchestrator/pipeline_seams.py`, `orchestrator/selection.py` | `orchestrator/tests/test_pipeline.py`, `orchestrator/tests/test_selection.py`, `orchestrator/tests/test_settings.py` |
-| [Final-URL check](final-url-check.md) | `orchestrator/clients/crawl4ai_client.py`, `orchestrator/site_pipeline.py`, `orchestrator/fetch_pipeline.py` | `orchestrator/tests/test_crawl4ai_client.py`, `orchestrator/tests/test_site_pipeline.py`, `orchestrator/tests/test_page_cache.py` |
+| [Final-URL check](final-url-check.md) | `orchestrator/clients/crawl4ai_client.py`, `orchestrator/site_pipeline.py`, `orchestrator/fetch_pipeline.py` | `orchestrator/tests/test_crawl4ai_client.py`, `orchestrator/tests/test_site_pipeline.py` |
 | [URL identity](url-identity.md) | `orchestrator/url_identity.py` | `orchestrator/tests/test_url_identity.py`, `orchestrator/tests/test_crawl_policy.py` |
 | [Networks](networks.md) | `docker-compose.yml`, `thorondor_cli/assets/docker-compose.yml`, `docker-compose.production.yml` | The release guard, and the Compose renders of the [Gate 1 commands](../../agents/verify.md#gate-1-deterministic-checks-reference) |
 | [Compose egress check](compose-egress-check.md) | `scripts/check_compose_egress.py` | `orchestrator/tests/test_compose_egress.py` |
@@ -61,7 +61,6 @@ Which addresses Thorondor may contact, how it identifies a URL, and which networ
 | The operator's lists also apply to fetch, map and crawl targets | Run the test | `test_operator_domain_policy_applies_to_direct_crawl_targets` in `orchestrator/tests/test_pipeline.py` |
 | A machine-readable address that the operator's lists or the address rule refuse is not requested | Run the tests | `test_domain_lists_of_the_operator_decide_whether_a_site_api_is_read` and `test_site_api_at_a_private_address_is_not_read` in `orchestrator/tests/test_settings.py` |
 | A page whose final URL fails the check is not accepted as content | Run the test | `test_unsafe_redirect_takes_precedence_over_page_classification` in `orchestrator/tests/test_crawl4ai_client.py` |
-| A cached page is served only while its final URL passes the check | Run the test | `test_cache_hit_rechecks_current_final_url_policy` in `orchestrator/tests/test_page_cache.py` |
 | Only the orchestrator shares the crawler's control network | `bash scripts/check-release-guard.sh` | `test_requires_isolated_internal_control_network` in `orchestrator/tests/test_compose_egress.py` |
 | No other service joins the crawler's egress network | `bash scripts/check-release-guard.sh` | `test_requires_dedicated_egress_network` in `orchestrator/tests/test_compose_egress.py` |
 | The crawler's egress network has the highest gateway priority | `bash scripts/check-release-guard.sh` | `test_requires_egress_as_default_gateway` in `orchestrator/tests/test_compose_egress.py` |

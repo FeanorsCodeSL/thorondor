@@ -28,8 +28,6 @@ Which networks each container joins, in every Compose file. This page owns the n
 | `thorondor-crawl-egress` | No | `crawl4ai` |
 | `app-network`, external, with the name in `THORONDOR_APP_NETWORK` | Set by its owner | `thorondor`, `thorondor-chunker` |
 
-`docker-compose.crawl-jobs-test.yml` runs its one container with `network_mode: none`.
-
 ## The crawler
 
 1. The orchestrator calls the Crawl4AI API at `CRAWL4AI_URL` over the control network. The orchestrator is the only other member of that network.

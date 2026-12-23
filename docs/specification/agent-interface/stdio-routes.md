@@ -34,7 +34,7 @@ A client that can run Docker needs no installation:
 docker exec -i <container> python -c 'from orchestrator.mcp_server import main; main()'
 ```
 
-`main()` runs the proxy until standard input closes. It builds no runtime: the session opens no database and calls no service but the orchestrator. It works with `CRAWL_JOBS_ENABLED` on and off.
+`main()` runs the proxy until standard input closes. It builds no runtime: the session opens no database and calls no service but the orchestrator.
 
 The orchestrator image holds `thorondor_cli/__init__.py` and `thorondor_cli/mcp_proxy.py`, and nothing else of that package. `python -m orchestrator.mcp_server` starts nothing, because the module has no `__main__` block.
 

@@ -3,7 +3,7 @@
 
 Which chunks of the read pages survive, and in which order. Read this page before you change the pre-filter, the reranker client, the relevance floor or the evidence-quality gate.
 
-`_scored_evidence` in `orchestrator/pipeline.py` runs the steps in this order. The query of every step is the original one, not a [sub-query](query-planning.md).
+`_scored_evidence` in `orchestrator/pipeline.py` runs the steps in this order. Every step judges chunks against the caller's query.
 
 ## Flow
 

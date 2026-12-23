@@ -9,11 +9,8 @@ from .assembly import ResultAssemblerImpl
 from .clients.chunker_client import ChunkerUnavailable
 from .clients.reranker_client import RerankerUnavailable
 from .clients.searxng_client import DiscoveryUnavailable
-from .clients.structured_extractor import DisabledStructuredExtractor
-from .crawl_jobs import disabled_crawl_jobs
 from .markdown_cleaner import MarkdownCleanerImpl
 from .outcome_codes import FetchOutcomeCode
-from .page_cache import DisabledPageCache, PageRefreshCoordinator
 from .pipeline import PipelineDeps
 from .politeness import HostPoliteness
 from .prefilter import CandidatePrefilterImpl
@@ -50,34 +47,6 @@ def _fake_extract(html: str, **_kwargs: object) -> str:
 
 async def _async_boundary() -> None:
     await asyncio.sleep(0)
-
-
-class FakePlanner:
-    def __init__(self) -> None:
-        self.called = False
-
-    async def plan(self, query: str) -> list[str]:
-        await _async_boundary()
-        self.called = True
-        return [query]
-
-
-class EmptyPlanner:
-    async def plan(self, _query: str) -> list[str]:
-        await _async_boundary()
-        return []
-
-
-class PartialPlanner:
-    async def plan(self, query: str) -> list[str]:
-        await _async_boundary()
-        return [query, f"{query} context"][:1]
-
-
-class DownPlanner:
-    async def plan(self, _query: str) -> list[str]:
-        await _async_boundary()
-        raise RuntimeError("planner down")
 
 
 class FakeSourceSchedule:
@@ -487,13 +456,11 @@ class DownAssembler:
 def deps(**overrides: Any) -> PipelineDeps:
     resource_policy = overrides.pop("resource_policy", ResourcePolicy())
     values = {
-        "planner": FakePlanner(),
         "discovery": FakeDiscovery(),
         "source_schedule": FakeSourceSchedule(),
         "discovery_backup": None,
         "selector": SelectionPolicyImpl(),
         "extractor": FakeExtractor(),
-        "structured_extractor": DisabledStructuredExtractor(),
         "markdown_cleaner": MarkdownCleanerImpl(
             extractor=_fake_extract,
             extractor_name="fake-extractor",
@@ -508,7 +475,6 @@ def deps(**overrides: Any) -> PipelineDeps:
         "assembler": ResultAssemblerImpl(),
         "default_token_budget": 4000,
         "default_max_urls": 6,
-        "max_subqueries": 3,
         "profile_defaults": {
             "quick": {"token_budget": 2000, "max_urls": 5, "max_passages": 5},
             "research": {"token_budget": 8000, "max_urls": 12, "max_passages": 20},
@@ -535,16 +501,6 @@ def deps(**overrides: Any) -> PipelineDeps:
         "max_sitemap_bytes": 262144,
         "max_sitemap_entries": 500,
         "max_sitemap_documents": 16,
-        "page_cache": DisabledPageCache(),
-        "page_refresh": PageRefreshCoordinator(),
-        "page_cache_ttl_s": 300,
-        "page_cache_stale_s": 900,
-        "page_cache_retention_s": 604800,
-        "page_cache_raw_html_enabled": False,
-        "page_diff_max_input_lines": 2000,
-        "page_diff_max_operations": 1_000_000,
-        "page_diff_max_output_lines": 24,
-        "crawl_jobs": disabled_crawl_jobs(),
     }
     values.update(overrides)
     return PipelineDeps(**values)

@@ -1,15 +1,12 @@
 from dataclasses import replace
 
 import anyio
-import anyio.lowlevel
 import pytest
 
 from orchestrator import fakes
-from orchestrator.clients.structured_extractor import StructuredModelResult
 from orchestrator.models import CrawlRequest, MapRequest
 from orchestrator.outcome_codes import FetchOutcomeCode
-from orchestrator.resource_policy import RouteDeadlineExceeded
-from orchestrator.site_pipeline import run_crawl, run_crawl_job, run_map
+from orchestrator.site_pipeline import run_crawl, run_map
 from orchestrator.tests.crawl4ai_stub import (
     StubbedCrawl4ai,
     empty_text_file_answer,
@@ -269,140 +266,6 @@ def test_crawl_returns_typed_page_results_and_shared_map_diagnostics():
     assert all(result.markdown for result in response.results)
     assert response.stats.pages_succeeded == 2
     assert response.outcome == "limit_reached"
-
-
-def test_crawl_returns_structured_profiles_for_each_successful_page():
-    seed = "https://example.com/docs/start"
-    linked = "https://example.com/docs/linked"
-    deps, extractor = _site_deps(
-        {
-            seed: _content(
-                seed,
-                body="# Start",
-                html='<a href="/docs/linked">Linked</a>',
-                links={"internal": [{"href": linked}]},
-            ),
-            linked: _content(
-                linked,
-                body="# Stock",
-                html="<table><tr><th>Stock</th></tr><tr><td>Available</td></tr></table>",
-            ),
-        }
-    )
-
-    response = anyio.run(
-        run_crawl,
-        CrawlRequest(
-            url=seed,
-            sitemap="skip",
-            max_pages=2,
-            capabilities=["markdown", "links"],
-            structured_formats=["links", "tables"],
-        ),
-        deps,
-    )
-
-    assert response.results[0].structured[0].links[0].url == linked
-    assert response.results[1].structured[1].tables[0].rows[1][0].text == "Available"
-    assert all(call[2] is True for call in extractor.calls)
-
-
-def test_async_crawl_observer_reuses_safety_robots_and_typed_results():
-    async def exercise():
-        deps, extractor = _site_deps()
-        results = []
-        failures = []
-
-        async def on_result(item):
-            results.append(item)
-
-        async def on_failure(url, reason):
-            failures.append((url, reason))
-
-        response = await run_crawl_job(
-            CrawlRequest(
-                url="https://example.com/docs/start",
-                max_pages=3,
-                capabilities=["markdown", "links", "metadata"],
-            ),
-            deps,
-            on_result,
-            on_failure,
-            lambda: False,
-            120,
-        )
-
-        assert response.outcome == "completed"
-        assert [item.final_url for item in results] == [
-            "https://example.com/docs/start",
-            "https://example.com/docs/sitemap-page",
-            "https://example.com/docs/linked",
-        ]
-        assert failures == []
-        assert all(item.provenance == "external_web" for item in results)
-        assert all(item.trust == "untrusted" for item in results)
-        calls = [call[0][0] for call in extractor.calls]
-        assert "https://example.com/private/hidden" not in calls
-        assert all("unsafe" not in url for url in calls)
-
-    anyio.run(exercise)
-
-
-def test_async_crawl_observer_emits_final_target_rejections():
-    async def exercise():
-        linked = "https://example.com/docs/linked"
-        deps, _extractor = _site_deps(
-            {
-                linked: _content(
-                    linked,
-                    final_url="https://example.com/docs/unsafe-final",
-                )
-            }
-        )
-        failures = []
-
-        async def on_failure(url, reason):
-            failures.append((url, reason))
-
-        response = await run_crawl_job(
-            CrawlRequest(
-                url="https://example.com/docs/start",
-                sitemap="skip",
-                max_pages=2,
-            ),
-            deps,
-            lambda _result: anyio.lowlevel.checkpoint(),
-            on_failure,
-            lambda: False,
-            120,
-        )
-
-        assert response.outcome == "partial"
-        assert failures == [(linked, "unsafe_redirect")]
-
-    anyio.run(exercise)
-
-
-def test_async_crawl_job_uses_its_own_attempt_deadline():
-    class SlowExtractor(SiteExtractor):
-        async def fetch(self, urls, capabilities, include_raw_html, options):
-            await anyio.sleep(1)
-            return await super().fetch(urls, capabilities, include_raw_html, options)
-
-    async def exercise():
-        deps, extractor = _site_deps()
-        deps.extractor = SlowExtractor(extractor.outcomes)
-        with pytest.raises(RouteDeadlineExceeded):
-            await run_crawl_job(
-                CrawlRequest(url="https://example.com/docs/start", max_pages=2),
-                deps,
-                lambda _result: anyio.lowlevel.checkpoint(),
-                lambda _url, _reason: anyio.lowlevel.checkpoint(),
-                lambda: False,
-                0.001,
-            )
-
-    anyio.run(exercise)
 
 
 @pytest.mark.parametrize(
@@ -1050,70 +913,12 @@ def test_site_response_envelopes_omit_items_deterministically():
     assert len(crawled.model_dump_json().encode("utf-8")) <= 65536
 
 
-def test_crawl_applies_schema_extraction_to_each_bounded_result():
-    class SchemaExtractor:
-        async def extract(self, markdown, _schema):
-            return StructuredModelResult(
-                data={"heading": markdown.removeprefix("# ")},
-                evidence={"/heading": markdown},
-            )
-
-    deps, _extractor = _site_deps()
-    deps.structured_extractor = SchemaExtractor()
-    schema = {
-        "type": "object",
-        "properties": {"heading": {"type": "string"}},
-        "required": ["heading"],
-    }
-
-    response = anyio.run(
-        run_crawl,
-        CrawlRequest(
-            url="https://example.com/docs/start",
-            sitemap="skip",
-            max_depth=0,
-            max_pages=1,
-            capabilities=["markdown"],
-            structured_formats=["json_schema"],
-            extraction_schema=schema,
-        ),
-        deps,
-    )
-
-    extracted = response.results[0].structured[0]
-    assert extracted.status == "ok"
-    assert extracted.data == {"heading": "Start"}
-    assert extracted.fields[0].source is not None
-
-
-async def _crawl_as_request(request, deps):
-    response = await run_crawl(request, deps)
-    failures = [(record.url, record.reason) for record in response.urls if record.reason]
-    return response, response.results, failures
-
-
-async def _crawl_as_job(request, deps):
-    results, failures = [], []
-
-    async def on_result(result):
-        results.append(result)
-
-    async def on_failure(url, reason):
-        failures.append((url, reason))
-
-    response = await run_crawl_job(
-        request, deps, on_result, on_failure, lambda: False, 120
-    )
-    return response, results, failures
-
-
-@pytest.mark.parametrize("crawl", (_crawl_as_request, _crawl_as_job), ids=("crawl", "job"))
 @pytest.mark.parametrize(
     ("capabilities", "body_bytes"),
     [(["markdown"], 1001), (["markdown", "raw_html"], 501)],
     ids=("text", "text-and-raw-html"),
 )
-def test_crawl_returns_every_page_except_the_oversized_one(crawl, capabilities, body_bytes):
+def test_crawl_returns_every_page_except_the_oversized_one(capabilities, body_bytes):
     seed = "https://example.com/docs/start"
     large = "https://example.com/docs/large"
     small = "https://example.com/docs/small"
@@ -1130,11 +935,13 @@ def test_crawl_returns_every_page_except_the_oversized_one(crawl, capabilities, 
     )
     deps.resource_policy = replace(deps.resource_policy, max_content_bytes=1000)
 
-    response, results, failures = anyio.run(
-        crawl,
+    response = anyio.run(
+        run_crawl,
         CrawlRequest(url=seed, sitemap="skip", max_pages=3, capabilities=capabilities),
         deps,
     )
+    results = response.results
+    failures = [(record.url, record.reason) for record in response.urls if record.reason]
 
     returned = [result for result in results if result.markdown or result.raw_html]
     reported = [(result.final_url, result.outcome) for result in results] + failures
@@ -1286,18 +1093,16 @@ def test_crawl_reads_a_site_whose_missing_robots_file_has_no_text():
     assert response.stats.robots_state == "unavailable"
 
 
-@pytest.mark.parametrize("crawl", (_crawl_as_request, _crawl_as_job), ids=("crawl", "job"))
-def test_oversized_first_page_ends_a_crawl_like_one_that_cannot_be_read(crawl):
+def test_oversized_first_page_ends_a_crawl_like_one_that_cannot_be_read():
     seed = "https://example.com/docs/start"
     deps, extractor = _site_deps({seed: _content(seed, body="x" * 1001)})
     deps.resource_policy = replace(deps.resource_policy, max_content_bytes=1000)
 
-    response, results, failures = anyio.run(
-        crawl, CrawlRequest(url=seed, max_pages=3), deps
-    )
+    response = anyio.run(run_crawl, CrawlRequest(url=seed, max_pages=3), deps)
+    failures = [(record.url, record.reason) for record in response.urls if record.reason]
 
     assert response.outcome == "upstream_failure"
-    assert results == []
+    assert response.results == []
     assert failures == [(seed, "content_too_large")]
     assert response.stats.pages_failed == 1
     assert [urls for urls, _capabilities, _raw_html in extractor.calls] == [[seed]]

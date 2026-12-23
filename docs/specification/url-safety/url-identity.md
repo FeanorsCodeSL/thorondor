@@ -36,12 +36,11 @@ Which values stand for a URL, how the deduplication key is built, and which capa
 
 | Key | Built by | Used for |
 |---|---|---|
-| Deduplication key | `dedup_key_for` in `orchestrator/url_identity.py` | [Site crawl](../site-crawl/README.md): one frontier record per page, and one stored result or failure per URL of a crawl job |
-| Normalized URL | `normalize_url` in `orchestrator/normalize.py` | [Search](../search/README.md): merging the results of the sub-queries, and grouping citations without a `document_id` |
-| Cache identity | `conservative_url_identity` in `orchestrator/page_cache.py` | [Page fetch](../page-fetch/README.md): the key of a cached page |
+| Deduplication key | `dedup_key_for` in `orchestrator/url_identity.py` | [Site crawl](../site-crawl/README.md): one frontier record per page |
+| Normalized URL | `normalize_url` in `orchestrator/normalize.py` | [Search](../search/README.md): merging discovery results, and grouping citations without a `document_id` |
 | `document_id` and `evidence_id` | `document_id_for` and `evidence_id_for` in `orchestrator/url_identity.py` | Evidence identity, which [Search](../search/README.md) owns |
 
-The crawl frontier records a URL whose deduplication key cannot be built as `filtered` with the reason `invalid_url`. A crawl job uses the URL itself in that case.
+The crawl frontier records a URL whose deduplication key cannot be built as `filtered` with the reason `invalid_url`.
 
 ## Decision
 

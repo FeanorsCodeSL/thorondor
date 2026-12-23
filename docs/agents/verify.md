@@ -33,11 +33,10 @@ Pick the row that covers the changed behavior. Record the command, the response 
 | Chunking and its fallback | [Chunking service alone](#chunking-service-alone) | `chunk_strategy` and `embedding_degraded` |
 | CLI commands and dashboard screens | [Configurator](#configurator) | Printed status, exit code, files written under the temporary directory |
 | Live discovery, crawling, reranking, egress, deployment | [Full stack](#full-stack) | `/health` is `ok` and a search returns passages with `stats.reranked=true` |
-| Crawl-job restart recovery | `bash scripts/test-crawl-jobs-compose.sh`, which uses its own Compose project `thorondor-crawl-jobs-test` and deletes that project's volume | The script exits `0`: the interrupted probe exits `75` and the second run recovers the job |
 
 ### Application with faked dependencies
 
-The server runs the real REST and MCP application; discovery, crawling, chunking and reranking are faked. The page cache and crawl jobs are disabled in it, so check an enabled cache or job in the full stack.
+The server runs the real REST and MCP application; discovery, crawling, chunking and reranking are faked.
 
 ```powershell
 python scripts/mcp_conformance_server.py --port 18091

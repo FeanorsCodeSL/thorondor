@@ -10,7 +10,6 @@ from orchestrator import fakes
 from orchestrator.fetch_pipeline import run_fetch
 from orchestrator.models import FetchRequest, SearchRequest
 from orchestrator.outcome_codes import FetchOutcomeCode
-from orchestrator.page_cache import DisabledPageCache, SqlitePageCache
 from orchestrator.pipeline import run_search
 from orchestrator.resource_policy import ResourcePolicy
 from orchestrator.tests.crawl4ai_stub import (
@@ -63,21 +62,8 @@ TEXT_OF = {
     ANSWER_URL: QUESTION_TEXT,
     REPOSITORY_URL: README_TEXT,
 }
-VOTES_WATCH = {
-    "target": {"css": "#votes"},
-    "expected": {"text": "19"},
-    "desired": {"text": "20"},
-}
 REQUESTS_FOR_MORE_THAN_THE_TEXT = {
     "raw-html": {"capabilities": ["markdown", "raw_html"]},
-    "links": {"structured_formats": ["links"]},
-    "tables": {"structured_formats": ["tables"]},
-    "json-ld": {"structured_formats": ["json_ld"]},
-    "json-schema": {
-        "structured_formats": ["json_schema"],
-        "extraction_schema": {"type": "object", "properties": {"votes": {"type": "integer"}}},
-    },
-    "watch": {"watch": VOTES_WATCH},
     "no-markdown": {"capabilities": ["links", "metadata"]},
 }
 CHALLENGE = "Blocked by anti-bot protection: Cloudflare JS challenge"
@@ -540,76 +526,21 @@ def test_fetch_returns_the_text_of_a_site_api_under_the_normal_address():
     assert results[3].markdown == README_TEXT
 
 
-@pytest.mark.parametrize("cached", (False, True), ids=("no-page-cache", "page-cache"))
 @pytest.mark.parametrize(
     "request_fields",
     REQUESTS_FOR_MORE_THAN_THE_TEXT.values(),
     ids=REQUESTS_FOR_MORE_THAN_THE_TEXT,
 )
 def test_fetch_that_asks_for_more_than_the_text_reads_the_normal_page(
-    tmp_path, request_fields, cached
+    request_fields,
 ):
     crawl4ai = stubbed_sites()
-    page_cache = SqlitePageCache(str(tmp_path / "pages.sqlite3")) if cached else DisabledPageCache()
-    deps = _deps(crawl4ai, page_cache=page_cache, page_cache_raw_html_enabled=True)
+    deps = _deps(crawl4ai)
 
     result = _run_fetch(crawl4ai, QUESTION_URL, deps=deps, **request_fields)[0]
 
     assert crawl4ai.addresses == [QUESTION_URL]
     assert (result.outcome, result.retrieval_method) == ("content", "crawl4ai_browser")
-
-
-def test_watch_finds_its_element_after_the_page_was_stored_from_a_site_api(tmp_path):
-    html = '<html><body><p>Nineteen votes.</p><span id="votes">19</span></body></html>'
-    crawl4ai = stubbed_sites({QUESTION_URL: page_answer(QUESTION_URL, "19", html=html)})
-    deps = _deps(crawl4ai, page_cache=SqlitePageCache(str(tmp_path / "pages.sqlite3")))
-
-    read = _run_fetch(crawl4ai, QUESTION_URL, deps=deps)[0]
-    watched = _run_fetch(crawl4ai, QUESTION_URL, deps=deps, watch=VOTES_WATCH)[0]
-
-    assert (read.retrieval_method, watched.retrieval_method) == ("site_api", "crawl4ai_browser")
-    assert crawl4ai.addresses == [QUESTION_API, QUESTION_URL]
-    assert (watched.watch.resolution, watched.watch.current.text) == ("found", "19")
-
-
-def test_stored_page_keeps_how_it_was_read(tmp_path):
-    path = str(tmp_path / "pages.sqlite3")
-    first, second = stubbed_sites(), stubbed_sites()
-
-    stored_page, served = (
-        _run_fetch(
-            crawl4ai, ANSWER_URL, deps=_deps(crawl4ai, page_cache=SqlitePageCache(path))
-        )[0]
-        for crawl4ai in (first, second)
-    )
-
-    assert (stored_page.cache.reason, stored_page.retrieval_method) == ("miss", "site_api")
-    assert (served.cache.state, served.retrieval_method) == ("fresh", "site_api")
-    assert (served.requested_url, served.final_url) == (ANSWER_URL, ANSWER_URL)
-    assert (served.title, served.markdown) == (stored_page.title, stored_page.markdown)
-    assert (first.addresses, second.addresses) == ([ANSWER_API, QUESTION_API], [])
-
-
-def test_refresh_of_a_stored_page_in_the_background_reads_the_site_api(tmp_path):
-    crawl4ai = stubbed_sites()
-    deps = _deps(
-        crawl4ai,
-        page_cache=SqlitePageCache(str(tmp_path / "pages.sqlite3")),
-        page_cache_ttl_s=0,
-    )
-
-    async def read_a_stale_page_and_finish_its_refresh():
-        await run_fetch(FetchRequest(urls=[QUESTION_URL]), deps)
-        stale = await run_fetch(
-            FetchRequest(urls=[QUESTION_URL], stale_while_revalidate=True), deps
-        )
-        await asyncio.gather(*(asyncio.all_tasks() - {asyncio.current_task()}))
-        return stale.results[0]
-
-    stale = anyio.run(read_a_stale_page_and_finish_its_refresh)
-
-    assert (stale.cache.reason, stale.retrieval_method) == ("refresh_started", "site_api")
-    assert crawl4ai.addresses == [QUESTION_API, QUESTION_API]
 
 
 def test_requested_page_that_the_url_check_refuses_is_read_nowhere():

@@ -18,7 +18,6 @@ HOST_ENDPOINTS_OVERLAY = "docker-compose.host-endpoints.yml"
 
 INTEGER_KEYS = {
     "ORCHESTRATOR_PORT",
-    "MAX_SUBQUERIES",
     "SEARCH_PROFILE_QUICK_TOKEN_BUDGET",
     "SEARCH_PROFILE_QUICK_MAX_URLS",
     "SEARCH_PROFILE_QUICK_MAX_PASSAGES",
@@ -92,9 +91,6 @@ class ConfigAnswers:
     reranker_model: str = "BAAI/bge-reranker-v2-m3"
     reranker_path: str = "/rerank"
     reranker_api_key: str = ""
-    llm_endpoint: str = ""
-    llm_model: str = ""
-    llm_api_key: str = ""
     orchestrator_host: str = "127.0.0.1"
     orchestrator_port: str = "8080"
     search_overrides: dict[str, str] = field(default_factory=dict)
@@ -204,7 +200,6 @@ def load_draft(project_dir: str | Path) -> Draft:
         token_present={
             "embedding": bool(env.get("EMBEDDING_API_KEY", "").strip()),
             "reranker": bool(env.get("RERANKER_API_KEY", "").strip()),
-            "llm": bool(env.get("LLM_API_KEY", "").strip()),
         },
     )
 
@@ -308,9 +303,6 @@ def build_env_values(
         EMBEDDING_API_KEY=answers.embedding_api_key,
         RERANKER_ENDPOINT=reranker_endpoint,
         RERANKER_API_KEY=answers.reranker_api_key,
-        LLM_ENDPOINT=answers.llm_endpoint,
-        LLM_MODEL=answers.llm_model,
-        LLM_API_KEY=answers.llm_api_key,
     )
     values.update(answers.search_overrides)
     if not values.get("SEARXNG_SECRET", "").strip():

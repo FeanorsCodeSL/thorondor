@@ -174,25 +174,18 @@ def test_web_fetch_forwards_capabilities(monkeypatch):
     result = asyncio.run(
         mcp_proxy.web_fetch(
             ["https://a.test/article"],
-            capabilities=["markdown"],
-            structured_formats=["json_schema"],
-            extraction_schema={
-                "type": "object",
-                "properties": {"title": {"type": "string"}},
-            },
+            capabilities=["markdown", "links"],
         )
     )
 
     assert result["schema_version"] == "thorondor.fetch.v1"
     assert route.calls.last.request.read() == (
-        b'{"urls":["https://a.test/article"],"capabilities":["markdown"],'
-        b'"structured_formats":["json_schema"],"extraction_schema":{"type":"object",'
-        b'"properties":{"title":{"type":"string"}}}}'
+        b'{"urls":["https://a.test/article"],"capabilities":["markdown","links"]}'
     )
 
 
 @respx.mock
-def test_web_crawl_forwards_structured_formats(monkeypatch):
+def test_web_crawl_forwards_capabilities(monkeypatch):
     monkeypatch.setenv("THORONDOR_BASE_URL", "http://thorondor.test")
     route = respx.post("http://thorondor.test/v1/crawl").mock(
         return_value=httpx.Response(
@@ -213,13 +206,11 @@ def test_web_crawl_forwards_structured_formats(monkeypatch):
         mcp_proxy.web_crawl(
             "https://a.test/article",
             capabilities=["markdown"],
-            structured_formats=["tables"],
         )
     )
 
     assert route.calls.last.request.read() == (
-        b'{"url":"https://a.test/article","capabilities":["markdown"],'
-        b'"structured_formats":["tables"]}'
+        b'{"url":"https://a.test/article","capabilities":["markdown"]}'
     )
 
 
@@ -378,12 +369,11 @@ def test_proxy_identity_annotations_and_structured_result(monkeypatch):
     assert isinstance(result, CallToolResult)
     assert result.is_error is False
     assert json.loads(result.content[0].text) == result.structured_content
-    assert annotations["web_search"] == {"readOnlyHint": True, "openWorldHint": True}
-    assert annotations["web_fetch"] == {
-        "readOnlyHint": False,
-        "destructiveHint": False,
-        "idempotentHint": False,
-        "openWorldHint": True,
+    assert annotations == {
+        "web_search": {"readOnlyHint": True, "openWorldHint": True},
+        "web_fetch": {"readOnlyHint": True, "openWorldHint": True},
+        "web_map": {"readOnlyHint": True, "openWorldHint": True},
+        "web_crawl": {"readOnlyHint": True, "openWorldHint": True},
     }
 
 
@@ -397,6 +387,32 @@ def test_proxy_tool_descriptors_match_orchestrator():
         }
 
     assert asyncio.run(descriptors(mcp_proxy.mcp)) == asyncio.run(descriptors(mcp_server.mcp))
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments"),
+    [
+        ("web_search", {"query": "x", "decompose": True}),
+        ("web_fetch", {"urls": [SITE_URL], "structured_formats": ["links"]}),
+        ("web_fetch", {"urls": [SITE_URL], "extraction_schema": {"type": "object"}}),
+        ("web_fetch", {"urls": [SITE_URL], "force_refresh": True}),
+        ("web_fetch", {"urls": [SITE_URL], "stale_while_revalidate": True}),
+        (
+            "web_fetch",
+            {
+                "urls": [SITE_URL],
+                "watch": {"target": {"css": "#price"}, "desired": {"text": "ok"}},
+            },
+        ),
+        ("web_crawl", {"url": SITE_URL, "structured_formats": ["links"]}),
+        ("web_crawl", {"url": SITE_URL, "extraction_schema": {"type": "object"}}),
+    ],
+)
+def test_proxy_rejects_removed_arguments(tool, arguments):
+    from mcp.server.mcpserver.exceptions import ToolError
+
+    with pytest.raises(ToolError):
+        asyncio.run(mcp_proxy.mcp.call_tool(tool, arguments))
 
 
 @respx.mock

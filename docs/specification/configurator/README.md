@@ -115,7 +115,7 @@ Every entry point runs with the rights of the local user account. The code asks 
 |---|---|---|---|
 | Home screen | Local user | None | [Settings, issues and wired clients](dashboard.md#home-screen) |
 | `Mode`: `BYO endpoints`, `bundled-models (TEI)`, `llamacpp (GGUF)`, `Download models`, `Cancel download`, `Apply`, `Cancel` | Local user | [Writes the mode](model-modes.md#mode-screen); [downloads](model-download.md) model files | Returns to the home screen after a save; status and progress text |
-| `Endpoints`: ten fields, `Test connection`, `Save`, `Cancel` | Local user | [Writes the endpoints and the overlay](endpoints-and-host-overlay.md); the test sends two model requests | Returns to the home screen after a save; test results |
+| `Endpoints`: seven fields, `Test connection`, `Save`, `Cancel` | Local user | [Writes the endpoints and the overlay](endpoints-and-host-overlay.md); the test sends two model requests | Returns to the home screen after a save; test results |
 | `Search/crawl`: 21 fields, `Save`, `Cancel` | Local user | [Writes `.env`](settings-files.md#searchcrawl-screen) | Returns to the home screen after a save |
 | `Validate`: `Refresh`, `Back` | Local user | None | [Issues](configuration-checks.md) and the start of the Compose command |
 | `Deploy`: `Start deploy`, `Back` | Local user | [Runs Docker Compose](stack-deployment.md#flow) and one live search | Log text |

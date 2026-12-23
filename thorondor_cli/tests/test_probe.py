@@ -1,12 +1,10 @@
 import httpx
 import pytest
 from thorondor_cli.probe import (
-    list_models,
     probe_embedding,
-    probe_llm,
     probe_reranker,
-    rewrite_host_for_docker,
 )
+from thorondor_cli.state import rewrite_host_for_docker
 
 respx = pytest.importorskip("respx")
 
@@ -35,26 +33,6 @@ def test_reranker_probe_sends_production_body_and_flags_bad_model():
     assert route.calls.last.request.read() == (
         b'{"query":"ping","documents":["ping"],"model":"bad-model"}'
     )
-
-
-@respx.mock
-def test_list_models_parses_openai_and_bare_list_shapes():
-    respx.get("http://openai.test/models").mock(
-        return_value=httpx.Response(200, json={"data": [{"id": "a"}, {"id": "b"}]})
-    )
-    assert list_models("http://openai.test") == ["a", "b"]
-
-    respx.get("http://bare.test/models").mock(return_value=httpx.Response(200, json=["x", "y"]))
-    assert list_models("http://bare.test") == ["x", "y"]
-
-    respx.get("http://bad.test/models").mock(return_value=httpx.Response(200, json={"no": "data"}))
-    assert list_models("http://bad.test") is None
-
-
-@respx.mock
-def test_llm_probe_transport_error_maps_unreachable():
-    respx.post("http://llm.test/chat/completions").mock(side_effect=httpx.ConnectError("nope"))
-    assert probe_llm("http://llm.test", "model").status == "unreachable"
 
 
 def test_host_rewrite_preserves_scheme_port_path_query():

@@ -26,7 +26,6 @@ from orchestrator.tests.discovery_stub import (
     REST_S,
     STAGE_DEADLINE_S,
     WAKE_UP_TOLERANCE_S,
-    FixedPlanner,
     assert_waited,
     discovery_deps,
     make_schedule,
@@ -163,10 +162,8 @@ def found(searxng, name, query=QUESTION):
     return urls_of(on_topic(name, query, searxng.engines[name].count))
 
 
-def test_subqueries_at_the_same_moment_ask_different_engines_at_once(searxng, schedule):
-    deps = discovery_deps(searxng, schedule, planner=FixedPlanner(*SUBQUERIES[:2]))
-
-    response, _ = run_in_virtual_time(run_search, SearchRequest(query=QUESTION), deps)
+def test_subqueries_at_the_same_moment_ask_different_engines_at_once(searxng, deps):
+    discovered, _ = run_in_virtual_time(discover_urls, deps, *SUBQUERIES[:2])
 
     assert [request.started_at for request in searxng.requests] == [0, 0]
     assert {request.query for request in searxng.requests} == set(SUBQUERIES[:2])
@@ -174,13 +171,11 @@ def test_subqueries_at_the_same_moment_ask_different_engines_at_once(searxng, sc
     assert len(first - {"mwmbl"}) == len(second - {"mwmbl"}) == 2
     assert (first | second) - {"mwmbl"} == set(ENGINES)
     assert ("mwmbl" in first) != ("mwmbl" in second)
-    assert response.stats.discovery_status == "ok"
+    assert discovered.stats.discovery_status == "ok"
 
 
-def test_third_subquery_waits_for_the_first_engine_that_becomes_free(searxng, schedule):
-    deps = discovery_deps(searxng, schedule, planner=FixedPlanner(*SUBQUERIES))
-
-    response, _ = run_in_virtual_time(run_search, SearchRequest(query=QUESTION), deps)
+def test_third_subquery_waits_for_the_first_engine_that_becomes_free(searxng, deps):
+    discovered, _ = run_in_virtual_time(discover_urls, deps, *SUBQUERIES)
 
     assert len(searxng.requests) == 3
     last = searxng.requests[-1]
@@ -188,39 +183,41 @@ def test_third_subquery_waits_for_the_first_engine_that_becomes_free(searxng, sc
     assert set(last.sources) & set(ENGINES)
     assert_waited(last.started_at, PAUSE_AFTER_AN_ENGINE_S + 1)
     assert_paced(searxng.requests, PAUSES_S)
-    assert [item.status for item in response.stats.subquery_diagnostics] == ["ok"] * 3
-    assert response.stats.discovery_status == "ok"
+    assert [item.status for item in discovered.stats.subquery_diagnostics] == ["ok"] * 3
+    assert discovered.stats.discovery_status == "ok"
 
 
-def test_searches_at_the_same_moment_never_share_a_source_and_keep_its_pause(searxng, schedule):
-    deps = discovery_deps(searxng, schedule, planner=FixedPlanner(*SUBQUERIES))
-
+def test_searches_at_the_same_moment_never_share_a_source_and_keep_its_pause(searxng, deps):
     async def scenario():
         return await asyncio.gather(
-            *(run_search(SearchRequest(query=QUESTION), deps) for _ in range(3))
+            *(run_search(SearchRequest(query=QUESTION), deps) for _ in range(4))
         )
 
     responses, _ = run_in_virtual_time(scenario)
 
-    assert len(searxng.requests) == 9
+    assert len(searxng.requests) == 4
     assert_paced(searxng.requests, PAUSES_S)
     assert all(response.passages for response in responses)
 
 
 def test_two_services_on_one_state_never_share_a_source_and_keep_its_pause(searxng, state_path):
     services = [
-        discovery_deps(searxng, make_schedule(state_path), planner=FixedPlanner(*SUBQUERIES))
+        discovery_deps(searxng, make_schedule(state_path))
         for _ in range(2)
     ]
 
     async def scenario():
         await asyncio.gather(
-            *(run_search(SearchRequest(query=QUESTION), deps) for deps in services)
+            *(
+                run_search(SearchRequest(query=QUESTION), deps)
+                for deps in services
+                for _ in range(2)
+            )
         )
 
     run_in_virtual_time(scenario)
 
-    assert len(searxng.requests) == 6
+    assert len(searxng.requests) == 4
     assert_paced(searxng.requests, PAUSES_S)
 
 
@@ -779,17 +776,16 @@ def test_discovery_fails_when_searxng_is_down_and_the_backup_finds_nothing(searx
     )
 
 
-def test_malformed_subquery_response_is_isolated_from_healthy_sibling(searxng, schedule):
+def test_malformed_subquery_response_is_isolated_from_healthy_sibling(searxng, deps):
     searxng.malformed_queries = {SUBQUERIES[1]}
-    deps = discovery_deps(searxng, schedule, planner=FixedPlanner(*SUBQUERIES[:2]))
 
-    response, _ = run_in_virtual_time(run_search, SearchRequest(query=QUESTION), deps)
+    discovered, _ = run_in_virtual_time(discover_urls, deps, *SUBQUERIES[:2])
 
-    assert response.passages
-    assert response.stats.discovery_status == "degraded"
+    assert discovered.urls
+    assert discovered.stats.discovery_status == "degraded"
     assert [
         (item.query, item.status, item.failure_reason)
-        for item in response.stats.subquery_diagnostics
+        for item in discovered.stats.subquery_diagnostics
     ] == [(SUBQUERIES[0], "ok", None), (SUBQUERIES[1], "failed", "malformed_response")]
 
 

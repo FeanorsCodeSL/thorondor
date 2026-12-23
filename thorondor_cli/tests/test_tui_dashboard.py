@@ -94,7 +94,7 @@ def test_dashboard_renders_brand_and_components_for_configured_project(tmp_path)
             assert "chunker" in components
             assert "embedding" in components
             assert "reranker" in components
-            assert "llm planner" in components
+            assert "llm planner" not in components
             assert "configured" in components
 
     asyncio.run(run())

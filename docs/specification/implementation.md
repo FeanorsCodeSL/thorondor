@@ -17,31 +17,19 @@ Source path → owning capability. `KB-MAP` fails when a path that a `source_are
 | `orchestrator/page_html.py` | [Search](search/README.md) |
 | `orchestrator/evidence_quality.py` | [Search](search/README.md) |
 | `orchestrator/evidence_metadata.py` | [Search](search/README.md) |
-| `orchestrator/clients/planner.py` | [Search](search/README.md) |
 | `orchestrator/clients/searxng_client.py` | [Search](search/README.md) |
 | `orchestrator/clients/browser_discovery.py` | [Search](search/README.md) |
 | `orchestrator/clients/chunker_client.py` | [Search](search/README.md) |
 | `orchestrator/clients/reranker_client.py` | [Search](search/README.md) |
 | `searxng` | [Search](search/README.md) |
 | `orchestrator/fetch_pipeline.py` | [Page fetch](page-fetch/README.md) |
-| `orchestrator/page_cache.py` | [Page fetch](page-fetch/README.md) |
-| `orchestrator/diffing.py` | [Page fetch](page-fetch/README.md) |
-| `orchestrator/target_watch.py` | [Page fetch](page-fetch/README.md) |
-| `orchestrator/structured_extraction.py` | [Page fetch](page-fetch/README.md) |
-| `orchestrator/schema_contract.py` | [Page fetch](page-fetch/README.md) |
-| `orchestrator/schema_extraction.py` | [Page fetch](page-fetch/README.md) |
 | `orchestrator/clients/crawl4ai_client.py` | [Page fetch](page-fetch/README.md) |
 | `orchestrator/site_addresses.py` | [Page fetch](page-fetch/README.md) |
-| `orchestrator/clients/structured_extractor.py` | [Page fetch](page-fetch/README.md) |
 | `orchestrator/site_pipeline.py` | [Site crawl](site-crawl/README.md) |
 | `orchestrator/crawl_policy.py` | [Site crawl](site-crawl/README.md) |
 | `orchestrator/robots_policy.py` | [Site crawl](site-crawl/README.md) |
 | `orchestrator/sitemap_policy.py` | [Site crawl](site-crawl/README.md) |
 | `orchestrator/politeness.py` | [Site crawl](site-crawl/README.md) |
-| `orchestrator/crawl_jobs.py` | [Site crawl](site-crawl/README.md) |
-| `orchestrator/crawl_job_store.py` | [Site crawl](site-crawl/README.md) |
-| `docker-compose.crawl-jobs-test.yml` | [Site crawl](site-crawl/README.md) |
-| `scripts/test-crawl-jobs-compose.sh` | [Site crawl](site-crawl/README.md) |
 | `semantic-chunking-service/chunking` | [Chunking](chunking/README.md) |
 | `semantic-chunking-service/tests` | [Chunking](chunking/README.md) |
 | `semantic-chunking-service/Dockerfile` | [Chunking](chunking/README.md) |
@@ -53,7 +41,6 @@ Source path → owning capability. `KB-MAP` fails when a path that a `source_are
 | `orchestrator/app.py` | [Agent interface](agent-interface/README.md) |
 | `orchestrator/mcp_server.py` | [Agent interface](agent-interface/README.md) |
 | `orchestrator/models.py` | [Agent interface](agent-interface/README.md) |
-| `orchestrator/structured_models.py` | [Agent interface](agent-interface/README.md) |
 | `orchestrator/outcome_codes.py` | [Agent interface](agent-interface/README.md) |
 | `orchestrator/observability.py` | [Agent interface](agent-interface/README.md) |
 | `orchestrator/resource_policy.py` | [Agent interface](agent-interface/README.md) |

@@ -7,7 +7,7 @@ The language of Thorondor: the words its users, its documentation and its code s
 ### Search
 
 **Sub-query**:
-One query that the planner forms from the caller's query and that discovery sends to the sources that are free for it.
+One query that discovery sends to the sources that are free for it.
 _Avoid_: search term (a word of the query), expanded query
 
 **Discovery**:
@@ -24,7 +24,7 @@ _Avoid_: pause (the short gap after every request), suspension (the rest that Se
 
 **Browser backup**:
 The source that opens the result page of DuckDuckGo in a real browser when the other sources bring too few URLs.
-_Avoid_: fallback (what replaces a failed planner, chunker or reranker), browser search
+_Avoid_: fallback (what replaces a failed chunker or reranker), browser search
 
 **Engine**:
 One public search provider that SearXNG queries.
@@ -130,42 +130,10 @@ _Avoid_: captcha (one kind of challenge), block
 A page that holds scripts and almost no text, because the content appears only when the scripts run.
 _Avoid_: blank page, SPA
 
-**Structured format**:
-A kind of structured output that a request names: `links`, `tables`, `json_ld` or `json_schema`.
-_Avoid_: structured profile, profile (a set of search limits)
-
-**Schema extraction**:
-Filling a caller's schema with values from a page, proposed by a language model and accepted only with exact evidence.
-_Avoid_: model extraction, JSON mode
-
-**Page cache**:
-The optional store of fetched pages that only known-URL fetches use.
-_Avoid_: corpus, index, crawl cache
-
-**Stale window**:
-The time after a stored page stops being fresh in which a request may still ask to get it while it is refreshed.
-_Avoid_: grace period, retention (the time until the stored page is deleted)
-
-**Removal record**:
-A stored `404` or `410` answer that shows that a page is gone.
-_Avoid_: tombstone (the code also uses it for an expired crawl job)
-
-**Page change**:
-The result of comparing a fetched page with its stored version: new, same, changed or removed.
-_Avoid_: diff (the list of lines that differ), update
-
-**Target watch**:
-A check of one element of a page for a move from one declared state to another. It runs only when a caller asks.
-_Avoid_: monitor, alert, subscription
-
-**Baseline**:
-The last state in which the target of a watch was found, and with which the next check compares.
-_Avoid_: snapshot (the robots rules kept for a site), history
-
 ### Site map and crawl
 
 **Site crawler**:
-Thorondor while it maps or crawls a site, crawl jobs included. It says who it is and obeys the robots rules of the site.
+Thorondor while it maps or crawls a site. It says who it is and obeys the robots rules of the site.
 _Avoid_: bot, crawler alone (Crawl4AI, the service that opens every page)
 
 **Site map**:
@@ -190,7 +158,7 @@ _Avoid_: canonical URL (a claim that a page makes about itself)
 
 **Crawl scope**:
 The set of URLs that a site map or crawl may fetch: by default those in the origin and directory of the effective URL.
-_Avoid_: job scope (the label that separates the jobs of callers), domain filter
+_Avoid_: domain filter
 
 **Admitted**:
 Accepted for fetching after the scope, address and robots checks. A URL that is not admitted is filtered.
@@ -206,29 +174,7 @@ _Avoid_: rate limit (the refusal of callers when all slots are in use), throttli
 
 **Cooldown**:
 The longer pause of one host after it answered 403 or 429.
-_Avoid_: backoff (the wait before a crawl job repeats an attempt), ban
-
-### Crawl jobs
-
-**Crawl job**:
-A crawl that is stored and runs in the background, so that a caller can poll it, read partial results, cancel it and find it again after a restart.
-_Avoid_: task, asynchronous crawl
-
-**Job scope**:
-The label that separates the crawl jobs of different callers. It does not authenticate a caller.
-_Avoid_: tenant, user, crawl scope (the URLs a crawl may fetch)
-
-**Idempotency claim**:
-The hold that a create request takes on its idempotency key inside a job scope. It lasts until the job expires.
-_Avoid_: lock, deduplication (two URLs or documents that are the same)
-
-**Attempt**:
-One run of a crawl job from its seed. A retry and a restart each start a new attempt.
-_Avoid_: retry (only the attempts after the first)
-
-**Expired job**:
-A finished job whose results are deleted and whose record remains for a short time to say so.
-_Avoid_: tombstone (the code also uses it for a removal record)
+_Avoid_: ban
 
 ### Chunking
 
@@ -292,7 +238,7 @@ _Avoid_: canonical URL (what a page declares about itself), effective URL (the f
 
 **Deduplication key**:
 The normalized form of a URL that decides whether two URLs are the same page of a site crawl.
-_Avoid_: cache key (the key of a stored page), normalized URL (the form that search merges by)
+_Avoid_: normalized URL (the form that search merges by)
 
 **Declared canonical URL**:
 The address that a page names as its canonical one. It is information about the page and is never followed.
@@ -326,7 +272,7 @@ _Avoid_: egress proxy (the forward proxy in `ssrf-proxy/`), MCP server alone, br
 
 **Request ID**:
 The value that joins the log lines of every service that worked on one request.
-_Avoid_: trace ID, correlation ID, job ID (the name of a crawl job)
+_Avoid_: trace ID, correlation ID
 
 ### Results and errors
 
@@ -461,7 +407,7 @@ The Compose services that `docker-compose.yml` starts without a profile: the orc
 _Avoid_: core stack, default stack (for the services without model servers)
 
 **Model server**:
-The program that answers embedding, rerank or chat requests over HTTP. Thorondor calls it and never contains its model.
+The program that answers embedding or rerank requests over HTTP. Thorondor calls it and never contains its model.
 _Avoid_: provider, inference container (for a server of any origin)
 
 **Bundled model servers**:

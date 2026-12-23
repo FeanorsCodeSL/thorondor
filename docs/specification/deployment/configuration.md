@@ -12,7 +12,7 @@ Every environment variable: its name, default, reader, validation and what a bla
 ## Rules
 
 - Every key of `.env.example` stays present, with an optional one left blank. No Compose file uses a fallback such as `${NAME:-value}`; the release guard rejects one.
-- Compose itself stops only for a missing key it reads as `${NAME?}`: `LLM_ENDPOINT`, `LLM_MODEL`, `LLM_API_KEY`, `DOMAIN_BLOCKLIST`, `DOMAIN_ALLOWLIST`, `SEARXNG_API_KEY`, `CRAWL4AI_API_KEY`, `CHUNKER_API_KEY`, `RERANKER_API_KEY` and `EMBEDDING_API_KEY`. For any other missing key Compose prints a warning and passes a blank value. That value stops Compose only where the table of [Compose-only keys](#read-by-compose-only) says so, so a `docker compose config` that exits `0` does not prove that the configuration is complete.
+- Compose itself stops only for a missing key it reads as `${NAME?}`: `DOMAIN_BLOCKLIST`, `DOMAIN_ALLOWLIST`, `SEARXNG_API_KEY`, `CRAWL4AI_API_KEY`, `CHUNKER_API_KEY`, `RERANKER_API_KEY` and `EMBEDDING_API_KEY`. For any other missing key Compose prints a warning and passes a blank value. That value stops Compose only where the table of [Compose-only keys](#read-by-compose-only) says so, so a `docker compose config` that exits `0` does not prove that the configuration is complete.
 - In a `Blank` column, `error` means that the process stops with `RuntimeError`. A value outside its validation stops the process too, and a number that does not parse raises `ValueError`.
 - `bool` accepts `1`, `true`, `yes`, `on`, `0`, `false`, `no` and `off` in any letter case. `list` is comma-separated.
 - The dashboard edits a copy of the same templates; the [configurator](../configurator/README.md) describes which fields it shows. `thorondor_cli/templates/` holds copies that the release guard compares with the three templates.
@@ -33,7 +33,7 @@ The process reads these variables from its environment; the defaults are those o
 | `CRAWL4AI_API_KEY` | blank | Bearer token sent to `CRAWL4AI_URL`; Compose also gives it to the `crawl4ai` service as `CRAWL4AI_API_TOKEN` | none | No `Authorization` header; [generated](secrets.md) by the deploy scripts |
 | `CHUNKER_API_KEY` | blank | Bearer token sent to `CHUNKER_URL`; the bundled chunking service does not check it | none | No `Authorization` header |
 
-### Reranker and chat model
+### Reranker
 
 [Model servers](model-servers.md) describes the endpoints and [search](../search/README.md) the use of the scores.
 
@@ -45,9 +45,6 @@ The process reads these variables from its environment; the defaults are those o
 | `RERANKER_API_KEY` | blank | Bearer token sent to the reranker | none | No `Authorization` header |
 | `RERANKER_BATCH_SIZE` | `32` | Passages in one rerank request | int, at least 1 | error |
 | `RERANKER_TIMEOUT_S` | `30` | Deadline of the rerank stage and of each rerank request | int, at least 1 | error |
-| `LLM_ENDPOINT` | blank | Base URL of an OpenAI-compatible chat server for query planning and `json_schema` extraction | none | Both features are off unless `LLM_ENDPOINT` and `LLM_MODEL` are set |
-| `LLM_MODEL` | blank | Model name in the chat request | none | As `LLM_ENDPOINT` |
-| `LLM_API_KEY` | blank | Bearer token sent to the chat server | none | No `Authorization` header |
 
 ### Search
 
@@ -55,15 +52,14 @@ The process reads these variables from its environment; the defaults are those o
 
 | Variable | Default | Purpose | Validation | Blank |
 |---|---|---|---|---|
-| `DISCOVERY_OPEN_SOURCES` | `mwmbl` | Program interfaces that every sub-query asks, by their SearXNG engine name; [Sources](../search/discovery-and-engines.md#sources) | list, lower-cased | None is asked |
-| `DISCOVERY_ENGINES` | `duckduckgo,yahoo,seznam` | Search engines of which every sub-query asks at most two, by their SearXNG engine name | list, lower-cased | None is asked |
+| `DISCOVERY_OPEN_SOURCES` | `mwmbl` | Program interfaces that every query asks, by their SearXNG engine name; [Sources](../search/discovery-and-engines.md#sources) | list, lower-cased | None is asked |
+| `DISCOVERY_ENGINES` | `duckduckgo,yahoo,seznam` | Search engines of which every query asks at most two, by their SearXNG engine name | list, lower-cased | None is asked |
 | `DISCOVERY_ENGINE_PAUSE_S` | `10` | Shortest pause between two requests to one engine of `DISCOVERY_ENGINES`; up to 4 seconds are added at random | float, at least 0 | error |
 | `DISCOVERY_REST_S` | `3600,21600,86400` | Seconds that a source rests after its first, second and every further refusal in a row; the last value repeats | list of floats, each above 0 | error |
-| `DISCOVERY_STATE_PATH` | `/var/lib/thorondor/discovery-state.sqlite3` | SQLite file with the pauses and rests of the sources, in the `thorondor-page-cache` volume; its folder is created | none | error |
+| `DISCOVERY_STATE_PATH` | `/var/lib/thorondor/discovery-state.sqlite3` | SQLite file with the pauses and rests of the sources, in the `thorondor-state` volume; its folder is created | none | error |
 | `DISCOVERY_BROWSER_BACKUP_ENABLED` | `true` | Opens the result page of DuckDuckGo in the browser of Crawl4AI when the other sources bring too few URLs; [Browser backup](../search/browser-backup.md) | bool | error |
-| `DEFAULT_TOKEN_BUDGET` | `4000` | Token budget of a search without a budget or a profile | int | error |
+| `DEFAULT_TOKEN_BUDGET` | `4000` | Token budget of a search without a budget or a profile | int, 1 to 16000 | error |
 | `MAX_URLS` | `6` | Pages read by a search without a count or a profile | int, 1 to 20 | error |
-| `MAX_SUBQUERIES` | `3` | Sub-queries of one search | int, 1 to 8 | error |
 | `RELEVANCE_SCORE_FLOOR` | `0.0` | After a successful rerank only passages with a score above this value stay; `0.0` drops scores of zero and below | float | error |
 | `EVIDENCE_QUALITY_ENABLED` | `false` | Turns on the evidence-quality gate | bool | error |
 | `DOMAIN_BLOCKLIST` | blank | Domains the operator blocks | list, lower-cased | No blocked domain |
@@ -81,9 +77,10 @@ The process reads these variables from its environment; the defaults are those o
 
 ### Page cleaning
 
+The cleaner always uses `trafilatura`.
+
 | Variable | Default | Purpose | Validation | Blank |
 |---|---|---|---|---|
-| `MARKDOWN_EXTRACTOR` | `trafilatura` | Library that cleans a page | `trafilatura` | error |
 | `MARKDOWN_EXTRACTOR_FAVOR_RECALL` | `true` | Trafilatura option `favor_recall` | bool | error |
 | `MARKDOWN_EXTRACTOR_INCLUDE_COMMENTS` | `false` | Trafilatura option `include_comments` | bool | error |
 | `MARKDOWN_EXTRACTOR_INCLUDE_TABLES` | `true` | Trafilatura option `include_tables` | bool | error |
@@ -98,8 +95,8 @@ The process reads these variables from its environment; the defaults are those o
 | `CRAWL_PER_HOST_CONCURRENCY` | `3` | Pages requested at once from one host | int, at least 1 | error |
 | `CRAWL_PAGE_TIMEOUT_S` | `15` | Longest time the browser may take for one page; [Crawl4AI](upstream-components.md#crawl4ai) caps it at 60 seconds | int, at least 1 | error |
 | `CRAWL_TIMEOUT_S` | `25` | Deadline of all pages that one call requests together, the wait for a slot included | int, at least 2 | error |
-| `CRAWL_RESPECT_ROBOTS_TXT` | `true` | Sent to Crawl4AI as `check_robots_txt` with every request of a site map, crawl or crawl job. It does not affect a [requested page](../page-fetch/crawl4ai-client.md#identities) | bool | error |
-| `CRAWLER_USER_AGENT` | `ThorondorBot/1.0 (+https://github.com/FeanorsCodeSL/thorondor)` | User agent sent to Crawl4AI with every request of a site map, crawl or crawl job | One line with an `http` or `https` contact URL | error |
+| `CRAWL_RESPECT_ROBOTS_TXT` | `true` | Sent to Crawl4AI as `check_robots_txt` with every request of a site map or crawl. It does not affect a [requested page](../page-fetch/crawl4ai-client.md#identities) | bool | error |
+| `CRAWLER_USER_AGENT` | `ThorondorBot/1.0 (+https://github.com/FeanorsCodeSL/thorondor)` | User agent sent to Crawl4AI with every request of a site map or crawl | One line with an `http` or `https` contact URL | error |
 | `CRAWLER_ROBOTS_USER_AGENT` | `ThorondorBot` | Token matched against `robots.txt` groups | `[A-Za-z][A-Za-z0-9._-]*`, contained in `CRAWLER_USER_AGENT` | error |
 
 ### Request limits
@@ -110,24 +107,24 @@ The process reads these variables from its environment; the defaults are those o
 |---|---|---|---|---|
 | `MAX_REQUEST_BODY_BYTES` | `32768` | Largest REST or MCP request body | int, at least 1 | error |
 | `MAX_RESPONSE_BODY_BYTES` | `2097152` | Largest REST or MCP response body | int, at least 1 | error |
-| `MAX_CONTENT_BYTES` | `262144` | Largest content that a fetch, crawl or crawl job returns for one page: Markdown, and raw HTML when it was requested | int, 1 to `MAX_RESPONSE_BODY_BYTES` | error |
+| `MAX_CONTENT_BYTES` | `262144` | Largest content that a fetch or crawl returns for one page: Markdown, and raw HTML when it was requested | int, 1 to `MAX_RESPONSE_BODY_BYTES` | error |
 | `MAX_CRAWL_RESPONSE_BYTES` | `40000000` | Largest Crawl4AI answer read for one page | int, at least 1 | error |
 | `SEARCH_ROUTE_DEADLINE_S` | `150` | Deadline of a whole search | float, above 0 | error |
 | `FETCH_ROUTE_DEADLINE_S` | `60` | Deadline of a whole fetch | float, above 0 | error |
 | `MAP_ROUTE_DEADLINE_S` | `90` | Deadline of a whole site map | float, above 0 | error |
 | `SITE_CRAWL_ROUTE_DEADLINE_S` | `120` | Deadline of a whole synchronous crawl | float, above 0 | error |
-| `DISCOVERY_TIMEOUT_S` | `30` | Deadline of query planning, and of all steps of discovery together | float, above 0 | error |
+| `DISCOVERY_TIMEOUT_S` | `30` | Deadline of all steps of discovery together | float, above 0 | error |
 | `CHUNK_TIMEOUT_S` | `45` | Deadline of the chunking stage; pages that were split before it are kept | float, above 0 | error |
 | `CHUNK_CONCURRENCY` | `4` | Chunk requests at once, in the whole process | int, at least 1 | error |
 | `MAX_INFLIGHT_SEARCHES` | `4` | Searches at once, in the whole process | int, at least 1 | error |
 | `MAX_INFLIGHT_FETCHES` | `8` | Fetches at once | int, at least 1 | error |
 | `MAX_INFLIGHT_MAPS` | `4` | Site maps at once | int, at least 1 | error |
 | `MAX_INFLIGHT_CRAWLS` | `2` | Synchronous crawls at once | int, at least 1 | error |
-| `ADMISSION_WAIT_S` | `30` | Longest wait of a search, fetch, site map, crawl or job API request for a free slot, before a refusal | float, at least 0 | error |
+| `ADMISSION_WAIT_S` | `30` | Longest wait of a search, fetch, site map or crawl request for a free slot, before a refusal | float, at least 0 | error |
 | `ADMISSION_RETRY_AFTER_S` | `1` | `Retry-After` value of a refusal | int, at least 1 | error |
-| `MAX_INTERNAL_FANOUT` | `20` | Cap on the internal requests one call fans out to | int, at least the largest of `MAX_URLS`, `MAX_SUBQUERIES`, `CRAWL_CONCURRENCY`, `CHUNK_CONCURRENCY` and every `SEARCH_PROFILE_*_MAX_URLS` | error |
+| `MAX_INTERNAL_FANOUT` | `20` | Cap on the internal requests one call fans out to | int, at least the largest of `MAX_URLS`, `CRAWL_CONCURRENCY`, `CHUNK_CONCURRENCY` and every `SEARCH_PROFILE_*_MAX_URLS` | error |
 
-- Keep `SEARCH_ROUTE_DEADLINE_S` at or above the sum of `DISCOVERY_TIMEOUT_S`, `CRAWL_TIMEOUT_S`, `CHUNK_TIMEOUT_S` and `RERANKER_TIMEOUT_S`, which its default covers. With `LLM_ENDPOINT` and `LLM_MODEL` set, query planning takes up to a further `DISCOVERY_TIMEOUT_S` before discovery: raise the value to cover that too.
+- Keep `SEARCH_ROUTE_DEADLINE_S` at or above the sum of `DISCOVERY_TIMEOUT_S`, `CRAWL_TIMEOUT_S`, `CHUNK_TIMEOUT_S` and `RERANKER_TIMEOUT_S`, which its default covers.
 - The [stdio proxy](../agent-interface/stdio-routes.md#wait-for-an-answer) reads the four route deadlines, `ADMISSION_WAIT_S` and `MAX_RESPONSE_BODY_BYTES` from its own environment. Give a proxy on another machine the changed values too.
 
 ### Site map and crawl
@@ -144,42 +141,6 @@ The process reads these variables from its environment; the defaults are those o
 | `MAX_SITEMAP_BYTES` | `262144` | Largest sitemap document read | int, 1 to `MAX_CONTENT_BYTES` | error |
 | `MAX_SITEMAP_ENTRIES` | `500` | Entries read from one sitemap document | int, 1 to 500 | error |
 | `MAX_SITEMAP_DOCUMENTS` | `16` | Sitemap documents read by one call | int, 1 to `MAX_INTERNAL_FANOUT` | error |
-
-### Page cache and diffs
-
-[Page fetch](../page-fetch/README.md) describes the behavior. Both databases live in the `thorondor-page-cache` volume, mounted at `/var/lib/thorondor`.
-
-| Variable | Default | Purpose | Validation | Blank |
-|---|---|---|---|---|
-| `PAGE_CACHE_ENABLED` | `false` | Turns on the page cache | bool | error |
-| `PAGE_CACHE_PATH` | `/var/lib/thorondor/page-cache.sqlite3` | SQLite file of the page cache | none | error |
-| `PAGE_CACHE_TTL_S` | `300` | Time a record is fresh | int, at least 1 | error |
-| `PAGE_CACHE_STALE_S` | `900` | Extra time a stale record may be served to a request that allows it | int, at least 0 | error |
-| `PAGE_CACHE_RETENTION_S` | `604800` | Time a record is kept | int, at least `PAGE_CACHE_TTL_S` plus `PAGE_CACHE_STALE_S` | error |
-| `PAGE_CACHE_RAW_HTML_ENABLED` | `false` | Allows raw HTML in the cache | bool | error |
-| `PAGE_DIFF_MAX_INPUT_LINES` | `2000` | Lines per version a detailed diff accepts | int, at least 1 | error |
-| `PAGE_DIFF_MAX_OPERATIONS` | `1000000` | Old lines times new lines a detailed diff accepts | int, at least 1 | error |
-| `PAGE_DIFF_MAX_OUTPUT_LINES` | `24` | Lines a diff returns per list | int, 1 to 24 | error |
-
-### Crawl jobs
-
-[Site crawl](../site-crawl/README.md) describes the behavior.
-
-| Variable | Default | Purpose | Validation | Blank |
-|---|---|---|---|---|
-| `CRAWL_JOBS_ENABLED` | `false` | Turns on durable crawl jobs | bool | error |
-| `CRAWL_JOB_PATH` | `/var/lib/thorondor/crawl-jobs.sqlite3` | SQLite file of the jobs | none | error |
-| `CRAWL_SYNC_MAX_PAGES` | `10` | Page count advertised as `synchronous_max_pages`; it limits nothing | int, 1 to 20 | error |
-| `CRAWL_JOB_RETENTION_S` | `86400` | Time a finished job keeps its results | int, at least 1 | error |
-| `CRAWL_JOB_EXPIRED_TOMBSTONE_S` | `3600` | Time an expired job is still reported as expired | int, at least 1 | error |
-| `CRAWL_JOB_MAX_ATTEMPTS` | `3` | Attempts of one job | int, 1 to 5 | error |
-| `CRAWL_JOB_RETRY_BASE_S` | `1` | First retry delay; it doubles per attempt, up to 30 seconds | float, 0 to 60 | error |
-| `CRAWL_JOB_ATTEMPT_DEADLINE_S` | `600` | Deadline of one attempt | float, 1 to 3600 | error |
-| `CRAWL_JOB_MAX_RECORDS` | `100` | Jobs the database holds | int, 1 to 10000 | error |
-| `CRAWL_JOB_RAW_HTML_ENABLED` | `false` | Allows raw HTML in job results | bool | error |
-| `CRAWL_JOB_MAX_INFLIGHT_REQUESTS` | `16` | Job API requests at once | int, 1 to 128 | error |
-| `CRAWL_JOB_RESULT_PAGE_MAX_ITEMS` | `10` | Items in one result page | int, 1 to 20 | error |
-| `CRAWL_JOB_RESULT_PAGE_MAX_BYTES` | `524288` | Bytes in one result page | int, 1 to half of `MAX_RESPONSE_BODY_BYTES` | error |
 
 ### MCP transport
 

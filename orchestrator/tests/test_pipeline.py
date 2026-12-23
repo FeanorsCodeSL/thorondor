@@ -23,6 +23,7 @@ from orchestrator.models import (
 from orchestrator.pipeline import SearchDependencyUnavailable, run_search
 from orchestrator.prefilter import CandidatePrefilterImpl
 from orchestrator.resource_policy import ResourcePolicy
+from orchestrator.source_schedule import Reservation, Source
 from orchestrator.tests.crawl4ai_stub import (
     NEVER,
     StubbedCrawl4ai,
@@ -97,50 +98,19 @@ class _OutcomeDiscovery(fakes.FakeDiscovery):
         )
 
 
-class _ManyPlanner:
-    async def plan(self, query: str) -> list[str]:
-        return [f"q{index}" for index in range(50)]
-
-
-def test_shared_fanout_caps_subqueries_and_selected_urls():
-    discovery = _CountingDiscovery()
+def test_shared_fanout_caps_selected_urls():
+    discovery = _StaticDiscovery([f"https://{index}.test/article" for index in range(10)])
     extractor = _RecordingExtractor()
     deps = fakes.deps(
-        planner=_ManyPlanner(),
         discovery=discovery,
         extractor=extractor,
-        max_subqueries=8,
         resource_policy=ResourcePolicy(max_internal_fanout=2),
     )
 
-    anyio.run(run_search, SearchRequest(query="x", max_urls=20), deps)
+    resp = anyio.run(run_search, SearchRequest(query="x", max_urls=20), deps)
 
-    assert discovery.queries == ["q0", "q1"]
+    assert resp.stats.sub_queries == ["x"]
     assert len(extractor.attempted_urls) == 2
-
-
-def test_planner_stage_timeout_falls_back_to_original_query_and_cancels_work():
-    cancelled = asyncio.Event()
-    discovery = _CountingDiscovery()
-
-    class BlockingPlanner:
-        async def plan(self, _query):
-            try:
-                await asyncio.Event().wait()
-            finally:
-                cancelled.set()
-
-    deps = fakes.deps(
-        planner=BlockingPlanner(),
-        discovery=discovery,
-        resource_policy=ResourcePolicy(discovery_stage_deadline_s=0.01),
-    )
-
-    response = anyio.run(run_search, SearchRequest(query="x"), deps)
-
-    assert response.passages
-    assert discovery.queries == ["x"]
-    assert cancelled.is_set()
 
 
 def test_discovery_stage_timeout_is_attributed_and_cancels_work():
@@ -269,11 +239,6 @@ def test_rerank_stage_timeout_uses_position_fallback_and_cancels_work():
     assert response.stats.reranked is False
     assert response.passages[0].score_components[0].name == "position_fallback"
     assert cancelled.is_set()
-
-
-class _LongUnicodePlanner:
-    async def plan(self, query: str) -> list[str]:
-        return ["界" * 500]
 
 
 class _SinglePageExtractor:
@@ -486,7 +451,6 @@ def test_partial_extractor_and_chunker_are_network_free_modes():
 
 def test_fakes_cover_all_protocol_seams_for_down_empty_partial_modes():
     expected = {
-        "planner": (fakes.DownPlanner, fakes.EmptyPlanner, fakes.PartialPlanner),
         "discovery": (fakes.DownDiscovery, fakes.EmptyDiscovery, fakes.PartialDiscovery),
         "selector": (fakes.DownSelector, fakes.EmptySelector, fakes.FakeSelector),
         "extractor": (fakes.DownExtractor, fakes.EmptyExtractor, fakes.PartialExtractor),
@@ -527,14 +491,20 @@ def test_partial_engine_failure_returns_results_as_degraded():
     ]
 
 
-class _TwoQueryPlanner:
-    async def plan(self, query: str) -> list[str]:
-        return ["working query", "failed query"]
+class _TwoStepSchedule(fakes.FakeSourceSchedule):
+    def __init__(self):
+        self.sources = (
+            Source("engine-a", "engine", pause_s=0),
+            Source("engine-b", "engine", pause_s=0),
+        )
+
+    async def reserve(self, names, _wait_s):
+        return Reservation("step", (names[0],)) if names else None
 
 
-class _PartiallyUnavailableDiscovery(fakes.FakeDiscovery):
+class _SecondStepUnavailableDiscovery(fakes.FakeDiscovery):
     async def search(self, subquery: str, sources, freshness: str | None = None):
-        if subquery == "failed query":
+        if "engine-b" in sources:
             raise DiscoveryUnavailable("transport timeout")
         return DiscoveryOutcome(
             [
@@ -554,18 +524,21 @@ class _PartiallyUnavailableDiscovery(fakes.FakeDiscovery):
         )
 
 
-def test_partial_subquery_failure_keeps_results_and_reports_attempts_and_engines():
+def test_partial_discovery_step_failure_keeps_results_and_reports_attempts_and_engines():
     resp = anyio.run(
         run_search,
         SearchRequest(query="x"),
-        fakes.deps(planner=_TwoQueryPlanner(), discovery=_PartiallyUnavailableDiscovery()),
+        fakes.deps(
+            source_schedule=_TwoStepSchedule(),
+            discovery=_SecondStepUnavailableDiscovery(),
+        ),
     )
 
     assert resp.passages
     assert resp.stats.discovery_status == "degraded"
     assert [(item.query, item.status, item.result_count) for item in resp.stats.subquery_diagnostics] == [
-        ("working query", "ok", 1),
-        ("failed query", "failed", 0),
+        ("x", "ok", 1),
+        ("x", "failed", 0),
     ]
     assert [(item.engine, item.contribution_count) for item in resp.stats.engine_contributions] == [
         ("engine-a", 1),
@@ -574,7 +547,7 @@ def test_partial_subquery_failure_keeps_results_and_reports_attempts_and_engines
     diagnostic = next(item for item in resp.stats.url_diagnostics if item.selected)
     assert diagnostic.engines == ["engine-a", "engine-b"]
     assert diagnostic.positions == [1, 3]
-    assert diagnostic.contributing_subqueries == ["working query"]
+    assert diagnostic.contributing_subqueries == ["x"]
     assert diagnostic.contribution_count == 2
     assert diagnostic.independent_subquery_count == 1
     assert diagnostic.best_upstream_score == diagnostic.discovery_score == 0.9
@@ -665,36 +638,31 @@ def test_freshness_passed_to_discovery():
     assert discovery.freshness_seen == ["week"]
 
 
-def test_custom_planner_called_when_decompose_true():
-    planner = fakes.FakePlanner()
-    anyio.run(run_search, SearchRequest(query="x", decompose=True), fakes.deps(planner=planner))
-    assert planner.called is True
-
-
-def test_planner_output_is_capped_before_discovery():
+def test_search_runs_original_query_directly():
     discovery = _CountingDiscovery()
 
     resp = anyio.run(
         run_search,
-        SearchRequest(query="x"),
-        fakes.deps(planner=_ManyPlanner(), discovery=discovery),
+        SearchRequest(query="direct query"),
+        fakes.deps(discovery=discovery),
     )
 
-    assert discovery.queries == ["q0", "q1", "q2"]
-    assert resp.stats.sub_queries == ["q0", "q1", "q2"]
+    assert discovery.queries == ["direct query"]
+    assert resp.stats.sub_queries == ["direct query"]
 
 
-def test_valid_non_ascii_subquery_is_not_truncated_by_utf8_bytes():
+def test_valid_non_ascii_query_is_not_truncated_by_utf8_bytes():
     discovery = _CountingDiscovery()
+    query = "界" * 500
 
     resp = anyio.run(
         run_search,
-        SearchRequest(query="x"),
-        fakes.deps(planner=_LongUnicodePlanner(), discovery=discovery),
+        SearchRequest(query=query),
+        fakes.deps(discovery=discovery),
     )
 
-    assert discovery.queries == ["界" * 500]
-    assert resp.stats.sub_queries == ["界" * 500]
+    assert discovery.queries == [query]
+    assert resp.stats.sub_queries == [query]
 
 
 def test_partial_crawl_and_dedup_counts_are_reported():
