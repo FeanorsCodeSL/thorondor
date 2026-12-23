@@ -15,7 +15,7 @@ Which chunks of the read pages survive, and in which order. Read this page befor
 
 ## Pre-filter score
 
-The score is the share of the query's terms in the chunk's text, plus `0.35` times their share in the page title, plus a small bonus for an early position. `stats.prefilter_strategy` is `lexical-source-preserving@1`. Terms are formed as in [URL selection](url-selection.md#limits); without a term, the position in the page decides.
+The score is the share of the query's terms in the chunk's text, plus `0.35` times their share in the page title, plus a small bonus for an early position. `stats.prefilter_strategy` is `lexical-source-preserving@1`. Both the query and each chunk are tokenized with `lexical_terms` in `orchestrator/text_tokens.py`, following the rules in [URL selection](url-selection.md#limits); without a term, the position in the page decides.
 
 ## Reranker answers
 

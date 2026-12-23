@@ -42,6 +42,7 @@ Three rules hold throughout:
 | The result page that the browser opens, and what is read from it | `orchestrator/clients/browser_discovery.py` |
 | When two URLs are the same, or which copy wins | `orchestrator/normalize.py`, `orchestrator/merge.py` |
 | Which URLs are read | `orchestrator/selection.py` |
+| Unicode/CJK lexical terms and token spans | `orchestrator/text_tokens.py` |
 | The text that is cited | `orchestrator/markdown_cleaner.py`, `orchestrator/page_html.py` |
 | When two pages are the same | `orchestrator/content_dedup.py` |
 | Citation metadata | `orchestrator/evidence_metadata.py` |
@@ -61,10 +62,10 @@ The tests are in `orchestrator/tests/`. They replace every service with a fake f
 | [Query planning](query-planning.md) | `orchestrator/clients/planner.py`, `orchestrator/pipeline.py` | `test_planner.py`, `test_pipeline.py` |
 | [Discovery and engines](discovery-and-engines.md) | `orchestrator/discovery_stage.py`, `orchestrator/source_schedule.py`, `orchestrator/clients/searxng_client.py`, `orchestrator/merge.py`, `orchestrator/normalize.py`, `searxng/` | `test_discovery_stage.py`, `test_source_schedule.py`, `test_discovery_configuration.py`, `test_searxng_client.py`, `test_merge.py`, `test_upstream_contracts.py` |
 | [Browser backup](browser-backup.md) | `orchestrator/clients/browser_discovery.py`, `orchestrator/discovery_stage.py`, `orchestrator/source_schedule.py` | `test_browser_discovery.py`, `test_browser_backup.py`, `test_discovery_configuration.py` |
-| [URL selection](url-selection.md) | `orchestrator/selection.py` | `test_selection.py`, `test_pipeline.py` |
+| [URL selection](url-selection.md) | `orchestrator/selection.py`, `orchestrator/text_tokens.py` | `test_selection.py`, `test_text_tokens.py`, `test_pipeline.py` |
 | [Cleaning and deduplication](cleaning-and-deduplication.md) | `orchestrator/markdown_cleaner.py`, `orchestrator/page_html.py`, `orchestrator/content_dedup.py` | `test_page_text.py`, `test_markdown_cleaner.py`, `test_content_dedup.py` |
 | [Citation metadata](citation-metadata.md) | `orchestrator/evidence_metadata.py` | `test_evidence_metadata.py` |
-| [Passage selection and reranking](passage-selection-and-reranking.md) | `orchestrator/prefilter.py`, `orchestrator/clients/reranker_client.py`, `orchestrator/evidence_quality.py` | `test_prefilter.py`, `test_reranker_client.py`, `test_evidence_quality.py` |
+| [Passage selection and reranking](passage-selection-and-reranking.md) | `orchestrator/prefilter.py`, `orchestrator/text_tokens.py`, `orchestrator/clients/reranker_client.py`, `orchestrator/evidence_quality.py` | `test_prefilter.py`, `test_text_tokens.py`, `test_reranker_client.py`, `test_evidence_quality.py` |
 | [Response assembly](response-assembly.md) | `orchestrator/assembly.py`, `orchestrator/pipeline.py` | `test_assembly.py`, `test_pipeline.py` |
 | [Evidence identity](evidence-identity.md) | `orchestrator/clients/chunker_client.py`, `orchestrator/url_identity.py` | `test_chunker_client.py`, `test_url_identity.py`, `test_models.py` |
 | [Degraded modes](degraded-modes.md) | `orchestrator/pipeline.py`, `orchestrator/discovery_stage.py`, `orchestrator/clients/` | `test_pipeline.py`, `test_discovery_stage.py`, `test_chunk_stage.py`, `test_chunker_client.py`, `test_reranker_client.py` |
@@ -94,6 +95,7 @@ A test without a path is in `orchestrator/tests/test_pipeline.py`.
 | Weak chunks do not fill the answer | Search for something no page answers | `test_relevance_floor_returns_fewer_passages_instead_of_padding_weak_chunks` |
 | A request cannot widen the operator's domain list | Set `ALLOWLIST_ONLY` and name another domain | `test_operator_allowlist_only_intersects_request_domains` |
 | Simultaneous searches keep their own statistics | Run two searches at once | `test_concurrent_searches_keep_fetch_and_reranker_stats_request_owned` |
+| Multilingual and CJK queries prefer matching URLs and chunks over equal-score unrelated candidates | Run URL selection and >50-candidate pre-filtering across CJK, Kana, Hangul, Cyrillic, Arabic and accented Latin queries | `test_selection_ranks_multilingual_matching_url_above_equal_score_unrelated` in `orchestrator/tests/test_selection.py`, `test_prefilter_retains_multilingual_matching_chunk_above_fifty_candidates` in `orchestrator/tests/test_prefilter.py` |
 | A search does not use the page cache | Enable the cache and search | `test_default_search_never_accesses_page_cache` in `orchestrator/tests/test_page_cache.py` |
 
 ## Surface

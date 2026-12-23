@@ -1,12 +1,12 @@
 """Pure URL selection policy."""
 import math
-import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Protocol
 
 from .models import SearchRequest
 from .normalize import canonical_host, host_for
+from .text_tokens import lexical_terms
 from .types import DiscoveryResult
 
 Candidate = tuple[DiscoveryResult, str, float]
@@ -45,15 +45,11 @@ def _matches_host(host: str, pattern: str) -> bool:
     return host == pattern or host.endswith(f".{pattern}")
 
 
-def _tokens(value: str) -> set[str]:
-    return {token for token in re.findall(r"[a-z0-9]+", value.lower()) if len(token) > 1}
-
-
 def _lexical_score(query: str | None, result: DiscoveryResult) -> float:
-    query_terms = _tokens(query or "")
+    query_terms = lexical_terms(query or "")
     if not query_terms:
         return 0.0
-    haystack_terms = _tokens(f"{result.title} {result.snippet} {result.url}")
+    haystack_terms = lexical_terms(f"{result.title} {result.snippet} {result.url}")
     if not haystack_terms:
         return 0.0
     return len(query_terms & haystack_terms) / len(query_terms)
