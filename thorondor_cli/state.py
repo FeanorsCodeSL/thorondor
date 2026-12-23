@@ -8,7 +8,7 @@ from typing import Literal
 from urllib.parse import urlsplit, urlunsplit
 
 from .envfile import ENV_TEMPLATE, LLAMACPP_TEMPLATE, read_env, seed_from_example, write_env
-from .project import missing_project_paths
+from .project import missing_project_paths, record_managed_file
 from .secret import generate_crawl4ai_api_key, generate_searxng_secret
 
 Mode = Literal["byo", "bundled-models", "llamacpp"]
@@ -362,8 +362,12 @@ def host_endpoints_overlay_text(*, host_rewritten: bool) -> str:
 
 
 def write_host_endpoints_overlay(project_dir: str | Path, *, host_rewritten: bool) -> Path:
-    target = Path(project_dir).expanduser().resolve() / HOST_ENDPOINTS_OVERLAY
+    root = Path(project_dir).expanduser().resolve()
+    target = root / HOST_ENDPOINTS_OVERLAY
+    existed = target.exists()
     target.write_text(host_endpoints_overlay_text(host_rewritten=host_rewritten), encoding="utf-8")
+    if not existed:
+        record_managed_file(root, HOST_ENDPOINTS_OVERLAY)
     return target
 
 
@@ -396,7 +400,9 @@ class MissingLlamaCppModelsError(ValueError):
 def persist_env_changes(project_dir: str | Path, answers: ConfigAnswers) -> Draft:
     root = Path(project_dir).expanduser().resolve()
     template = seed_from_example(template_name=ENV_TEMPLATE, project_dir=root)
-    existing = read_env(root / ".env")
+    env_path = root / ".env"
+    env_existed = env_path.exists()
+    existing = read_env(env_path)
     values = build_env_values(answers, existing=existing)
     llamacpp_values: dict[str, str] | None = None
     if answers.mode == "llamacpp":
@@ -405,17 +411,23 @@ def persist_env_changes(project_dir: str | Path, answers: ConfigAnswers) -> Draf
         if missing:
             raise MissingLlamaCppModelsError(missing)
     write_env(
-        root / ".env",
+        env_path,
         values,
         template_values=template,
         preserve_existing_nonblank=("SEARXNG_SECRET", "CRAWL4AI_API_KEY"),
     )
+    if not env_existed:
+        record_managed_file(root, ".env")
     if answers.mode == "llamacpp":
+        llamacpp_env_path = root / ".env.llamacpp"
+        llamacpp_env_existed = llamacpp_env_path.exists()
         write_env(
-            root / ".env.llamacpp",
+            llamacpp_env_path,
             llamacpp_values or {},
             template_values=seed_from_example(template_name=LLAMACPP_TEMPLATE, project_dir=root),
         )
+        if not llamacpp_env_existed:
+            record_managed_file(root, ".env.llamacpp")
     overlays = compose_overlays(values)
     if HOST_ENDPOINTS_OVERLAY in overlays:
         write_host_endpoints_overlay(

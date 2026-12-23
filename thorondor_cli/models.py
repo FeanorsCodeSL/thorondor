@@ -15,6 +15,8 @@ from pathlib import Path
 
 import httpx
 
+from .project import record_managed_file
+
 DEFAULT_LLAMACPP_EMBEDDING_URL = (
     "https://huggingface.co/gpustack/bge-m3-GGUF/resolve/"
     "2d48f1737679ad900d5c26c5aad5410e9c70fdca/bge-m3-Q8_0.gguf"
@@ -171,10 +173,12 @@ def ensure_llamacpp_models(
     client: httpx.Client | None = None,
 ) -> list[str]:
     """Download any missing GGUF files. Returns the list of filenames fetched."""
+    root = Path(project_dir).expanduser().resolve()
     callback = progress or _default_progress
     downloaded: list[str] = []
-    for model in _llamacpp_models(project_dir, llamacpp_values):
+    for model in _llamacpp_models(root, llamacpp_values):
         was_present = model.present
+        existed = model.target.exists()
         if not model.url:
             if was_present:
                 continue
@@ -192,6 +196,8 @@ def ensure_llamacpp_models(
             expected_sha256=model.sha256,
         )
         if not was_present:
+            if not existed:
+                record_managed_file(root, f"models/{model.filename}")
             downloaded.append(model.filename)
     return downloaded
 
