@@ -22,7 +22,7 @@ The cleaned Markdown is final here: the comparison of duplicates, evidence offse
 - `noscript` elements are removed. They hold what a browser without scripts would show, such as "JavaScript is disabled", and the page was rendered with scripts.
 - A class name with a bracket, a parenthesis or a colon is removed. It describes the look of an element, and trafilatura can mistake a part of it, such as `sidebar`, for the name of a menu.
 - An element with `data-as="p"` becomes a paragraph.
-- A `code` element outside a `pre` is made plain text on one line, because trafilatura moves the words that are marked inside it, such as a placeholder in a command, behind the sentence or drops them. It is a code block instead when it has `br` elements, or when it has several lines and does not stand in a paragraph with other text. Code with several lines in a table, and code that stands alone in a `div`, are left as they are.
+- A `code` element outside a `pre` is made plain text on one line, because trafilatura moves the words that are marked inside it, such as a placeholder in a command, behind the sentence or drops them. It is a code block instead when it has `br` elements, or when it has several lines and does not stand in a paragraph with other text. Code with several lines in a table is left as it is, and so is code on one line in a `div` that has no text of its own.
 - Each `pre` element is replaced, with the boxes that hold nothing else, by a paragraph with a marker. Its text is kept aside and [written back](#code-blocks) after the extraction. A `figure`, `fieldset` or `label` further out becomes a `div`, because trafilatura drops those elements.
 
 ## Code blocks
