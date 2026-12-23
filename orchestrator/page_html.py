@@ -11,7 +11,7 @@ from lxml.html import HtmlElement, HTMLParser, document_fromstring
 CODE_CONTROLS = frozenset({"button", "input", "nav", "script", "select", "style", "svg"})
 CODE_ROWS = frozenset({"div", "li", "p", "tr"})
 CODE_ROW_CLASS = re.compile(r"(?:^|[\s_-])(?:line|row)(?:\s|$)")
-CODE_FRAMES = ("div", "figure", "fieldset", "label")
+CODE_FRAMES = ("div", "code", "figure", "fieldset", "label")
 INLINE_ELEMENTS = frozenset({"a", "b", "em", "i", "mark", "span", "strong"})
 NAMES = ("class", "id")
 STYLE_RULE_MARKS = frozenset("[](:")
@@ -39,6 +39,8 @@ BESIDES_THE_TEXT = (
     "svg",
     "template",
 )
+_BLOCK_AROUND = etree.XPath("boolean(ancestor::pre)")
+_TABLE_AROUND = etree.XPath("boolean(ancestor::table)")
 _READER_COMMENTS = etree.XPath(
     ".//*[@id='comments' or @id='disqus_thread'"
     " or contains(concat(' ', normalize-space(@class), ' '), ' comments ')"
@@ -159,17 +161,43 @@ def _frame_of(block: HtmlElement) -> HtmlElement:
     return frame
 
 
-def _join_lines_of_inline_code(root: HtmlElement) -> None:
-    for code in root.iter("code"):
-        if (
-            "\n" in code.text_content()
-            and next(code.iterancestors("pre"), None) is None
-            and _has_text_besides(code.getparent(), code)
-        ):
-            for element in code.iter(etree.Element):
-                element.text = (element.text or "").replace("\n", " ")
-                if element is not code:
-                    element.tail = (element.tail or "").replace("\n", " ")
+def _stands_in_a_sentence(code: HtmlElement) -> bool:
+    part = code
+    beside_text = False
+    for parent in code.iterancestors():
+        beside_text = beside_text or _has_text_besides(parent, part)
+        if parent.tag not in INLINE_ELEMENTS:
+            return parent.tag == "p" and beside_text
+        part = parent
+    return False
+
+
+def _stands_alone_in_a_box(code: HtmlElement) -> bool:
+    box = next((parent for parent in code.iterancestors() if parent.tag not in INLINE_ELEMENTS), None)
+    if box is None or box.tag != "div":
+        return False
+    return not "".join([box.text or "", *(child.tail or "" for child in box)]).strip()
+
+
+def _write_on_one_line(code: HtmlElement) -> None:
+    text = " ".join(code.text_content().split("\n"))
+    names, tail = dict(code.attrib), code.tail
+    code.clear()
+    code.attrib.update(names)
+    code.text, code.tail = text, tail
+
+
+def _separate_blocks_from_inline_code(root: HtmlElement) -> None:
+    for code in list(root.iter("code")):
+        if _BLOCK_AROUND(code) or code.find(".//pre") is not None:
+            continue
+        has_lines = code.find(".//br") is not None or (
+            "\n" in code.text_content().strip() and not _stands_in_a_sentence(code)
+        )
+        if has_lines and not _TABLE_AROUND(code):
+            code.tag = "pre"
+        elif not has_lines and not _stands_alone_in_a_box(code):
+            _write_on_one_line(code)
 
 
 class PageHtml:
@@ -190,7 +218,7 @@ class PageHtml:
             _keep_only_plain_names(element)
             if element.get("data-as") == "p":
                 element.tag = "p"
-        _join_lines_of_inline_code(self._root)
+        _separate_blocks_from_inline_code(self._root)
 
     def _put_mark(self, block: HtmlElement) -> None:
         code = _code_text(block)

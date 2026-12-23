@@ -222,13 +222,64 @@ def test_equal_blocks_of_code_all_arrive():
     assert _markdown_of(f"<article>{RIVER}{blocks}</article>").count(CODE) == 5
 
 
-def test_inline_code_over_two_lines_stays_in_its_sentence():
-    sentence = "Without another default, <code>CREATE\n  TABLE</code> makes an InnoDB table."
+@pytest.mark.parametrize(
+    "code",
+    (
+        "<code>CREATE\n  TABLE</code>",
+        "<a href='/create'><code class='literal'>CREATE\n  <em>TABLE</em></code></a>",
+    ),
+    ids=("plain", "in a link"),
+)
+def test_inline_code_over_two_lines_stays_in_its_sentence(code):
+    sentence = f"Without another default, {code} makes an InnoDB table."
 
     markdown = _markdown_of(f"<article>{RIVER}<p>{sentence}</p></article>")
 
     assert "```" not in markdown
-    assert "Without another default, `CREATE" in markdown
+    line = next(line for line in markdown.split("\n") if "Without another default" in line)
+    assert "CREATE" in line and "TABLE" in line and line.endswith("makes an InnoDB table.")
+
+
+@pytest.mark.parametrize(
+    "body",
+    (
+        "<p>Run {code} to go back.</p>",
+        "<ul><li>Run {code} to go back.</li></ul>",
+        "<dl><dt>Back</dt><dd>Run {code} to go back.</dd></dl>",
+        "<div>Run {code} to go back.</div>",
+    ),
+    ids=("paragraph", "list", "definition", "box"),
+)
+def test_words_marked_inside_inline_code_stay_in_their_place(body):
+    code = "<code>zfs rollback <em>snapshot</em> <b>-r</b></code>"
+
+    markdown = _markdown_of(f"<article>{RIVER}{body.format(code=code)}{RIVER}</article>")
+
+    assert "`zfs rollback snapshot -r` to go back." in markdown
+
+
+def test_code_to_embed_a_player_is_not_added_to_the_text():
+    embed = "<b><code><b>&lt;</b>iframe src='https://example.test/player'<b>&gt;</b></code></b>"
+    box = f"<div class='tool'><label>Embed</label>{embed}</div>"
+
+    assert "iframe" not in _markdown_of(f"<article>{RIVER}{box}{RIVER}</article>")
+
+
+@pytest.mark.parametrize(
+    "sample",
+    (
+        f"<div class='sample'><code>{CODE}</code><div class='editor'>Open the editor</div></div>",
+        f"<div class='tabs'>Python<code><pre>{CODE}</pre></code></div>",
+        f"<p>Run this: <code>{CODE.replace(chr(10), '<br>')}</code></p>",
+    ),
+    ids=("beside an editor", "around a block", "line breaks in a paragraph"),
+)
+def test_a_program_in_a_code_element_keeps_its_lines(sample):
+    markdown = _markdown_of(f"<article>{RIVER}{sample}{RIVER}</article>")
+
+    lines = [line.rstrip() for line in markdown.split("\n")]
+    start = next(number for number, line in enumerate(lines) if line.endswith(ROWS[0]))
+    assert [line for line in lines[start:start + 5] if line][1:3] == [ROWS[1], ROWS[3]]
 
 
 def test_a_text_file_is_returned_as_it_is():

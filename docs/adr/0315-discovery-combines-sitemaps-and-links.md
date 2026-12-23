@@ -4,6 +4,6 @@ A sitemap can miss pages that are linked, and links can miss pages that only the
 
 An address that the crawl scope refuses gets its record after the last page was fetched. Recorded at once, such addresses used up `max_discovered_urls`: the sitemap of `nginx.org` lists every page with `http`, and a map of its documentation over `https` ended at the first page.
 
-Sitemaps may use a third of the time of an operation. Without that limit, a crawl of a part of `kubernetes.io` spent its 120 seconds on 17 slow sitemaps and returned nothing.
+After a third of the time of an operation no further sitemap is started. Without that limit, a crawl of a part of `kubernetes.io`, whose index lists 17 slow sitemaps, reached its deadline of 120 seconds and returned nothing.
 
 Governs [Site crawl](../specification/site-crawl/README.md), [Site map](../specification/site-crawl/site-map.md), [Sitemaps](../specification/site-crawl/sitemaps.md) and `orchestrator/site_pipeline.py`.

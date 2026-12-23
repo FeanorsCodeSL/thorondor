@@ -21,17 +21,18 @@ The cleaned Markdown is final here: the comparison of duplicates, evidence offse
 
 - `noscript` elements are removed. They hold what a browser without scripts would show, such as "JavaScript is disabled", and the page was rendered with scripts.
 - A class name with a bracket, a parenthesis or a colon is removed. It describes the look of an element, and trafilatura can mistake a part of it, such as `sidebar`, for the name of a menu.
-- An element with `data-as="p"` becomes a paragraph, and line breaks in code inside a sentence become spaces.
+- An element with `data-as="p"` becomes a paragraph.
+- A `code` element outside a `pre` is made plain text on one line, because trafilatura moves the words that are marked inside it, such as a placeholder in a command, behind the sentence or drops them. It is a code block instead when it has `br` elements, or when it has several lines and does not stand in a paragraph with other text. Code with several lines in a table, and code that stands alone in a `div`, are left as they are.
 - Each `pre` element is replaced, with the boxes that hold nothing else, by a paragraph with a marker. Its text is kept aside and [written back](#code-blocks) after the extraction. A `figure`, `fieldset` or `label` further out becomes a `div`, because trafilatura drops those elements.
 
 ## Code blocks
 
-- The text of a block is what a reader can select. Buttons, menus and elements with `aria-hidden="true"` or the style `user-select: none`, such as line numbers and prompts, are left out.
+- Buttons, menus, elements with `aria-hidden="true"` and elements with `user-select: none` in their `style` attribute, such as line numbers, are left out. A part that only a stylesheet makes unselectable stays, for example the `$` before a command on some pages.
 - `br`, and each row made of a `div`, `p`, `li` or `tr` element, of an element with `data-line` or of one with a class such as `line`, `code-line` or `code_row`, becomes a line. An element inside a colored word is no row.
 - The language comes from `data-language`, `data-lang` or a class that starts with `language-` or `lang-`.
 - Each block is written as a fenced block with an empty line around it, also inside a list or a quote and when it has one line. The fence is longer than any run of backticks in the code. Inside a table, the code is written on one line of its cell.
 - When a marker is missing from the result, trafilatura dropped the section around it, often because of its name, such as `cookies` or `related-objects`. The page is read again without the class and ID of the elements around the missing blocks, except in reader comments. That result is used when it is longer.
-- A page that is nothing but one `pre` element is a text file and is returned as it is.
+- A page that is nothing but one `pre` element is a text file. Its text is returned without the white space around it and otherwise unchanged.
 
 ## Second attempt
 
@@ -53,7 +54,7 @@ trafilatura looks for the main part of a page by class and ID, and can take a sm
 - `MARKDOWN_EXTRACTOR` accepts only `trafilatura`; another value stops the orchestrator at startup. The `MARKDOWN_EXTRACTOR_*` variables choose recall, comments and tables. [Deployment](../deployment/README.md) owns their defaults.
 - No rule is specific to one site.
 - trafilatura's option `deduplicate` stays off. It remembers paragraphs for the whole process and drops them from a page that is read again.
-- trafilatura still drops some code blocks, mostly in tabs and folded examples. A hint that a page shows while the pointer is over a word stays in the code when it is part of the `pre` element.
+- trafilatura still drops some code blocks, mostly in tabs and folded examples. A hint that a page shows while the pointer is over a word stays in the code when it is part of the `pre` element. A page that holds hidden copies of its examples can show them twice.
 - Two pages with the same opening and different bodies are both kept. A canonical URL that a page declares neither joins nor separates pages.
 
 ## Decision
