@@ -87,6 +87,9 @@ class Page:
     evidence_metadata: DocumentMetadata | None = None
 
 
+REQUESTED_PAGE_SETTLE_S = 1.0
+
+
 class FetchIdentity(str, Enum):
     REQUESTED_PAGE = "requested_page"
     SITE_CRAWLER = "site_crawler"

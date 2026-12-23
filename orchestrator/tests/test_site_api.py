@@ -696,3 +696,14 @@ def test_search_reads_the_normal_page_of_a_deleted_question():
     assert crawl4ai.addresses == [QUESTION_API, QUESTION_URL]
     assert response.stats.fetch_outcomes[0].retrieval_method == "crawl4ai_browser"
     assert [citation.url for citation in response.citations] == [QUESTION_URL]
+
+
+def test_a_machine_readable_address_is_read_without_a_wait():
+    crawl4ai = stubbed_sites()
+
+    outcomes = _fetch(crawl4ai, [QUESTION_URL], replace(ALLOWED, settle_s=1.0))
+
+    assert [outcome.retrieval_method for outcome in outcomes] == ["site_api"]
+    assert crawl4ai.payloads
+    for payload in crawl4ai.payloads:
+        assert "delay_before_return_html" not in payload["crawler_config"]["params"]

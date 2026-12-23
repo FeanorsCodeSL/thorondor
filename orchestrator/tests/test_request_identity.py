@@ -126,6 +126,39 @@ def test_fetch_opens_its_pages_like_a_browser(respects_robots, page_cache):
     assert crawl4ai.urls_by_identity() == {BROWSER: FOUND_PAGES}
 
 
+def _waits(crawl4ai: StubbedCrawl4ai) -> set[float | None]:
+    return {
+        payload["crawler_config"]["params"].get("delay_before_return_html")
+        for payload in crawl4ai.payloads
+    }
+
+
+@pytest.mark.parametrize(
+    ("run", "request_model"),
+    (
+        (run_search, SearchRequest(query="article")),
+        (run_fetch, FetchRequest(urls=FOUND_PAGES)),
+    ),
+    ids=("search", "fetch"),
+)
+def test_a_requested_page_gets_a_second_to_add_its_text(run, request_model):
+    crawl4ai = StubbedCrawl4ai()
+
+    anyio.run(run, request_model, _deps(crawl4ai))
+
+    assert crawl4ai.urls_by_identity() == {BROWSER: FOUND_PAGES}
+    assert _waits(crawl4ai) == {1.0}
+
+
+@each_site_operation
+def test_site_operation_reads_a_page_when_it_has_loaded(site_operation):
+    crawl4ai = _site()
+
+    anyio.run(site_operation, _deps(crawl4ai))
+
+    assert _waits(crawl4ai) == {None}
+
+
 def test_refresh_of_a_stored_page_in_the_background_opens_it_like_a_browser(tmp_path):
     crawl4ai = StubbedCrawl4ai()
     deps = _deps(

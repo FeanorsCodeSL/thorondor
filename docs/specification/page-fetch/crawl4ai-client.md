@@ -17,7 +17,7 @@ The caller of `fetch` passes `FetchOptions` from `orchestrator/types.py`. Its fi
 - With `check_robots_txt` `true`, Crawl4AI refuses a page that `robots.txt` forbids before it opens it, and the outcome is `robots_refused`. Site map and site crawl also apply the robots rules themselves, as [Robots policy](../site-crawl/robots-policy.md) describes.
 - Thorondor makes up and rotates no user agent, and uses no proxy pool. A fetch request has no field for headers, cookies, a user agent or a script, so a caller cannot add one.
 
-The other two fields of `FetchOptions` are optional. `settle_s` is sent as `delay_before_return_html`: the seconds that Crawl4AI waits after the page has loaded and before it reads it. Only the browser backup sets it. `allow_site_api` permits the [machine-readable addresses](#machine-readable-addresses), and is `false` by default.
+The other two fields of `FetchOptions` are optional. `settle_s` is sent as `delay_before_return_html`: the seconds that Crawl4AI waits after the page has loaded and before it reads it. It is `REQUESTED_PAGE_SETTLE_S`, one second, for the pages of a search and of a fetch, because some pages add their text only after they have loaded, and two seconds for the browser backup. A site map, a site crawl and a machine-readable address do not wait, so a page of a crawl can lack such text. `allow_site_api` permits the [machine-readable addresses](#machine-readable-addresses), and is `false` by default.
 
 ## Browser session
 

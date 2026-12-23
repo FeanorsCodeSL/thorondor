@@ -35,7 +35,13 @@ from .schema_extraction import apply_schema_extraction
 from .structured_extraction import extract_structured
 from .structured_models import StructuredExtraction, StructuredValidationFailure
 from .target_watch import evaluate_watch, resolve_target
-from .types import FetchIdentity, FetchOptions, FetchStageOutcome, Page
+from .types import (
+    REQUESTED_PAGE_SETTLE_S,
+    FetchIdentity,
+    FetchOptions,
+    FetchStageOutcome,
+    Page,
+)
 
 if TYPE_CHECKING:
     from .pipeline import PipelineDeps
@@ -58,6 +64,7 @@ def _elapsed_ms(started: float) -> int:
 def _fetch_options(request: FetchRequest) -> FetchOptions:
     return FetchOptions(
         identity=FetchIdentity.REQUESTED_PAGE,
+        settle_s=REQUESTED_PAGE_SETTLE_S,
         allow_site_api=(
             "markdown" in request.capabilities
             and "raw_html" not in request.capabilities

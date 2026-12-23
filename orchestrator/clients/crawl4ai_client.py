@@ -451,7 +451,7 @@ class Crawl4aiExtractor:
             time_to_load_s / 2,
             time_to_load_s - MIN_TIME_TO_SEND_S - TIME_TO_RETURN_S,
         )
-        api_request = _PageRequest(request.url, deadline, request.options)
+        api_request = _PageRequest(request.url, deadline, replace(options, settle_s=None))
         try:
             async with asyncio.timeout_at(deadline):
                 while isinstance(step, SiteAddress):

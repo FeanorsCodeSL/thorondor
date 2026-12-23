@@ -61,6 +61,7 @@ from .resource_policy import ResourcePolicy, RouteDeadlineExceeded, RuntimeAdmis
 from .robots_policy import RobotsCache
 from .selection import SelectionDecision, domain_lists
 from .types import (
+    REQUESTED_PAGE_SETTLE_S,
     AssembledCitation,
     AssembledPassage,
     Chunk,
@@ -81,6 +82,7 @@ logger = logging.getLogger(__name__)
 SEARCH_FETCH_CAPABILITIES = frozenset({"markdown", "javascript", "links", "metadata"})
 SEARCH_FETCH_OPTIONS = FetchOptions(
     identity=FetchIdentity.REQUESTED_PAGE,
+    settle_s=REQUESTED_PAGE_SETTLE_S,
     allow_site_api=True,
 )
 RETRYABLE_FETCH_OUTCOMES = {
