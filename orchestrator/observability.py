@@ -88,6 +88,7 @@ class JsonFormatter(logging.Formatter):
             "evidence_quality_chunks_dropped",
             "evidence_items_omitted",
             "raw_markdown_omitted",
+            "batch_index",
             "reason",
             "sources",
             "started_at",

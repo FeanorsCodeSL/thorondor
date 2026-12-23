@@ -55,6 +55,7 @@ REQUIRED = [
     "RERANKER_PATH",
     "RERANKER_BATCH_SIZE",
     "RERANKER_TIMEOUT_S",
+    "RERANKER_STAGE_TIMEOUT_S",
     "RELEVANCE_SCORE_FLOOR",
     "EVIDENCE_QUALITY_ENABLED",
     "MAX_URLS",
@@ -136,6 +137,7 @@ def set_required_env(monkeypatch):
         "RERANKER_PATH": "/rerank",
         "RERANKER_BATCH_SIZE": "32",
         "RERANKER_TIMEOUT_S": "30",
+        "RERANKER_STAGE_TIMEOUT_S": "45",
         "RELEVANCE_SCORE_FLOOR": "0.0",
         "EVIDENCE_QUALITY_ENABLED": "false",
         "MAX_URLS": "6",
@@ -227,6 +229,7 @@ def test_domain_blocklist_parses_explicit_configuration(monkeypatch):
     monkeypatch.setenv("RERANKER_API_KEY", "secret")
     monkeypatch.setenv("RERANKER_BATCH_SIZE", "7")
     monkeypatch.setenv("RERANKER_TIMEOUT_S", "45")
+    monkeypatch.setenv("RERANKER_STAGE_TIMEOUT_S", "60")
     monkeypatch.setenv("RELEVANCE_SCORE_FLOOR", "0.25")
 
     settings = load_settings()
@@ -248,6 +251,7 @@ def test_domain_blocklist_parses_explicit_configuration(monkeypatch):
     assert settings.reranker_path == "/rerank"
     assert settings.reranker_batch_size == 7
     assert settings.reranker_timeout_s == 45
+    assert settings.reranker_stage_timeout_s == 60.0
     assert settings.relevance_score_floor == 0.25
     assert settings.evidence_quality_enabled is False
     assert settings.log_level == "INFO"
@@ -314,11 +318,13 @@ def test_shipped_search_route_deadline_covers_every_stage(monkeypatch, paths):
     settings = load_shipped_settings(monkeypatch, paths)
 
     assert settings.search_route_deadline_s == 150
+    assert settings.reranker_stage_timeout_s == 45.0
+    assert settings.reranker_stage_timeout_s == ResourcePolicy().rerank_stage_deadline_s
     assert settings.search_route_deadline_s >= (
         settings.discovery_timeout_s
         + settings.crawl_timeout_s
         + settings.chunk_timeout_s
-        + settings.reranker_timeout_s
+        + settings.reranker_stage_timeout_s
     )
 
 
@@ -370,7 +376,10 @@ def test_shipped_environment_keeps_the_time_limits_that_the_relay_assumes(
     assert getattr(settings, name) == getattr(ResourcePolicy(), name)
 
 
-@pytest.mark.parametrize("name", ["MAX_URLS", "RERANKER_PATH", "ALLOWLIST_ONLY"])
+@pytest.mark.parametrize(
+    "name",
+    ["MAX_URLS", "RERANKER_PATH", "RERANKER_STAGE_TIMEOUT_S", "ALLOWLIST_ONLY"],
+)
 def test_blank_required_var_raises(monkeypatch, name):
     set_required_env(monkeypatch)
     monkeypatch.setenv(name, "  ")
@@ -458,6 +467,7 @@ def test_compose_manifests_forward_resource_policy(path):
         "DISCOVERY_STATE_PATH",
         "DISCOVERY_BROWSER_BACKUP_ENABLED",
         "CHUNK_TIMEOUT_S",
+        "RERANKER_STAGE_TIMEOUT_S",
         "MAX_INFLIGHT_SEARCHES",
         "MAX_INFLIGHT_FETCHES",
         "MAX_INFLIGHT_MAPS",
@@ -492,6 +502,9 @@ def test_compose_manifests_use_thorondor_state_volume(path):
     [
         ("CRAWL_PAGE_TIMEOUT_S", "0", "(?i)crawl_page_timeout_s"),
         ("CRAWL_TIMEOUT_S", "1", "CRAWL_TIMEOUT_S"),
+        ("RERANKER_STAGE_TIMEOUT_S", "0", "RERANKER_STAGE_TIMEOUT_S"),
+        ("RERANKER_STAGE_TIMEOUT_S", "-1", "RERANKER_STAGE_TIMEOUT_S"),
+        ("RERANKER_STAGE_TIMEOUT_S", "29", "RERANKER_STAGE_TIMEOUT_S must be >= RERANKER_TIMEOUT_S"),
         ("MAX_CRAWL_RESPONSE_BYTES", "0", "(?i)max_crawl_response_bytes"),
         ("MAX_REQUEST_BODY_BYTES", "0", "max_request_body_bytes"),
         ("SEARCH_ROUTE_DEADLINE_S", "0", "search_route_deadline_s"),
@@ -528,6 +541,53 @@ def test_invalid_resource_policy_rejected(monkeypatch, name, value, match):
 
 
 @pytest.mark.parametrize(
+    "name",
+    [
+        "RERANKER_STAGE_TIMEOUT_S",
+        "RELEVANCE_SCORE_FLOOR",
+        "SEARCH_ROUTE_DEADLINE_S",
+        "FETCH_ROUTE_DEADLINE_S",
+        "MAP_ROUTE_DEADLINE_S",
+        "SITE_CRAWL_ROUTE_DEADLINE_S",
+        "DISCOVERY_TIMEOUT_S",
+        "DISCOVERY_ENGINE_PAUSE_S",
+        "DISCOVERY_REST_S",
+        "CHUNK_TIMEOUT_S",
+        "ADMISSION_WAIT_S",
+        "SITE_DEFAULT_DELAY_S",
+        "SITE_MAX_JITTER_S",
+    ],
+)
+@pytest.mark.parametrize("value", ["NaN", "inf", "-inf"])
+def test_non_finite_float_settings_are_rejected(monkeypatch, name, value):
+    set_required_env(monkeypatch)
+    monkeypatch.setenv(
+        name,
+        f"3600,{value},86400" if name == "DISCOVERY_REST_S" else value,
+    )
+
+    with pytest.raises(RuntimeError, match=name):
+        load_settings()
+
+
+def test_build_deps_wires_reranker_stage_timeout_into_policy_and_client(monkeypatch):
+    set_required_env(monkeypatch)
+    monkeypatch.setenv("RERANKER_TIMEOUT_S", "20")
+    monkeypatch.setenv("RERANKER_STAGE_TIMEOUT_S", "55.5")
+
+    settings = load_settings()
+    deps = build_deps_from_settings(settings)
+
+    try:
+        assert deps.resource_policy.rerank_stage_deadline_s == 55.5
+        assert deps.reranker.timeout_s == 20
+        assert deps.reranker.stage_timeout_s == 55.5
+        assert deps.reranker.enforces_stage_deadline is True
+    finally:
+        anyio.run(deps.aclose)
+
+
+@pytest.mark.parametrize(
     ("name", "value", "match"),
     [
         ("CRAWLER_USER_AGENT", "ThorondorBot/1.0", "contact URL"),
@@ -542,6 +602,53 @@ def test_invalid_crawler_identity_rejected(monkeypatch, name, value, match):
 
     with pytest.raises(RuntimeError, match=match):
         load_settings()
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "RERANKER_STAGE_TIMEOUT_S",
+        "RELEVANCE_SCORE_FLOOR",
+        "SEARCH_ROUTE_DEADLINE_S",
+        "FETCH_ROUTE_DEADLINE_S",
+        "MAP_ROUTE_DEADLINE_S",
+        "SITE_CRAWL_ROUTE_DEADLINE_S",
+        "DISCOVERY_TIMEOUT_S",
+        "DISCOVERY_ENGINE_PAUSE_S",
+        "DISCOVERY_REST_S",
+        "CHUNK_TIMEOUT_S",
+        "ADMISSION_WAIT_S",
+        "SITE_DEFAULT_DELAY_S",
+        "SITE_MAX_JITTER_S",
+    ],
+)
+@pytest.mark.parametrize("value", ["NaN", "inf", "-inf"])
+def test_non_finite_float_settings_are_rejected(monkeypatch, name, value):
+    set_required_env(monkeypatch)
+    monkeypatch.setenv(
+        name,
+        f"3600,{value},86400" if name == "DISCOVERY_REST_S" else value,
+    )
+
+    with pytest.raises(RuntimeError, match=name):
+        load_settings()
+
+
+def test_build_deps_wires_reranker_stage_timeout_into_policy_and_client(monkeypatch):
+    set_required_env(monkeypatch)
+    monkeypatch.setenv("RERANKER_TIMEOUT_S", "20")
+    monkeypatch.setenv("RERANKER_STAGE_TIMEOUT_S", "55.5")
+
+    settings = load_settings()
+    deps = build_deps_from_settings(settings)
+
+    try:
+        assert deps.resource_policy.rerank_stage_deadline_s == 55.5
+        assert deps.reranker.timeout_s == 20
+        assert deps.reranker.stage_timeout_s == 55.5
+        assert deps.reranker.enforces_stage_deadline is True
+    finally:
+        anyio.run(deps.aclose)
 
 
 def _template_values() -> dict[str, str]:

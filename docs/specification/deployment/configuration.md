@@ -13,7 +13,7 @@ Every environment variable: its name, default, reader, validation and what a bla
 
 - Every key of `.env.example` stays present, with an optional one left blank. No Compose file uses a fallback such as `${NAME:-value}`; the release guard rejects one.
 - Compose itself stops only for a missing key it reads as `${NAME?}`: `DOMAIN_BLOCKLIST`, `DOMAIN_ALLOWLIST`, `SEARXNG_API_KEY`, `CRAWL4AI_API_KEY`, `CHUNKER_API_KEY`, `RERANKER_API_KEY` and `EMBEDDING_API_KEY`. For any other missing key Compose prints a warning and passes a blank value. That value stops Compose only where the table of [Compose-only keys](#read-by-compose-only) says so, so a `docker compose config` that exits `0` does not prove that the configuration is complete.
-- In a `Blank` column, `error` means that the process stops with `RuntimeError`. A value outside its validation stops the process too, and a number that does not parse raises `ValueError`.
+- In a `Blank` column, `error` means that the process stops with `RuntimeError`. A value outside its validation stops the process too, every float setting of the orchestrator must be finite (`NaN`, `inf` and `-inf` raise `RuntimeError`), and a number that does not parse raises `ValueError`.
 - `bool` accepts `1`, `true`, `yes`, `on`, `0`, `false`, `no` and `off` in any letter case. `list` is comma-separated.
 - The dashboard edits a copy of the same templates; the [configurator](../configurator/README.md) describes which fields it shows. `thorondor_cli/templates/` holds copies that the release guard compares with the three templates.
 
@@ -44,7 +44,8 @@ The process reads these variables from its environment; the defaults are those o
 | `RERANKER_PATH` | `/rerank` | Path added to `RERANKER_ENDPOINT`; a missing leading `/` is added | none | error |
 | `RERANKER_API_KEY` | blank | Bearer token sent to the reranker | none | No `Authorization` header |
 | `RERANKER_BATCH_SIZE` | `32` | Passages in one rerank request | int, at least 1 | error |
-| `RERANKER_TIMEOUT_S` | `30` | Deadline of the rerank stage and of each rerank request | int, at least 1 | error |
+| `RERANKER_TIMEOUT_S` | `30` | Deadline of each rerank batch request | int, at least 1 | error |
+| `RERANKER_STAGE_TIMEOUT_S` | `45` | Authoritative deadline of the rerank stage across all batches; completed batches stay when a later batch expires | finite float, above 0, at least `RERANKER_TIMEOUT_S` | error |
 
 ### Search
 
@@ -124,7 +125,7 @@ The cleaner always uses `trafilatura`.
 | `ADMISSION_RETRY_AFTER_S` | `1` | `Retry-After` value of a refusal | int, at least 1 | error |
 | `MAX_INTERNAL_FANOUT` | `20` | Cap on the internal requests one call fans out to | int, at least the largest of `MAX_URLS`, `CRAWL_CONCURRENCY`, `CHUNK_CONCURRENCY` and every `SEARCH_PROFILE_*_MAX_URLS` | error |
 
-- Keep `SEARCH_ROUTE_DEADLINE_S` at or above the sum of `DISCOVERY_TIMEOUT_S`, `CRAWL_TIMEOUT_S`, `CHUNK_TIMEOUT_S` and `RERANKER_TIMEOUT_S`, which its default covers.
+- Keep `SEARCH_ROUTE_DEADLINE_S` at or above the sum of `DISCOVERY_TIMEOUT_S`, `CRAWL_TIMEOUT_S`, `CHUNK_TIMEOUT_S` and `RERANKER_STAGE_TIMEOUT_S`, which its default covers.
 - The [stdio proxy](../agent-interface/stdio-routes.md#wait-for-an-answer) reads the four route deadlines, `ADMISSION_WAIT_S` and `MAX_RESPONSE_BODY_BYTES` from its own environment. Give a proxy on another machine the changed values too.
 
 ### Site map and crawl

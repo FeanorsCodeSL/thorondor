@@ -38,7 +38,10 @@ def _int_env(name: str) -> int:
 
 
 def _float_env(name: str) -> float:
-    return float(_required(name))
+    value = float(_required(name))
+    if not math.isfinite(value):
+        raise RuntimeError(f"{name} must be a finite number")
+    return value
 
 
 def _bool_env(name: str) -> bool:
@@ -65,9 +68,12 @@ def _tuple_env(name: str) -> tuple[str, ...]:
 
 def _float_tuple_env(name: str) -> tuple[float, ...]:
     try:
-        return tuple(float(part) for part in _required(name).split(","))
+        values = tuple(float(part) for part in _required(name).split(","))
     except ValueError as exc:
         raise RuntimeError(f"{name} must be a list of numbers") from exc
+    if not all(math.isfinite(value) for value in values):
+        raise RuntimeError(f"{name} must contain only finite numbers")
+    return values
 
 
 def _ip_set_env(name: str) -> set[ipaddress.IPv4Address | ipaddress.IPv6Address]:
@@ -120,6 +126,7 @@ class Settings:
     reranker_path: str
     reranker_batch_size: int
     reranker_timeout_s: int
+    reranker_stage_timeout_s: float
     relevance_score_floor: float
     evidence_quality_enabled: bool
     max_urls: int
@@ -201,6 +208,17 @@ class Settings:
             raise RuntimeError("RERANKER_BATCH_SIZE must be >= 1")
         if self.reranker_timeout_s < 1:
             raise RuntimeError("RERANKER_TIMEOUT_S must be >= 1")
+        if (
+            not math.isfinite(self.reranker_stage_timeout_s)
+            or self.reranker_stage_timeout_s <= 0
+        ):
+            raise RuntimeError("RERANKER_STAGE_TIMEOUT_S must be a finite number > 0")
+        if self.reranker_stage_timeout_s < self.reranker_timeout_s:
+            raise RuntimeError(
+                "RERANKER_STAGE_TIMEOUT_S must be >= RERANKER_TIMEOUT_S"
+            )
+        if not math.isfinite(self.relevance_score_floor):
+            raise RuntimeError("RELEVANCE_SCORE_FLOOR must be a finite number")
         if not 1 <= self.default_token_budget <= MAX_TOKEN_BUDGET:
             raise RuntimeError(
                 f"DEFAULT_TOKEN_BUDGET must be between 1 and {MAX_TOKEN_BUDGET}"
@@ -221,7 +239,7 @@ class Settings:
                 site_crawl_route_deadline_s=self.site_crawl_route_deadline_s,
                 discovery_stage_deadline_s=self.discovery_timeout_s,
                 chunk_stage_deadline_s=self.chunk_timeout_s,
-                rerank_stage_deadline_s=self.reranker_timeout_s,
+                rerank_stage_deadline_s=self.reranker_stage_timeout_s,
                 max_inflight_searches=self.max_inflight_searches,
                 max_inflight_fetches=self.max_inflight_fetches,
                 max_inflight_maps=self.max_inflight_maps,
@@ -246,9 +264,12 @@ class Settings:
             )
 
     def _validate_site_limits(self) -> None:
-        if self.site_default_delay_s < 0:
+        if (
+            not math.isfinite(self.site_default_delay_s)
+            or self.site_default_delay_s < 0
+        ):
             raise RuntimeError("SITE_DEFAULT_DELAY_S must be >= 0")
-        if self.site_max_jitter_s < 0:
+        if not math.isfinite(self.site_max_jitter_s) or self.site_max_jitter_s < 0:
             raise RuntimeError("SITE_MAX_JITTER_S must be >= 0")
         if self.site_max_cooldown_s < 1:
             raise RuntimeError("SITE_MAX_COOLDOWN_S must be >= 1")
@@ -276,9 +297,14 @@ class Settings:
             )
 
     def _validate_discovery(self) -> None:
-        if not 0 <= self.discovery_engine_pause_s < math.inf:
+        if (
+            not math.isfinite(self.discovery_engine_pause_s)
+            or self.discovery_engine_pause_s < 0
+        ):
             raise RuntimeError("DISCOVERY_ENGINE_PAUSE_S must be a number >= 0")
-        if not all(0 < rest_s < math.inf for rest_s in self.discovery_rest_s):
+        if not all(
+            math.isfinite(rest_s) and rest_s > 0 for rest_s in self.discovery_rest_s
+        ):
             raise RuntimeError("DISCOVERY_REST_S must contain only numbers > 0")
 
     def __post_init__(self) -> None:
@@ -321,6 +347,7 @@ def load_settings() -> Settings:
         reranker_path=_required("RERANKER_PATH"),
         reranker_batch_size=_int_env("RERANKER_BATCH_SIZE"),
         reranker_timeout_s=_int_env("RERANKER_TIMEOUT_S"),
+        reranker_stage_timeout_s=_float_env("RERANKER_STAGE_TIMEOUT_S"),
         relevance_score_floor=_float_env("RELEVANCE_SCORE_FLOOR"),
         evidence_quality_enabled=_bool_env("EVIDENCE_QUALITY_ENABLED"),
         max_urls=_int_env("MAX_URLS"),

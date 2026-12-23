@@ -54,6 +54,18 @@ One line at `INFO` per request to the [search sources](../search/discovery-and-e
 
 One line at `WARNING` when the `/config` of SearXNG does not list a source that would be asked. Each name is reported once per process, in `sources`.
 
+## Event `reranker_batch_failed`
+
+One line at `WARNING` from `orchestrator.clients.reranker_client` whenever a reranker batch times out, fails over HTTP, returns invalid JSON or contains a missing or invalid score. External caller cancellation propagates without writing this event.
+
+| Field | Meaning |
+|---|---|
+| `event` | `reranker_batch_failed` |
+| `batch_index` | Zero-based index of the batch within the rerank call |
+| `reason` | Short failure category: `timeout`, `status_<code>`, `transport_error`, `http_error`, `invalid_json`, `malformed_response`, `empty_results`, `malformed_item`, `missing_score`, `invalid_score`, `invalid_index` or `no_usable_results` |
+
+The line holds no query text and no chunk text.
+
 ## Other lines of the orchestrator
 
 | Logger | Level | When |

@@ -488,8 +488,11 @@ async def _rerank_chunks(
     stats: SearchStats,
 ) -> list[ScoredChunk]:
     try:
-        async with asyncio.timeout(deps.resource_policy.rerank_stage_deadline_s):
+        if getattr(deps.reranker, "enforces_stage_deadline", False):
             result = await deps.reranker.rerank(req.query, chunks)
+        else:
+            async with asyncio.timeout(deps.resource_policy.rerank_stage_deadline_s):
+                result = await deps.reranker.rerank(req.query, chunks)
         if isinstance(result, RerankOutcome):
             outcome = result
         else:

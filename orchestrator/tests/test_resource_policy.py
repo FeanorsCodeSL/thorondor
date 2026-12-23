@@ -151,3 +151,10 @@ def test_map_route_deadline_cancels_fetch_and_releases_admission():
         assert deps.admission.active_maps == 0
 
     anyio.run(exercise)
+
+
+@pytest.mark.parametrize("bad_value", [float("nan"), float("inf"), float("-inf")])
+@pytest.mark.parametrize("field", ["rerank_stage_deadline_s", "admission_wait_s"])
+def test_resource_policy_rejects_non_finite_durations(field, bad_value):
+    with pytest.raises(ValueError, match=field):
+        _policy(**{field: bad_value})
