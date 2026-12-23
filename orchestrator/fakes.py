@@ -1,5 +1,9 @@
 """Deterministic fakes for orchestrator tests."""
 import asyncio
+from collections.abc import Sequence
+from typing import Any
+
+from lxml.html import document_fromstring
 
 from .assembly import ResultAssemblerImpl
 from .clients.chunker_client import ChunkerUnavailable
@@ -16,13 +20,16 @@ from .prefilter import CandidatePrefilterImpl
 from .resource_policy import ResourcePolicy, RuntimeAdmission
 from .robots_policy import RobotsCache
 from .selection import SelectionPolicyImpl
+from .source_schedule import Reservation, Source
 from .types import (
     AssembledCitation,
     AssembledPassage,
     Chunk,
+    ChunkOutcome,
     DiscoveryEngineFailure,
     DiscoveryOutcome,
     DiscoveryResult,
+    FetchOptions,
     FetchStageOutcome,
     Page,
     PrefilteredChunks,
@@ -37,8 +44,8 @@ FAKE_ARTICLE_URL = "https://a.test/article"
 FAKE_RERANKER_VERSION = "fake-reranker@1"
 
 
-def _fake_extract(html: str, **_kwargs) -> str:
-    return html
+def _fake_extract(html: str, **_kwargs: object) -> str:
+    return str(document_fromstring(html).text_content())
 
 
 async def _async_boundary() -> None:
@@ -46,7 +53,7 @@ async def _async_boundary() -> None:
 
 
 class FakePlanner:
-    def __init__(self):
+    def __init__(self) -> None:
         self.called = False
 
     async def plan(self, query: str) -> list[str]:
@@ -73,11 +80,46 @@ class DownPlanner:
         raise RuntimeError("planner down")
 
 
-class FakeDiscovery:
-    def __init__(self):
+class FakeSourceSchedule:
+    def __init__(self) -> None:
+        self.sources = (Source("fake", "open", pause_s=0),)
+
+    async def reserve(self, names: Sequence[str], _wait_s: float) -> Reservation | None:
+        await _async_boundary()
+        return Reservation("fake", tuple(names)) if names else None
+
+    async def release(
+        self,
+        _reservation: Reservation,
+        _failures: Sequence[DiscoveryEngineFailure] | None,
+    ) -> None:
+        await _async_boundary()
+
+    async def resting(self) -> dict[str, float]:
+        await _async_boundary()
+        return {}
+
+
+class _DiscoveryThatKnowsEverySource:
+    async def known_sources(
+        self,
+        names: Sequence[str],
+        _freshness: str | None = None,
+    ) -> tuple[str, ...]:
+        await _async_boundary()
+        return tuple(names)
+
+
+class FakeDiscovery(_DiscoveryThatKnowsEverySource):
+    def __init__(self) -> None:
         self.freshness_seen: list[str | None] = []
 
-    async def search(self, _subquery: str, freshness: str | None = None) -> DiscoveryOutcome:
+    async def search(
+        self,
+        _subquery: str,
+        _sources: Sequence[str],
+        freshness: str | None = None,
+    ) -> DiscoveryOutcome:
         await _async_boundary()
         self.freshness_seen.append(freshness)
         return DiscoveryOutcome(
@@ -89,14 +131,24 @@ class FakeDiscovery:
         )
 
 
-class EmptyDiscovery:
-    async def search(self, _subquery: str, _freshness: str | None = None) -> DiscoveryOutcome:
+class EmptyDiscovery(_DiscoveryThatKnowsEverySource):
+    async def search(
+        self,
+        _subquery: str,
+        _sources: Sequence[str],
+        _freshness: str | None = None,
+    ) -> DiscoveryOutcome:
         await _async_boundary()
         return DiscoveryOutcome([], [])
 
 
-class PartialDiscovery:
-    async def search(self, _subquery: str, _freshness: str | None = None) -> DiscoveryOutcome:
+class PartialDiscovery(_DiscoveryThatKnowsEverySource):
+    async def search(
+        self,
+        _subquery: str,
+        _sources: Sequence[str],
+        _freshness: str | None = None,
+    ) -> DiscoveryOutcome:
         await _async_boundary()
         return DiscoveryOutcome(
             [DiscoveryResult("A", FAKE_ARTICLE_URL, "snip", "fake", 0.9)],
@@ -104,8 +156,13 @@ class PartialDiscovery:
         )
 
 
-class DegradedDiscovery:
-    async def search(self, _subquery: str, _freshness: str | None = None) -> DiscoveryOutcome:
+class DegradedDiscovery(_DiscoveryThatKnowsEverySource):
+    async def search(
+        self,
+        _subquery: str,
+        _sources: Sequence[str],
+        _freshness: str | None = None,
+    ) -> DiscoveryOutcome:
         await _async_boundary()
         return DiscoveryOutcome(
             [DiscoveryResult("A", FAKE_ARTICLE_URL, "snip", "bing", 0.9)],
@@ -113,8 +170,13 @@ class DegradedDiscovery:
         )
 
 
-class UnavailableDiscovery:
-    async def search(self, _subquery: str, _freshness: str | None = None) -> DiscoveryOutcome:
+class UnavailableDiscovery(_DiscoveryThatKnowsEverySource):
+    async def search(
+        self,
+        _subquery: str,
+        _sources: Sequence[str],
+        _freshness: str | None = None,
+    ) -> DiscoveryOutcome:
         await _async_boundary()
         return DiscoveryOutcome(
             [],
@@ -122,14 +184,19 @@ class UnavailableDiscovery:
         )
 
 
-class DownDiscovery:
-    async def search(self, _subquery: str, _freshness: str | None = None) -> DiscoveryOutcome:
+class DownDiscovery(_DiscoveryThatKnowsEverySource):
+    async def search(
+        self,
+        _subquery: str,
+        _sources: Sequence[str],
+        _freshness: str | None = None,
+    ) -> DiscoveryOutcome:
         await _async_boundary()
         raise DiscoveryUnavailable("down")
 
 
 class FakeSelector:
-    def __init__(self, subset: list[DiscoveryResult] | None = None):
+    def __init__(self, subset: list[DiscoveryResult] | None = None) -> None:
         self.subset = subset
 
     def select(
@@ -178,7 +245,13 @@ class FakeExtractor:
         await _async_boundary()
         return [Page(url, url.split("//", 1)[-1], f"Markdown for {url}") for url in urls]
 
-    async def fetch(self, urls, _capabilities, _include_raw_html):
+    async def fetch(
+        self,
+        urls: list[str],
+        _capabilities: frozenset[str],
+        _include_raw_html: bool,
+        _options: FetchOptions,
+    ) -> list[FetchStageOutcome]:
         pages = await self.extract(urls)
         return [
             FetchStageOutcome(
@@ -243,34 +316,29 @@ def _chunk_page(page: Page, position: int) -> Chunk:
 
 
 class FakeChunker:
-    async def chunk(self, pages: list[Page]) -> list[Chunk]:
+    async def chunk(self, pages: list[Page]) -> ChunkOutcome:
         await _async_boundary()
-        return [
-            _chunk_page(page, index)
-            for page in pages
-            for index in [0]
-        ]
+        return ChunkOutcome([_chunk_page(page, 0) for page in pages])
 
 
 class EmptyChunker:
-    async def chunk(self, _pages: list[Page]) -> list[Chunk]:
+    async def chunk(self, pages: list[Page]) -> ChunkOutcome:
         await _async_boundary()
-        return []
+        return ChunkOutcome([], pages_unchunked=len(pages))
 
 
 class PartialChunker:
-    async def chunk(self, pages: list[Page]) -> list[Chunk]:
+    async def chunk(self, pages: list[Page]) -> ChunkOutcome:
         await _async_boundary()
         kept = pages[: max(1, len(pages) - 1)]
-        return [
-            _chunk_page(page, index)
-            for page in kept
-            for index in [0]
-        ]
+        return ChunkOutcome(
+            [_chunk_page(page, 0) for page in kept],
+            pages_unchunked=len(pages) - len(kept),
+        )
 
 
 class DownChunker:
-    async def chunk(self, _pages: list[Page]) -> list[Chunk]:
+    async def chunk(self, _pages: list[Page]) -> ChunkOutcome:
         await _async_boundary()
         raise ChunkerUnavailable("down")
 
@@ -416,11 +484,13 @@ class DownAssembler:
         raise RuntimeError("assembler down")
 
 
-def deps(**overrides) -> PipelineDeps:
+def deps(**overrides: Any) -> PipelineDeps:
     resource_policy = overrides.pop("resource_policy", ResourcePolicy())
     values = {
         "planner": FakePlanner(),
         "discovery": FakeDiscovery(),
+        "source_schedule": FakeSourceSchedule(),
+        "discovery_backup": None,
         "selector": SelectionPolicyImpl(),
         "extractor": FakeExtractor(),
         "structured_extractor": DisabledStructuredExtractor(),
@@ -431,7 +501,6 @@ def deps(**overrides) -> PipelineDeps:
             favor_recall=True,
             include_comments=False,
             include_tables=True,
-            deduplicate=True,
         ),
         "chunker": FakeChunker(),
         "candidate_prefilter": CandidatePrefilterImpl(),
@@ -466,7 +535,6 @@ def deps(**overrides) -> PipelineDeps:
         "max_sitemap_bytes": 262144,
         "max_sitemap_entries": 500,
         "max_sitemap_documents": 16,
-        "crawl_respect_robots_txt": True,
         "page_cache": DisabledPageCache(),
         "page_refresh": PageRefreshCoordinator(),
         "page_cache_ttl_s": 300,

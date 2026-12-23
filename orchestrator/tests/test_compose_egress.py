@@ -27,7 +27,8 @@ def _config() -> dict:
                 "read_only": True,
                 "cap_drop": ["ALL"],
                 "security_opt": ["no-new-privileges:true"],
-                "pids_limit": 512,
+                "pids_limit": 2048,
+                "mem_limit": "3221225472",
                 "tmpfs": [
                     "/tmp",
                     "/var/lib/redis:uid=999,gid=999,mode=0700",
@@ -107,11 +108,12 @@ def test_rejects_internal_url_escape_hatch():
     assert _validate(config) == ["crawl4ai must reject internal target URLs"]
 
 
-def test_rejects_external_proxy_environment_variables():
+@pytest.mark.parametrize("variable", ["HTTPS_PROXY", "CRAWL4AI_UPSTREAM_PROXY"])
+def test_rejects_external_proxy_environment_variables(variable):
     config = _config()
-    config["services"]["crawl4ai"]["environment"]["HTTPS_PROXY"] = "http://egress-proxy:8888"
+    config["services"]["crawl4ai"]["environment"][variable] = "http://egress-proxy:8888"
 
-    assert _validate(config) == ["crawl4ai must not define HTTPS_PROXY"]
+    assert _validate(config) == [f"crawl4ai must not define {variable}"]
 
 
 def test_requires_api_token_configuration():
@@ -142,7 +144,7 @@ def test_requires_digest_pinned_crawl4ai_image():
         ("read_only", False, "crawl4ai root filesystem must be read-only"),
         ("cap_drop", [], "crawl4ai must drop all Linux capabilities"),
         ("security_opt", [], "crawl4ai must disable privilege escalation"),
-        ("pids_limit", 0, "crawl4ai pids_limit must be 512"),
+        ("pids_limit", 512, "crawl4ai pids_limit must be 2048"),
         ("tmpfs", ["/tmp"], "crawl4ai must define every required writable tmpfs"),
     ],
 )
@@ -151,6 +153,16 @@ def test_requires_upstream_container_hardening(field, value, expected):
     config["services"]["crawl4ai"][field] = value
 
     assert _validate(config) == [expected]
+
+
+@pytest.mark.parametrize("value", [None, "0", "-1"], ids=("missing", "zero", "unlimited"))
+def test_requires_a_memory_limit(value):
+    config = _config()
+    config["services"]["crawl4ai"]["mem_limit"] = value
+    if value is None:
+        del config["services"]["crawl4ai"]["mem_limit"]
+
+    assert _validate(config) == ["crawl4ai must define a memory limit"]
 
 
 def test_rejects_redis_implementation_detail_healthcheck():

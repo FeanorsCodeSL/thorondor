@@ -24,6 +24,7 @@ FetchCapability = Literal[
     "document",
 ]
 StructuredFormat = Literal["links", "tables", "json_ld", "json_schema"]
+SearchTopic = Literal["general", "code", "science"]
 DEFAULT_FETCH_CAPABILITIES = ("markdown", "javascript", "links", "metadata")
 MAX_TARGET_SELECTOR_CHARS = 256
 MAX_TARGET_TEXT_CHARS = 1024
@@ -95,19 +96,18 @@ class TargetWatch(BaseModel):
         return self
 DEFAULT_MAX_REQUEST_BODY_BYTES = 32768
 DEFAULT_MAX_RESPONSE_BODY_BYTES = 2097152
-DEFAULT_SEARCH_ROUTE_DEADLINE_S = 120.0
+DEFAULT_SEARCH_ROUTE_DEADLINE_S = 150.0
 DEFAULT_FETCH_ROUTE_DEADLINE_S = 60.0
 DEFAULT_MAP_ROUTE_DEADLINE_S = 90.0
 DEFAULT_SITE_CRAWL_ROUTE_DEADLINE_S = 120.0
-DEFAULT_DISCOVERY_STAGE_DEADLINE_S = 20.0
-DEFAULT_CRAWL_STAGE_DEADLINE_S = 45.0
+DEFAULT_DISCOVERY_STAGE_DEADLINE_S = 30.0
 DEFAULT_CHUNK_STAGE_DEADLINE_S = 45.0
 DEFAULT_RERANK_STAGE_DEADLINE_S = 30.0
 DEFAULT_MAX_INFLIGHT_SEARCHES = 4
 DEFAULT_MAX_INFLIGHT_FETCHES = 8
 DEFAULT_MAX_INFLIGHT_MAPS = 4
 DEFAULT_MAX_INFLIGHT_CRAWLS = 2
-DEFAULT_ADMISSION_WAIT_S = 0.05
+DEFAULT_ADMISSION_WAIT_S = 30.0
 DEFAULT_ADMISSION_RETRY_AFTER_S = 1
 DEFAULT_MAX_INTERNAL_FANOUT = 20
 DEFAULT_MAX_CONTENT_BYTES = 262144
@@ -120,6 +120,8 @@ SEARCH_TOOL_DESCRIPTION = (
     "Search the live web and return source-cited evidence passages. Use for current or "
     "external information that requires verification. search_profile selects quick, "
     "research, or deep bounded search. decompose controls query expansion. "
+    "topic adds the sources of one field: code for programming questions, science for "
+    "scientific or encyclopedic ones; keep the default general for everything else. "
     "include_raw_markdown adds source Markdown when exact source context is needed."
 )
 FETCH_TOOL_DESCRIPTION = (

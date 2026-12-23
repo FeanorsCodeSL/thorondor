@@ -28,7 +28,7 @@ The [AGPL-3.0](https://www.gnu.org/licenses/agpl-3.0.html) requires that people 
 
 > This product includes software developed by UncleCode (https://x.com/unclecode) as part of the Crawl4AI project (https://github.com/unclecode/crawl4ai).
 
-The [license of the pinned version](https://github.com/unclecode/crawl4ai/blob/v0.9.2/LICENSE), the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) with an added requirement, asks for this sentence in every distribution, publication or public use. Crawl4AI runs as an unmodified upstream image that the orchestrator calls over HTTP. This repository contains none of its source.
+The [license of the pinned version](https://github.com/unclecode/crawl4ai/blob/v0.9.6/LICENSE), the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) with an added requirement, asks for this sentence in every distribution, publication or public use. Crawl4AI runs as an unmodified upstream image that the orchestrator calls over HTTP. This repository contains none of its source.
 
 ### Copies in your own registry
 
@@ -47,6 +47,7 @@ These are the direct dependencies at run time. The versions are in `orchestrator
 | MCP Python SDK | [MIT](https://github.com/modelcontextprotocol/python-sdk/blob/main/LICENSE) | Orchestrator, `thorondor` package |
 | idna | [BSD-3-Clause](https://github.com/kjd/idna/blob/master/LICENSE.md) | Orchestrator |
 | Trafilatura | [Apache-2.0](https://github.com/adbar/trafilatura/blob/master/LICENSE) | Orchestrator |
+| lxml | [BSD-3-Clause, with the notices of bundled code](https://github.com/lxml/lxml/blob/master/LICENSES.txt) | Orchestrator |
 | NumPy | [BSD-3-Clause, with the notices of bundled code](https://github.com/numpy/numpy/blob/main/LICENSE.txt) | Chunking service |
 | Textual | [MIT](https://github.com/Textualize/textual/blob/main/LICENSE) | `thorondor` package |
 | Rich | [MIT](https://github.com/Textualize/rich/blob/main/LICENSE) | `thorondor` package |

@@ -10,6 +10,7 @@ import uvicorn
 from fastapi.responses import JSONResponse
 from orchestrator import fakes, mcp_server
 from orchestrator.resource_policy import ResourcePolicy
+from orchestrator.types import FetchOptions, FetchStageOutcome, Page
 
 
 class BlockingOnceExtractor:
@@ -21,10 +22,16 @@ class BlockingOnceExtractor:
         self._first = True
         self.release_requested = asyncio.Event()
 
-    async def extract(self, urls):
+    async def extract(self, urls: list[str]) -> list[Page]:
         return await fakes.FakeExtractor().extract(urls)
 
-    async def fetch(self, urls, capabilities, include_raw_html):
+    async def fetch(
+        self,
+        urls: list[str],
+        capabilities: frozenset[str],
+        include_raw_html: bool,
+        options: FetchOptions,
+    ) -> list[FetchStageOutcome]:
         if self._first:
             self._first = False
             self.started = True
@@ -32,7 +39,9 @@ class BlockingOnceExtractor:
                 await self.release_requested.wait()
             finally:
                 self.cancelled = True
-        return await fakes.FakeExtractor().fetch(urls, capabilities, include_raw_html)
+        return await fakes.FakeExtractor().fetch(
+            urls, capabilities, include_raw_html, options
+        )
 
 
 def parse_args() -> argparse.Namespace:
@@ -58,7 +67,7 @@ def main() -> None:
     appmod.deps = runtime_deps
     mcp_server.set_deps(runtime_deps)
 
-    def state():
+    def state() -> JSONResponse:
         return JSONResponse(
             {
                 "fetch_started": bool(extractor and extractor.started),
@@ -67,7 +76,7 @@ def main() -> None:
             }
         )
 
-    def release():
+    def release() -> JSONResponse:
         if extractor:
             extractor.release_requested.set()
         return JSONResponse({"released": bool(extractor)})

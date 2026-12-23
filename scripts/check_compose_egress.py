@@ -1,7 +1,10 @@
 import argparse
 import json
 import sys
+from typing import Any
 
+
+Service = dict[str, Any]
 
 PROXY_ENVIRONMENT_VARIABLES = (
     "HTTP_PROXY",
@@ -12,6 +15,7 @@ PROXY_ENVIRONMENT_VARIABLES = (
     "all_proxy",
     "NO_PROXY",
     "no_proxy",
+    "CRAWL4AI_UPSTREAM_PROXY",
 )
 REQUIRED_TMPFS_TARGETS = {
     "/tmp",
@@ -30,7 +34,7 @@ EXPECTED_SEARXNG_HEALTHCHECK = [
 ]
 
 
-def _networks(service: dict) -> set[str]:
+def _networks(service: Service) -> set[str]:
     value = service.get("networks", {})
     if isinstance(value, dict):
         return set(value)
@@ -39,16 +43,16 @@ def _networks(service: dict) -> set[str]:
     return set()
 
 
-def _is_internal(networks: dict, name: str) -> bool:
+def _is_internal(networks: dict[str, object], name: str) -> bool:
     value = networks.get(name, {})
     return isinstance(value, dict) and value.get("internal") is True
 
 
-def _network_members(services: dict, network: str) -> set[str]:
+def _network_members(services: dict[str, Service], network: str) -> set[str]:
     return {name for name, service in services.items() if network in _networks(service)}
 
 
-def _gateway_priority(service: dict, network: str) -> int:
+def _gateway_priority(service: Service, network: str) -> int:
     networks = service.get("networks", {})
     if not isinstance(networks, dict):
         return 0
@@ -59,12 +63,12 @@ def _gateway_priority(service: dict, network: str) -> int:
     return value if isinstance(value, int) and not isinstance(value, bool) else 0
 
 
-def _environment(service: dict) -> dict:
+def _environment(service: Service) -> dict[str, object]:
     value = service.get("environment", {})
     return value if isinstance(value, dict) else {}
 
 
-def _tmpfs_targets(service: dict) -> set[str]:
+def _tmpfs_targets(service: Service) -> set[str]:
     value = service.get("tmpfs", [])
     if not isinstance(value, list):
         return set()
@@ -75,10 +79,17 @@ def _tmpfs_targets(service: dict) -> set[str]:
     }
 
 
+def _memory_limit_bytes(service: Service) -> int:
+    try:
+        return int(service.get("mem_limit", 0))
+    except (TypeError, ValueError):
+        return 0
+
+
 def _validate_networks(
-    services: dict,
-    networks: dict,
-    crawl: dict,
+    services: dict[str, Service],
+    networks: dict[str, object],
+    crawl: Service,
     crawl_name: str,
     control_peer_name: str,
 ) -> list[str]:
@@ -114,7 +125,7 @@ def _validate_networks(
     return errors
 
 
-def _validate_environment(crawl: dict, crawl_name: str) -> list[str]:
+def _validate_environment(crawl: Service, crawl_name: str) -> list[str]:
     errors = []
     environment = _environment(crawl)
 
@@ -128,7 +139,7 @@ def _validate_environment(crawl: dict, crawl_name: str) -> list[str]:
     return errors
 
 
-def _validate_hardening(crawl: dict, crawl_name: str) -> list[str]:
+def _validate_hardening(crawl: Service, crawl_name: str) -> list[str]:
     errors = []
 
     if crawl.get("ports"):
@@ -144,8 +155,10 @@ def _validate_hardening(crawl: dict, crawl_name: str) -> list[str]:
         errors.append(f"{crawl_name} must drop all Linux capabilities")
     if "no-new-privileges:true" not in crawl.get("security_opt", []):
         errors.append(f"{crawl_name} must disable privilege escalation")
-    if crawl.get("pids_limit") != 512:
-        errors.append(f"{crawl_name} pids_limit must be 512")
+    if crawl.get("pids_limit") != 2048:
+        errors.append(f"{crawl_name} pids_limit must be 2048")
+    if _memory_limit_bytes(crawl) <= 0:
+        errors.append(f"{crawl_name} must define a memory limit")
     if not REQUIRED_TMPFS_TARGETS <= _tmpfs_targets(crawl):
         errors.append(f"{crawl_name} must define every required writable tmpfs")
 
@@ -156,7 +169,9 @@ def _validate_hardening(crawl: dict, crawl_name: str) -> list[str]:
     return errors
 
 
-def _validate_providers(services: dict, networks: dict, provider_names: list[str]) -> list[str]:
+def _validate_providers(
+    services: dict[str, Service], networks: dict[str, object], provider_names: list[str]
+) -> list[str]:
     errors = []
 
     for provider_name in provider_names:
@@ -166,7 +181,7 @@ def _validate_providers(services: dict, networks: dict, provider_names: list[str
     return errors
 
 
-def _validate_searxng_health(services: dict) -> list[str]:
+def _validate_searxng_health(services: dict[str, Service]) -> list[str]:
     healthcheck = services.get("searxng", {}).get("healthcheck", {})
     health_test = healthcheck.get("test") if isinstance(healthcheck, dict) else None
     if health_test != EXPECTED_SEARXNG_HEALTHCHECK:
@@ -174,7 +189,9 @@ def _validate_searxng_health(services: dict) -> list[str]:
     return []
 
 
-def validate(config: dict, crawl_name: str, control_peer_name: str, provider_names: list[str]) -> list[str]:
+def validate(
+    config: dict[str, Any], crawl_name: str, control_peer_name: str, provider_names: list[str]
+) -> list[str]:
     services = config.get("services", {})
     networks = config.get("networks", {})
     crawl = services.get(crawl_name, {})

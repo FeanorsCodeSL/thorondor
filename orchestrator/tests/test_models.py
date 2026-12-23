@@ -19,11 +19,13 @@ from orchestrator.models import (
     SearchResponse,
     SearchStats,
     SiteStats,
+)
+from orchestrator.outcome_codes import FetchOutcomeCode
+from orchestrator.structured_models import (
     StructuredExtraction,
     StructuredLink,
     StructuredSourceReference,
 )
-from orchestrator.outcome_codes import FetchOutcomeCode
 
 
 def test_search_request_defaults():
@@ -37,6 +39,7 @@ def test_search_request_defaults():
     assert req.domains is None
     assert req.exclude_domains is None
     assert req.include_raw_markdown is False
+    assert req.topic == "general"
 
 
 def test_invalid_freshness_rejected():

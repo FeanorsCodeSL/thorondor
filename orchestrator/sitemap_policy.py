@@ -23,7 +23,7 @@ def _local_name(tag: str) -> str:
     return tag.rsplit("}", 1)[-1].casefold()
 
 
-def _child_text(element, name: str) -> str | None:
+def _child_text(element: ElementTree.Element, name: str) -> str | None:
     for child in element:
         if _local_name(child.tag) == name and child.text:
             value = child.text.strip()
@@ -86,7 +86,7 @@ def _root_fragment(content: str) -> str | None:
     return content[start : end + len(end_tag)]
 
 
-def _sort_key(entry: SitemapEntry):
+def _sort_key(entry: SitemapEntry) -> tuple[bool, float, bool, float, int]:
     _value, parsed = _valid_datetime(entry.modified_at)
     timestamp = parsed.timestamp() if parsed is not None else float("-inf")
     priority = entry.priority if entry.priority is not None else float("-inf")

@@ -22,11 +22,13 @@ The first four name their project `thorondor`. Two of them on one Docker host th
 | `orchestrator` | `orchestrator/Dockerfile` | `8080` | `/health` every 30 s, timeout 5 s, 3 retries |
 | `chunker` | `semantic-chunking-service/Dockerfile` | `8000` | `/health`, the same intervals |
 | `egress-proxy` | `ssrf-proxy/Dockerfile` | `8888` | none |
-| `searxng` | Digest in `docker-compose.yml` | `8080` | `/healthz`, the same intervals |
+| `searxng` | `THORONDOR_SEARXNG_IMAGE`, a digest | `8080` | `/healthz`, the same intervals |
 | `crawl4ai` | Digest in `docker-compose.yml` | `11235` | `/health` every 30 s, timeout 10 s, 3 retries, after 40 s |
 | `embedding`, `reranker` | Digest in `docker-compose.yml`, or `LLAMACPP_IMAGE` | `80`, or `8080` with llama.cpp | none in Compose |
 
 Only the orchestrator publishes a port, at `ORCHESTRATOR_HOST` and `ORCHESTRATOR_PORT`. The images carry the health checks of the first-party services; Compose defines those of `searxng` and `crawl4ai`.
+
+While [SearXNG updates itself](upgrades.md#let-searxng-update-itself), a second container of `searxng` runs for a few minutes with the same networks and limits. It has a name of its own in the network, so the orchestrator keeps asking the first one.
 
 ## Flow
 
@@ -54,7 +56,7 @@ Put them after `docker compose` and before `config -q`, `build`, `pull`, `up -d`
 
 | Source | Container path | Mode |
 |---|---|---|
-| Volume `thorondor-page-cache` | `/var/lib/thorondor` in the orchestrator | Holds the page cache and the crawl jobs; `docker compose down` keeps it and `docker compose down -v` deletes it |
+| Volume `thorondor-page-cache` | `/var/lib/thorondor` in the orchestrator | Holds the page cache, the crawl jobs and the [discovery state](../search/discovery-and-engines.md#state). `docker compose down` keeps it. `docker compose down -v` deletes it, and with it the memory of which search engine rests |
 | `./searxng` | `/etc/searxng` in `searxng` | Read-write in the base stack; `THORONDOR_SEARXNG_CONFIG_DIR` read-only in the two image-only stacks |
 | `./models` | `/models` in both llama.cpp servers | Read-only |
 
@@ -64,7 +66,7 @@ The container of `searxng` changes the owner of a writable configuration folder 
 
 | Service | Limit |
 |---|---|
-| `crawl4ai` | User `appuser`, read-only root filesystem with six `tmpfs` mounts, no Linux capabilities, `no-new-privileges`, at most 512 processes, 1 GB of shared memory. `scripts/check_compose_egress.py` checks all but the shared memory |
+| `crawl4ai` | User `appuser`, read-only root filesystem with six `tmpfs` mounts and [no writable `~/.config`](../../adr/0241-pages-are-opened-with-the-reduced-browser.md), no Linux capabilities, `no-new-privileges`, at most 2,048 processes and threads, the memory limit `CRAWL4AI_MEM_LIMIT`, 1 GB of shared memory. Without a memory limit Crawl4AI judges its load by the memory of the host and opens no browser on a busy one. `scripts/check_compose_egress.py` checks all but the shared memory |
 | `chunker` | Memory limit `CHUNKER_MEM_LIMIT`, for the similarity matrix of long texts |
 | `orchestrator`, `chunker` | `init: true` runs an init process as PID 1 |
 | First-party images | User `appuser` with ID `10001`; the release guard rejects a Dockerfile without `USER` |

@@ -9,6 +9,7 @@ from mcp.server.caching import CACHEABLE_METHODS, CacheHint
 from mcp.server.mcpserver import MCPServer
 from thorondor_contracts import (
     CRAWL_TOOL_DESCRIPTION,
+    DEFAULT_ADMISSION_WAIT_S,
     DEFAULT_FETCH_ROUTE_DEADLINE_S,
     DEFAULT_MAP_ROUTE_DEADLINE_S,
     DEFAULT_MAX_RESPONSE_BODY_BYTES,
@@ -19,10 +20,19 @@ from thorondor_contracts import (
     SEARCH_TOOL_DESCRIPTION,
     THORONDOR_VERSION,
     FetchCapability,
+    SearchTopic,
     StructuredFormat,
     TargetWatch,
 )
 from thorondor_mcp import tool_annotations, unknown_tool_middleware, wrap_mcp_tool
+
+ANSWER_MARGIN_S = 10
+ROUTE_DEADLINES = {
+    "search": ("SEARCH_ROUTE_DEADLINE_S", DEFAULT_SEARCH_ROUTE_DEADLINE_S),
+    "fetch": ("FETCH_ROUTE_DEADLINE_S", DEFAULT_FETCH_ROUTE_DEADLINE_S),
+    "map": ("MAP_ROUTE_DEADLINE_S", DEFAULT_MAP_ROUTE_DEADLINE_S),
+    "crawl": ("SITE_CRAWL_ROUTE_DEADLINE_S", DEFAULT_SITE_CRAWL_ROUTE_DEADLINE_S),
+}
 
 mcp = MCPServer(
     "thorondor",
@@ -46,6 +56,15 @@ def _max_response_body_bytes() -> int:
     if value < 1:
         raise ValueError("MAX_RESPONSE_BODY_BYTES must be >= 1")
     return value
+
+
+def _seconds(name: str, default: float) -> float:
+    return float(os.environ.get(name, default))
+
+
+def _answer_timeout_s(route: str) -> float:
+    admission_wait_s = _seconds("ADMISSION_WAIT_S", DEFAULT_ADMISSION_WAIT_S)
+    return _seconds(*ROUTE_DEADLINES[route]) + admission_wait_s + ANSWER_MARGIN_S
 
 
 def _error_response(
@@ -75,13 +94,14 @@ def _error_response(
     return result
 
 
-async def _post(path: str, payload: dict, route: str, timeout_s: float) -> dict:
+async def _post(route: str, payload: dict) -> dict:
     max_response_body_bytes = _max_response_body_bytes()
+    timeout_s = _answer_timeout_s(route)
     try:
         async with httpx.AsyncClient(timeout=timeout_s) as client:
             async with client.stream(
                 "POST",
-                f"{_base_url()}{path}",
+                f"{_base_url()}/v1/{route}",
                 json=payload,
                 headers=_headers(),
             ) as response:
@@ -117,13 +137,16 @@ async def web_search(
     decompose: bool | None = None,
     max_passages: int | None = None,
     include_raw_markdown: bool | None = None,
-) -> dict:
+    topic: SearchTopic | None = None,
+) -> dict[str, object]:
     """Search the live web and return source-cited evidence passages.
 
     Use for current or external information that requires verification.
     search_profile selects quick, research, or deep bounded search. decompose
-    controls query expansion. include_raw_markdown adds source Markdown when
-    exact source context is needed.
+    controls query expansion. topic adds the sources of one field: code for
+    programming questions, science for scientific or encyclopedic ones; keep
+    the default general for everything else. include_raw_markdown adds source
+    Markdown when exact source context is needed.
     """
     request_data = {
         "query": query,
@@ -136,14 +159,10 @@ async def web_search(
         "decompose": decompose,
         "max_passages": max_passages,
         "include_raw_markdown": include_raw_markdown,
+        "topic": topic,
     }
     payload = {key: value for key, value in request_data.items() if value is not None}
-    return await _post(
-        "/v1/search",
-        payload,
-        "search",
-        DEFAULT_SEARCH_ROUTE_DEADLINE_S,
-    )
+    return await _post("search", payload)
 
 
 async def web_fetch(
@@ -154,7 +173,7 @@ async def web_fetch(
     force_refresh: bool | None = None,
     stale_while_revalidate: bool | None = None,
     watch: TargetWatch | None = None,
-) -> dict:
+) -> dict[str, object]:
     """Fetch evidence from one to four known URLs.
 
     Use this when an agent already knows the target URLs. Each URL returns a
@@ -186,12 +205,7 @@ async def web_fetch(
         "watch": watch.model_dump() if watch is not None else None,
     }
     payload = {key: value for key, value in request_data.items() if value is not None}
-    return await _post(
-        "/v1/fetch",
-        payload,
-        "fetch",
-        DEFAULT_FETCH_ROUTE_DEADLINE_S,
-    )
+    return await _post("fetch", payload)
 
 
 async def web_map(
@@ -207,7 +221,7 @@ async def web_map(
     query_parameters: Literal["preserve", "strip", "exclude"] | None = None,
     allowed_file_extensions: list[str] | None = None,
     include_search: bool | None = None,
-) -> dict:
+) -> dict[str, object]:
     """Discover a bounded, robots-aware URL map for one site."""
     request_data = {
         "url": url,
@@ -224,12 +238,7 @@ async def web_map(
         "include_search": include_search,
     }
     payload = {key: value for key, value in request_data.items() if value is not None}
-    return await _post(
-        "/v1/map",
-        payload,
-        "map",
-        DEFAULT_MAP_ROUTE_DEADLINE_S,
-    )
+    return await _post("map", payload)
 
 
 async def web_crawl(
@@ -248,7 +257,7 @@ async def web_crawl(
     capabilities: list[FetchCapability] | None = None,
     structured_formats: list[StructuredFormat] | None = None,
     extraction_schema: dict[str, object] | None = None,
-) -> dict:
+) -> dict[str, object]:
     """Crawl a small, bounded part of one site and return typed evidence."""
     request_data = {
         "url": url,
@@ -268,12 +277,7 @@ async def web_crawl(
         "extraction_schema": extraction_schema,
     }
     payload = {key: value for key, value in request_data.items() if value is not None}
-    return await _post(
-        "/v1/crawl",
-        payload,
-        "crawl",
-        DEFAULT_SITE_CRAWL_ROUTE_DEADLINE_S,
-    )
+    return await _post("crawl", payload)
 
 
 def _max_mcp_response_bytes() -> int:

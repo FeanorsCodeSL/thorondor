@@ -6,10 +6,11 @@ import anyio
 import httpx
 import pytest
 
-from orchestrator import fakes, pipeline
-from orchestrator.clients.chunker_client import ChunkerUnavailable
+from orchestrator import fakes, pipeline, pipeline_seams
+from orchestrator import types as pipeline_types
+from orchestrator.clients.chunker_client import ChunkerClient, ChunkerUnavailable
 from orchestrator.clients.reranker_client import RerankerClient
-from orchestrator.clients.searxng_client import DiscoveryUnavailable, SearxngDiscovery
+from orchestrator.clients.searxng_client import DiscoveryUnavailable
 from orchestrator.models import (
     MAX_EVIDENCE_BYTES,
     MAX_EVIDENCE_ITEM_BYTES,
@@ -22,6 +23,13 @@ from orchestrator.models import (
 from orchestrator.pipeline import SearchDependencyUnavailable, run_search
 from orchestrator.prefilter import CandidatePrefilterImpl
 from orchestrator.resource_policy import ResourcePolicy
+from orchestrator.tests.crawl4ai_stub import (
+    NEVER,
+    StubbedCrawl4ai,
+    page_answer,
+    stubbed_extractor,
+)
+from orchestrator.tests.virtual_time import run_in_virtual_time
 from orchestrator.types import (
     Chunk,
     DiscoveryContribution,
@@ -39,11 +47,11 @@ from orchestrator.url_safety import UrlSafetyPolicy, filter_safe_discovery_resul
 from orchestrator.url_identity import build_document_identity, evidence_id_for
 
 
-class _StaticDiscovery:
+class _StaticDiscovery(fakes.FakeDiscovery):
     def __init__(self, urls: list[str]):
         self.urls = urls
 
-    async def search(self, subquery: str, freshness: str | None = None):
+    async def search(self, subquery: str, sources, freshness: str | None = None):
         return DiscoveryOutcome(
             [
                 DiscoveryResult(f"T{index}", url, "snip", "fake", 1.0 - (index * 0.01))
@@ -62,11 +70,11 @@ class _RecordingExtractor:
         return [Page(url, url.split("//", 1)[-1], f"Markdown for {url}") for url in urls]
 
 
-class _CountingDiscovery:
+class _CountingDiscovery(fakes.FakeDiscovery):
     def __init__(self):
         self.queries: list[str] = []
 
-    async def search(self, subquery: str, freshness: str | None = None):
+    async def search(self, subquery: str, sources, freshness: str | None = None):
         self.queries.append(subquery)
         return DiscoveryOutcome(
             [DiscoveryResult(subquery, f"https://{subquery}.test/article", "snip", "fake", 1.0)],
@@ -74,12 +82,12 @@ class _CountingDiscovery:
         )
 
 
-class _OutcomeDiscovery:
+class _OutcomeDiscovery(fakes.FakeDiscovery):
     def __init__(self, results, failures):
         self.results = results
         self.failures = failures
 
-    async def search(self, subquery: str, freshness: str | None = None):
+    async def search(self, subquery: str, sources, freshness: str | None = None):
         return DiscoveryOutcome(
             results=self.results,
             unresponsive_engines=[
@@ -138,8 +146,8 @@ def test_planner_stage_timeout_falls_back_to_original_query_and_cancels_work():
 def test_discovery_stage_timeout_is_attributed_and_cancels_work():
     cancelled = asyncio.Event()
 
-    class BlockingDiscovery:
-        async def search(self, _subquery, _freshness=None):
+    class BlockingDiscovery(fakes.FakeDiscovery):
+        async def search(self, _subquery, _sources, _freshness=None):
             try:
                 await asyncio.Event().wait()
             finally:
@@ -158,44 +166,77 @@ def test_discovery_stage_timeout_is_attributed_and_cancels_work():
     assert cancelled.is_set()
 
 
-def test_crawl_stage_timeout_returns_per_url_deadline_outcome_and_cancels_work():
-    cancelled = asyncio.Event()
+def test_search_answers_from_finished_pages_when_another_page_never_ends():
+    fast = [f"https://{name}.test/article" for name in ("a", "b", "c")]
+    endless = "https://d.test/article"
+    deps = fakes.deps(
+        discovery=_StaticDiscovery([*fast, endless]),
+        extractor=stubbed_extractor(
+            StubbedCrawl4ai(seconds={endless: NEVER}),
+            timeout_s=45,
+        ),
+    )
 
-    class BlockingFetcher:
-        async def fetch(self, _urls, _capabilities, _include_raw_html):
-            try:
-                await asyncio.Event().wait()
-            finally:
-                cancelled.set()
+    response, _ended_at = run_in_virtual_time(run_search, SearchRequest(query="x"), deps)
+
+    assert response.stats.urls_crawled_ok == 3
+    assert response.stats.urls_crawled_failed == 1
+    assert {item.requested_url: item.outcome for item in response.stats.fetch_outcomes} == {
+        **dict.fromkeys(fast, "content"),
+        endless: "upstream_timeout",
+    }
+    assert {citation.url for citation in response.citations} == set(fast)
+
+
+def test_search_leaves_the_deadline_of_the_page_stage_to_the_page_reader():
+    class PatientFetcher(fakes.FakeExtractor):
+        async def fetch(self, urls, capabilities, include_raw_html, options):
+            await asyncio.sleep(100)
+            return await super().fetch(urls, capabilities, include_raw_html, options)
 
     deps = fakes.deps(
         discovery=_StaticDiscovery(["https://a.test/article"]),
-        extractor=BlockingFetcher(),
-        resource_policy=ResourcePolicy(crawl_stage_deadline_s=0.01),
+        extractor=PatientFetcher(),
+    )
+
+    response, ended_at = run_in_virtual_time(run_search, SearchRequest(query="x"), deps)
+
+    assert response.stats.fetch_outcomes[0].outcome == "content"
+    assert response.passages
+    assert ended_at == 100
+
+
+def test_search_reads_a_page_over_the_content_limit():
+    url = "https://a.test/article"
+    text = "x" * (ResourcePolicy().max_content_bytes + 1)
+    deps = fakes.deps(
+        discovery=_StaticDiscovery([url]),
+        extractor=stubbed_extractor(StubbedCrawl4ai({url: page_answer(url, text)})),
     )
 
     response = anyio.run(run_search, SearchRequest(query="x"), deps)
 
-    assert response.stats.reason == "all_crawls_failed"
-    assert response.stats.fetch_outcomes[0].outcome == "deadline_cancelled"
-    assert response.stats.fetch_outcomes[0].retryable is True
-    assert cancelled.is_set()
+    assert response.stats.fetch_outcomes[0].outcome == "content"
+    assert response.stats.markdown_chars_after >= len(text)
+    assert response.passages
 
 
 def test_chunk_stage_timeout_is_attributed_and_cancels_work():
     cancelled = asyncio.Event()
 
-    class BlockingChunker:
-        async def chunk(self, _pages):
-            try:
-                await asyncio.Event().wait()
-            finally:
-                cancelled.set()
+    async def never_answer(_request):
+        try:
+            await asyncio.Event().wait()
+        finally:
+            cancelled.set()
 
     deps = fakes.deps(
         discovery=_StaticDiscovery(["https://a.test/article"]),
-        chunker=BlockingChunker(),
-        resource_policy=ResourcePolicy(chunk_stage_deadline_s=0.01),
+        chunker=ChunkerClient(
+            "http://chunker:8000",
+            client=httpx.AsyncClient(transport=httpx.MockTransport(never_answer)),
+            timeout_s=0.01,
+        ),
     )
 
     with pytest.raises(SearchDependencyUnavailable) as exc_info:
@@ -258,43 +299,47 @@ class _ChromeExtractor:
 
 
 class _FallbackChunker:
-    async def chunk(self, pages: list[Page]) -> list[Chunk]:
-        return [
-            Chunk(
-                text=page.markdown,
-                token_count=len(page.markdown.split()),
-                source_url=page.url,
-                title=page.title,
-                position=0,
-                source_id=page.source_id,
-                chunk_strategy="cluster-semantic-greedy-token",
-                embedding_degraded=True,
-            )
-            for page in pages
-        ]
+    async def chunk(self, pages: list[Page]):
+        return pipeline_types.ChunkOutcome(
+            [
+                Chunk(
+                    text=page.markdown,
+                    token_count=len(page.markdown.split()),
+                    source_url=page.url,
+                    title=page.title,
+                    position=0,
+                    source_id=page.source_id,
+                    chunk_strategy="cluster-semantic-greedy-token",
+                    embedding_degraded=True,
+                )
+                for page in pages
+            ]
+        )
 
 
 class _RecordingChunker:
     def __init__(self):
         self.texts: list[str] = []
 
-    async def chunk(self, pages: list[Page]) -> list[Chunk]:
+    async def chunk(self, pages: list[Page]):
         self.texts.extend(page.markdown for page in pages)
-        return [
-            Chunk(
-                text=page.markdown,
-                token_count=len(page.markdown.split()),
-                source_url=page.url,
-                title=page.title,
-                position=0,
-                source_id=page.source_id,
-            )
-            for page in pages
-        ]
+        return pipeline_types.ChunkOutcome(
+            [
+                Chunk(
+                    text=page.markdown,
+                    token_count=len(page.markdown.split()),
+                    source_url=page.url,
+                    title=page.title,
+                    position=0,
+                    source_id=page.source_id,
+                )
+                for page in pages
+            ]
+        )
 
 
 class _ManyChunker:
-    async def chunk(self, pages: list[Page]) -> list[Chunk]:
+    async def chunk(self, pages: list[Page]):
         chunks: list[Chunk] = []
         for page in pages:
             for position in range(10):
@@ -309,16 +354,18 @@ class _ManyChunker:
                         source_id=page.source_id,
                     )
                 )
-        return chunks
+        return pipeline_types.ChunkOutcome(chunks)
 
 
 class _FixedChunker:
-    async def chunk(self, pages: list[Page]) -> list[Chunk]:
-        return [
-            Chunk("strong answer", 2, pages[0].url, pages[0].title, 0, pages[0].source_id),
-            Chunk("zero score", 2, pages[0].url, pages[0].title, 1, pages[0].source_id),
-            Chunk("negative score", 2, pages[0].url, pages[0].title, 2, pages[0].source_id),
-        ]
+    async def chunk(self, pages: list[Page]):
+        return pipeline_types.ChunkOutcome(
+            [
+                Chunk("strong answer", 2, pages[0].url, pages[0].title, 0, pages[0].source_id),
+                Chunk("zero score", 2, pages[0].url, pages[0].title, 1, pages[0].source_id),
+                Chunk("negative score", 2, pages[0].url, pages[0].title, 2, pages[0].source_id),
+            ]
+        )
 
 
 class _MixedScoreReranker:
@@ -485,8 +532,8 @@ class _TwoQueryPlanner:
         return ["working query", "failed query"]
 
 
-class _PartiallyUnavailableDiscovery:
-    async def search(self, subquery: str, freshness: str | None = None):
+class _PartiallyUnavailableDiscovery(fakes.FakeDiscovery):
+    async def search(self, subquery: str, sources, freshness: str | None = None):
         if subquery == "failed query":
             raise DiscoveryUnavailable("transport timeout")
         return DiscoveryOutcome(
@@ -596,10 +643,10 @@ def test_operator_domain_policy_applies_to_direct_crawl_targets():
         allowlist_only=True,
     )
 
-    assert pipeline._operator_domain_allows("https://allowed.test/page", settings) is True
-    assert pipeline._operator_domain_allows("https://sub.allowed.test/page", settings) is True
-    assert pipeline._operator_domain_allows("https://blocked.test/page", settings) is False
-    assert pipeline._operator_domain_allows("https://outside.test/page", settings) is False
+    assert pipeline_seams._operator_domain_allows("https://allowed.test/page", settings) is True
+    assert pipeline_seams._operator_domain_allows("https://sub.allowed.test/page", settings) is True
+    assert pipeline_seams._operator_domain_allows("https://blocked.test/page", settings) is False
+    assert pipeline_seams._operator_domain_allows("https://outside.test/page", settings) is False
 
 
 def test_request_domain_filters_are_normalized_in_selector_only():
@@ -925,18 +972,20 @@ def test_raw_markdown_attached_for_returned_citations_only():
 
 
 class _UrlVariantChunker:
-    async def chunk(self, pages: list[Page]) -> list[Chunk]:
-        return [
-            Chunk(
-                text="chunk text",
-                token_count=2,
-                source_url=f"{page.url}/canonical-different-path",
-                title=page.title,
-                position=0,
-                source_id=page.source_id,
-            )
-            for page in pages
-        ]
+    async def chunk(self, pages: list[Page]):
+        return pipeline_types.ChunkOutcome(
+            [
+                Chunk(
+                    text="chunk text",
+                    token_count=2,
+                    source_url=f"{page.url}/canonical-different-path",
+                    title=page.title,
+                    position=0,
+                    source_id=page.source_id,
+                )
+                for page in pages
+            ]
+        )
 
 
 def test_raw_markdown_uses_source_id_not_url_matching():
@@ -980,12 +1029,14 @@ def test_chunking_receives_cleaned_markdown_but_raw_markdown_returns_original():
 
 
 class _QualityChunks:
-    async def chunk(self, pages: list[Page]) -> list[Chunk]:
+    async def chunk(self, pages: list[Page]):
         page = pages[0]
-        return [
-            Chunk("Home\nMenu\nSearch\nLogin", 4, page.url, page.title, 0, page.source_id),
-            Chunk("The answer is 42.", 4, page.url, page.title, 1, page.source_id),
-        ]
+        return pipeline_types.ChunkOutcome(
+            [
+                Chunk("Home\nMenu\nSearch\nLogin", 4, page.url, page.title, 0, page.source_id),
+                Chunk("The answer is 42.", 4, page.url, page.title, 1, page.source_id),
+            ]
+        )
 
 
 def test_pipeline_quality_gate_reports_rule_counts_and_keeps_concise_facts():
@@ -1004,9 +1055,11 @@ def test_pipeline_quality_gate_reports_rule_counts_and_keeps_concise_facts():
 
 
 class _OnlyNoiseChunks:
-    async def chunk(self, pages: list[Page]) -> list[Chunk]:
+    async def chunk(self, pages: list[Page]):
         page = pages[0]
-        return [Chunk("Home\nMenu\nSearch\nLogin", 4, page.url, page.title, 0, page.source_id)]
+        return pipeline_types.ChunkOutcome(
+            [Chunk("Home\nMenu\nSearch\nLogin", 4, page.url, page.title, 0, page.source_id)]
+        )
 
 
 def test_quality_gate_has_a_stage_specific_empty_reason():
@@ -1021,10 +1074,12 @@ def test_quality_gate_has_a_stage_specific_empty_reason():
 
 
 class _OversizedEvidenceChunker:
-    async def chunk(self, pages: list[Page]) -> list[Chunk]:
+    async def chunk(self, pages: list[Page]):
         page = pages[0]
         text = "x" * (MAX_EVIDENCE_ITEM_BYTES + 1)
-        return [Chunk(text, 1, page.url, page.title, 0, page.source_id)]
+        return pipeline_types.ChunkOutcome(
+            [Chunk(text, 1, page.url, page.title, 0, page.source_id)]
+        )
 
 
 def test_evidence_byte_budget_truncates_top_ranked_oversized_chunk():
@@ -1117,9 +1172,11 @@ class _OversizedRawExtractor:
 
 
 class _SmallChunker:
-    async def chunk(self, pages: list[Page]) -> list[Chunk]:
+    async def chunk(self, pages: list[Page]):
         page = pages[0]
-        return [Chunk("useful", 1, page.url, page.title, 0, page.source_id)]
+        return pipeline_types.ChunkOutcome(
+            [Chunk("useful", 1, page.url, page.title, 0, page.source_id)]
+        )
 
 
 def test_raw_markdown_has_an_independent_item_and_byte_budget():
@@ -1160,8 +1217,8 @@ def test_raw_markdown_array_framing_counts_at_exact_boundary(monkeypatch):
     assert stats.raw_markdown_omitted == 1
 
 
-class _InterleavingDiscovery:
-    async def search(self, subquery: str, freshness: str | None = None):
+class _InterleavingDiscovery(fakes.FakeDiscovery):
+    async def search(self, subquery: str, sources, freshness: str | None = None):
         return DiscoveryOutcome(
             [DiscoveryResult(subquery, f"https://{subquery}.test/article", "snip", "engine", 1.0)],
             [],
@@ -1224,48 +1281,6 @@ def test_concurrent_searches_keep_fetch_and_reranker_stats_request_owned():
     assert (beta.stats.reranker_batches, beta.stats.reranker_batches_failed) == (2, 1)
     assert alpha.stats.reranker_floor_filled is False
     assert beta.stats.reranker_floor_filled is True
-
-
-def test_malformed_subquery_response_is_isolated_from_healthy_sibling():
-    async def scenario():
-        def handler(request):
-            if request.url.params["q"] == "failed query":
-                return httpx.Response(200, text="<html>rate limited</html>")
-            return httpx.Response(
-                200,
-                json={
-                    "results": [
-                        {
-                            "title": "A",
-                            "url": "https://a.test/article",
-                            "engine": "engine-a",
-                            "score": 1.0,
-                        }
-                    ]
-                },
-            )
-
-        client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-        discovery = SearxngDiscovery("http://searxng:8080", client=client)
-        try:
-            return await run_search(
-                SearchRequest(query="x"),
-                fakes.deps(planner=_TwoQueryPlanner(), discovery=discovery),
-            )
-        finally:
-            await client.aclose()
-
-    resp = anyio.run(scenario)
-
-    assert resp.passages
-    assert resp.stats.discovery_status == "degraded"
-    assert [
-        (item.query, item.status, item.failure_reason)
-        for item in resp.stats.subquery_diagnostics
-    ] == [
-        ("working query", "ok", None),
-        ("failed query", "failed", "malformed_response"),
-    ]
 
 
 @pytest.mark.parametrize(
@@ -1372,11 +1387,6 @@ def test_encoded_loopback_hosts_drop_before_extraction(monkeypatch, candidate):
     assert extractor.attempted_urls == []
 
 
-class _DiscoveryDown:
-    async def search(self, subquery: str, freshness: str | None = None):
-        raise DiscoveryUnavailable("down")
-
-
 class _ChunkerDown:
     async def chunk(self, pages):
         raise ChunkerUnavailable("down")
@@ -1384,7 +1394,7 @@ class _ChunkerDown:
 
 def test_discovery_unavailable_raises_dependency_error():
     with pytest.raises(SearchDependencyUnavailable) as exc:
-        anyio.run(run_search, SearchRequest(query="x"), fakes.deps(discovery=_DiscoveryDown()))
+        anyio.run(run_search, SearchRequest(query="x"), fakes.deps(discovery=fakes.DownDiscovery()))
     assert exc.value.dependency == "searxng"
 
 
@@ -1401,7 +1411,7 @@ def test_search_exposes_bounded_per_url_fetch_outcomes():
         async def extract(self, _urls):
             raise AssertionError("search must consume typed fetch outcomes")
 
-        async def fetch(self, urls, capabilities, include_raw_html):
+        async def fetch(self, urls, capabilities, include_raw_html, options):
             assert capabilities == frozenset({"markdown", "javascript", "links", "metadata"})
             assert include_raw_html is False
             return [

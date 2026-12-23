@@ -6,15 +6,16 @@ How a map or crawl reads, matches and keeps `robots.txt`. `orchestrator/robots_p
 ## Flow
 
 1. The first URL of an origin causes one request for `<origin>/robots.txt` through Crawl4AI, unless the process holds a valid snapshot of that origin. A robots URL that [URL safety](../url-safety/README.md) refuses is not requested, and the snapshot is `unreachable`.
-2. `robots_body` takes the text of the `<pre>` element when a `text/plain` file comes back wrapped in HTML by the browser.
+2. `robots_text` takes the text of the `<pre>` element when a `text/plain` file comes back wrapped in HTML by the browser.
 3. `RobotsSnapshot.from_http` sets the state of the snapshot from the HTTP status and the text that the fetch returned:
 
    | Status | State | Effect |
    |---|---|---|
    | 4xx | `unavailable` | Every URL of the origin is allowed |
    | 3xx, 5xx, or none and no page | `unreachable` | Every URL of the origin is refused |
+   | Any other, and the fetch ended as `content_too_large`, `challenge` or `upstream_failure` | `unreachable` | Every URL of the origin is refused |
    | Any other, with a returned text above `MAX_ROBOTS_BYTES` | `unreachable` | Every URL of the origin is refused |
-   | Any other | `available` | The rules of the file apply |
+   | Any other | `available` | The rules of the file apply. An empty file allows every URL |
 
 4. `RobotsSnapshot.allows` decides each URL of the origin. The final URL of a page is checked with the snapshot of its own origin.
 
@@ -30,15 +31,17 @@ How a map or crawl reads, matches and keeps `robots.txt`. `orchestrator/robots_p
 
 ## Snapshot lifetime
 
-A snapshot lives in the memory of the process for `ROBOTS_CACHE_TTL_S` from its request, or for at most 60 seconds when it is `unreachable`. Reading it does not extend its life. [Page fetch](../page-fetch/README.md) shares these snapshots. One operation uses one snapshot per origin from start to end, and `stats.robots_source` tells whether the snapshot of the effective origin came from `network` or `cache`.
+A snapshot lives in the memory of the process for `ROBOTS_CACHE_TTL_S` from its request, or for at most 60 seconds when it is `unreachable`. Reading it does not extend its life. One operation uses one snapshot per origin from start to end, and `stats.robots_source` tells whether the snapshot of the effective origin came from `network` or `cache`.
 
 ## Limits
 
 - One operation requests at most `MAX_INTERNAL_FANOUT` robots files. The URLs of further origins are refused, with the warning `robots_document_limit_reached`.
-- Map and crawl always apply this policy. `CRAWL_RESPECT_ROBOTS_TXT` does not change it: the variable sets the `check_robots_txt` option of every request to Crawl4AI, and its effect on known-URL fetches is in [Page fetch](../page-fetch/README.md).
-- The seed page is requested before the robots file, because its final URL decides which origin applies. If the policy then refuses the seed, the outcome is `robots_refused` and the page is not returned.
+- The policy applies to every map, crawl and crawl job. It does not apply to a [requested page](../page-fetch/crawl4ai-client.md#identities), which a known-URL fetch or a search opens.
+- `CRAWL_RESPECT_ROBOTS_TXT` does not change this policy. It adds a check in Crawl4AI to every request of a map, crawl or crawl job: with `true`, Crawl4AI refuses a forbidden page before it opens it.
+- The seed page is requested before the robots file, because its final URL decides which origin applies. A seed that Crawl4AI or the policy refuses ends the operation as `robots_refused`, and the page is not returned. Only with `CRAWL_RESPECT_ROBOTS_TXT` `false` is a forbidden seed opened first.
 
 ## Decision
 
 - [The robots policy is first-party and refuses an unreachable origin](../../adr/0317-first-party-robots-policy.md)
 - [An unreachable robots snapshot lasts at most 60 seconds](../../adr/0318-unreachable-robots-snapshots-last-sixty-seconds.md)
+- [A requested page and a site crawler have two identities](../../adr/0238-a-requested-page-and-a-site-crawler-have-two-identities.md)

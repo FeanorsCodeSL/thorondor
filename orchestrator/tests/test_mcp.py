@@ -1,7 +1,6 @@
 import asyncio
 import hashlib
 import json
-import sys
 import tomllib
 from pathlib import Path
 
@@ -9,8 +8,7 @@ import anyio
 import httpx2
 import pytest
 from fastapi.testclient import TestClient
-from mcp import Client, ClientSession, StdioServerParameters
-from mcp.client.stdio import stdio_client
+from mcp import Client, ClientSession
 from mcp.client.streamable_http import streamable_http_client
 from mcp.shared.exceptions import MCPError
 from mcp_types import CallToolResult
@@ -28,8 +26,12 @@ import orchestrator.app as appmod
 import orchestrator.mcp_server as mcpmod
 from orchestrator import fakes
 from orchestrator.app import app
-from orchestrator.page_cache import DisabledPageCache
 from orchestrator.resource_policy import ResourcePolicy
+
+
+class _ScheduleWithARest(fakes.FakeSourceSchedule):
+    async def resting(self):
+        return {"bing": 1_800_003_600.5}
 
 
 def test_web_search_advertises_concise_descriptor_with_stable_input_schema():
@@ -49,7 +51,7 @@ def test_web_search_advertises_concise_descriptor_with_stable_input_schema():
     ) in description
     assert "POST /v1/search" not in description
     assert "SearchResponse" not in description
-    assert schema_digest == "3b9ac3c785a893a4c5529964926475bc35f01ed5b24555efac18ba038780293b"
+    assert schema_digest == "fcf789c7c965afb5defec1b61393d53e91f3dac7fcbe77a519117fa201ccc07e"
 
 
 def test_mcp_identity_annotations_and_version_are_shared():
@@ -208,35 +210,6 @@ def test_controlled_mcp_failure_is_a_tool_error_with_structured_body():
     }
 
 
-def test_unknown_mcp_tool_is_a_top_level_invalid_params_error():
-    server_code = (
-        "from orchestrator import fakes; "
-        "from orchestrator import mcp_server; "
-        "mcp_server.set_deps(fakes.deps()); "
-        "mcp_server.main()"
-    )
-
-    async def exercise():
-        server = StdioServerParameters(
-            command=sys.executable,
-            args=["-B", "-c", server_code],
-            cwd=Path(__file__).parents[2],
-        )
-        async with stdio_client(server) as (read_stream, write_stream):
-            async with ClientSession(read_stream, write_stream) as session:
-                await session.initialize()
-                try:
-                    await session.call_tool("missing_tool", {})
-                except MCPError as exc:
-                    return exc
-
-    error = anyio.run(exercise)
-
-    assert isinstance(error, MCPError)
-    assert error.code == -32602
-    assert error.message == "Unknown tool"
-
-
 def test_mcp_result_limit_covers_complete_result_object():
     accepted = bounded_call_tool_result({"payload": "x" * 100}, 4096)
     oversized = bounded_call_tool_result({"payload": "x" * 10000}, 4096)
@@ -329,29 +302,6 @@ def test_web_fetch_returns_typed_outcomes():
     assert out["results"][0]["trust"] == "untrusted"
 
 
-def test_stdio_runtime_starts_and_closes_page_cache(monkeypatch):
-    events = []
-
-    class TrackingPageCache(DisabledPageCache):
-        async def start(self):
-            events.append("start")
-
-        async def aclose(self):
-            events.append("close")
-
-    runtime_deps = fakes.deps(page_cache=TrackingPageCache())
-    mcpmod.set_deps(runtime_deps)
-
-    async def run_stdio_async():
-        events.append("run")
-
-    monkeypatch.setattr(mcpmod.mcp, "run_stdio_async", run_stdio_async)
-
-    anyio.run(mcpmod._run_stdio)
-
-    assert events == ["start", "run", "close"]
-
-
 def test_in_process_mcp_enforces_request_and_response_byte_limits():
     request_policy = ResourcePolicy(
         max_request_body_bytes=64,
@@ -381,68 +331,6 @@ def test_in_process_mcp_enforces_request_and_response_byte_limits():
         "error": "response_body_too_large",
         "status_code": 500,
     }
-
-
-def test_stdio_mcp_serializes_exact_evidence_spans():
-    server_code = (
-        "from orchestrator import fakes; "
-        "from orchestrator import mcp_server; "
-        "mcp_server.set_deps(fakes.deps()); "
-        "mcp_server.main()"
-    )
-
-    async def exercise():
-        server = StdioServerParameters(
-            command=sys.executable,
-            args=["-B", "-c", server_code],
-            cwd=Path(__file__).parents[2],
-        )
-        async with stdio_client(server) as (read_stream, write_stream):
-            async with ClientSession(read_stream, write_stream) as session:
-                await session.initialize()
-                result = await session.call_tool("web_search", {"query": "x"})
-                if result.structured_content is not None:
-                    return result.structured_content
-                return json.loads(result.content[0].text)
-
-    output = anyio.run(exercise)
-
-    passage = output["passages"][0]
-    citation = output["citations"][0]
-    assert passage["verbatim"] is True
-    assert passage["document_id"] == citation["document_id"]
-    assert passage["evidence_id"] == citation["evidence_spans"][0]["evidence_id"]
-
-
-def test_stdio_mcp_serializes_fetch_outcomes():
-    server_code = (
-        "from orchestrator import fakes; "
-        "from orchestrator import mcp_server; "
-        "mcp_server.set_deps(fakes.deps()); "
-        "mcp_server.main()"
-    )
-
-    async def exercise():
-        server = StdioServerParameters(
-            command=sys.executable,
-            args=["-B", "-c", server_code],
-            cwd=Path(__file__).parents[2],
-        )
-        async with stdio_client(server) as (read_stream, write_stream):
-            async with ClientSession(read_stream, write_stream) as session:
-                await session.initialize()
-                result = await session.call_tool(
-                    "web_fetch",
-                    {"urls": ["https://a.test/article"]},
-                )
-                if result.structured_content is not None:
-                    return result.structured_content
-                return json.loads(result.content[0].text)
-
-    output = anyio.run(exercise)
-
-    assert output["schema_version"] == "thorondor.fetch.v1"
-    assert output["results"][0]["outcome"] == "content"
 
 
 def test_web_search_rejects_invalid_bounds_before_fanout():
@@ -519,6 +407,14 @@ def test_streamable_http_initialize_tools_list_and_call_at_public_mcp(monkeypatc
     anyio.run(exercise)
 
 
+def _without_times(answer):
+    if isinstance(answer, dict):
+        return {key: _without_times(value) for key, value in answer.items() if key != "elapsed_ms"}
+    if isinstance(answer, list):
+        return [_without_times(item) for item in answer]
+    return answer
+
+
 @pytest.mark.parametrize(
     ("name", "request_json", "deps"),
     [
@@ -554,6 +450,11 @@ def test_streamable_http_initialize_tools_list_and_call_at_public_mcp(monkeypatc
             fakes.deps(discovery=fakes.UnavailableDiscovery()),
         ),
         (
+            "resting engine",
+            {"query": "x"},
+            fakes.deps(source_schedule=_ScheduleWithARest()),
+        ),
+        (
             "degraded crawl reason",
             {"query": "x"},
             fakes.deps(extractor=fakes.EmptyExtractor()),
@@ -582,9 +483,7 @@ def test_rest_mcp_parity_over_fake_dependency_cases(monkeypatch, name, request_j
     rest = TestClient(appmod.app).post("/search", json=request_json).json()
     mcp = anyio.run(lambda: mcpmod.web_search(**request_json))
 
-    rest["stats"]["elapsed_ms"] = 0
-    mcp["stats"]["elapsed_ms"] = 0
-    assert mcp == rest, name
+    assert _without_times(mcp) == _without_times(rest), name
 
 
 def test_fetch_rest_and_in_process_mcp_are_equivalent(monkeypatch):
@@ -596,9 +495,7 @@ def test_fetch_rest_and_in_process_mcp_are_equivalent(monkeypatch):
     rest = TestClient(appmod.app).post("/v1/fetch", json=request_json).json()
     direct = anyio.run(lambda: mcpmod.web_fetch(**request_json))
 
-    rest["stats"]["elapsed_ms"] = 0
-    direct["stats"]["elapsed_ms"] = 0
-    assert direct == rest
+    assert _without_times(direct) == _without_times(rest)
 
 
 @pytest.mark.parametrize(
@@ -626,9 +523,7 @@ def test_site_rest_and_in_process_mcp_are_equivalent(
     mcpmod.set_deps(fakes.deps())
     direct = anyio.run(lambda: tool(**request_json))
 
-    rest["stats"]["elapsed_ms"] = 0
-    direct["stats"]["elapsed_ms"] = 0
-    assert direct == rest
+    assert _without_times(direct) == _without_times(rest)
     assert direct["schema_version"] == schema_version
 
 
@@ -733,7 +628,7 @@ def test_in_process_mcp_caller_cancellation_stops_fetch_and_releases_slot():
             {"markdown", "javascript", "links", "metadata"}
         )
 
-        async def fetch(self, _urls, _capabilities, _include_raw_html):
+        async def fetch(self, *_request):
             started.set()
             try:
                 await asyncio.Event().wait()
@@ -764,7 +659,7 @@ def test_in_process_mcp_caller_cancellation_stops_crawl_and_releases_slot():
             {"markdown", "javascript", "links", "metadata", "raw_html"}
         )
 
-        async def fetch(self, _urls, _capabilities, _include_raw_html):
+        async def fetch(self, *_request):
             started.set()
             try:
                 await asyncio.Event().wait()

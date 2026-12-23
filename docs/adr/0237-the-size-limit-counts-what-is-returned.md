@@ -1,0 +1,5 @@
+# The size limit counts what is returned
+
+A page can be larger than a caller can use. `MAX_CONTENT_BYTES` limits what a known-URL fetch, a site crawl or a crawl job returns for one page: the cleaned Markdown, and the raw HTML when the caller asked for it. A page above the limit ends as `content_too_large` without any content, instead of being cut; the reason for refusing it was not recorded. Counting the Markdown, the HTML and the raw HTML of every page together was rejected, because it refused many readable articles for markup that nobody receives. The answer of Crawl4AI repeats a page in several forms, so it has a larger limit of its own, `MAX_CRAWL_RESPONSE_BYTES`, and `MAX_RESPONSE_BODY_BYTES` limits only the answers of Thorondor. A search does not apply `MAX_CONTENT_BYTES`, because it returns passages and not the page.
+
+Governs [Page fetch](../specification/page-fetch/README.md), [Capabilities and content limits](../specification/page-fetch/capabilities-and-content-limits.md), [Fetch outcomes](../specification/page-fetch/fetch-outcomes.md), `orchestrator/fetch_pipeline.py`, `orchestrator/site_pipeline.py` and `orchestrator/clients/crawl4ai_client.py`.

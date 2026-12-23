@@ -670,6 +670,25 @@
       "title": "RawMarkdown",
       "type": "object"
     },
+    "RestingEngine": {
+      "properties": {
+        "engine": {
+          "title": "Engine",
+          "type": "string"
+        },
+        "rest_ends_at": {
+          "format": "date-time",
+          "title": "Rest Ends At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "engine",
+        "rest_ends_at"
+      ],
+      "title": "RestingEngine",
+      "type": "object"
+    },
     "ScoreComponent": {
       "properties": {
         "name": {
@@ -850,6 +869,16 @@
           "title": "Pages Deduped",
           "type": "integer"
         },
+        "pages_shortened": {
+          "default": 0,
+          "title": "Pages Shortened",
+          "type": "integer"
+        },
+        "pages_unchunked": {
+          "default": 0,
+          "title": "Pages Unchunked",
+          "type": "integer"
+        },
         "passages_dropped_below_threshold": {
           "default": 0,
           "title": "Passages Dropped Below Threshold",
@@ -926,6 +955,13 @@
           "title": "Reranker Floor Filled",
           "type": "boolean"
         },
+        "resting_engines": {
+          "items": {
+            "$ref": "#/$defs/RestingEngine"
+          },
+          "title": "Resting Engines",
+          "type": "array"
+        },
         "sub_queries": {
           "items": {
             "type": "string"
@@ -937,7 +973,7 @@
           "items": {
             "$ref": "#/$defs/SubqueryDiagnostic"
           },
-          "maxItems": 8,
+          "maxItems": 10,
           "title": "Subquery Diagnostics",
           "type": "array"
         },
@@ -1007,7 +1043,8 @@
                 "transport_error",
                 "upstream_status_error",
                 "malformed_response",
-                "unavailable"
+                "unavailable",
+                "search_provider_unavailable"
               ],
               "type": "string"
             },

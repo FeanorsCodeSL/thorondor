@@ -16,8 +16,10 @@ def test_stage_clients_reuse_one_async_client_per_instance(monkeypatch):
 
     def handler(req):
         path = req.url.path
+        if path == "/config":
+            return httpx.Response(200, json={"engines": [{"name": "bing"}]})
         if path == "/search":
-            return httpx.Response(200, json={"results": [{"url": "https://a.test", "score": 1.0}]})
+            return httpx.Response(200, json={"results": [{"url": "https://a.test", "engine": "bing", "score": 1.0}]})
         if path == "/crawl":
             url = json.loads(req.content)["urls"][0]
             return httpx.Response(
@@ -69,7 +71,7 @@ def test_stage_clients_reuse_one_async_client_per_instance(monkeypatch):
         extractor = Crawl4aiExtractor(
             "http://crawl4ai:11235",
             2,
-            1,
+            25,
             respect_robots_txt=True,
             per_host_concurrency=1,
             crawler_user_agent="ThorondorBot/1.0 (+https://example.test/contact)",
@@ -86,7 +88,7 @@ def test_stage_clients_reuse_one_async_client_per_instance(monkeypatch):
         planner = LlmPlanner("http://llm:80", "m")
 
         for _ in range(2):
-            await discovery.search("q")
+            await discovery.search("q", ["bing"])
             await extractor.extract(["https://a.test"])
             await chunker.chunk([Page("https://a.test", "T", "content")])
             await reranker.rerank("q", [Chunk("chunk", 1, "https://a.test", "T", 0)])

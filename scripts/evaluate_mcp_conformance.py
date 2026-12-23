@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from collections.abc import Mapping
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parents[1]))
@@ -16,7 +17,9 @@ from orchestrator.mcp_conformance_profile import (
 )
 
 
-def _manifest_scope(profile: dict, manifest_path: Path) -> tuple[list[str], list[str]]:
+def _manifest_scope(
+    profile: Mapping[str, object], manifest_path: Path
+) -> tuple[list[str], list[str]]:
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     if not isinstance(manifest, dict):
         raise ValueError("manifest must contain an object")

@@ -1,7 +1,9 @@
 """FastAPI wrapper for the semantic chunking service."""
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 import logging
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Response
 
 from .settings import load_settings
 from .cluster_semantic import ClusterSemanticChunker
@@ -15,7 +17,14 @@ settings = load_settings()
 logging.basicConfig(level=settings.log_level)
 logger = logging.getLogger("chunking-service")
 
-app = FastAPI(title="Semantic Chunking Service")
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    yield
+    _embedder.close()
+
+
+app = FastAPI(title="Semantic Chunking Service", lifespan=lifespan)
 
 # One embedding client per process; it batches calls to the BYO endpoint.
 _embedder = EmbeddingFunction(
@@ -23,12 +32,15 @@ _embedder = EmbeddingFunction(
     model=settings.embedding_model,
     batch_size=settings.embedding_batch_size,
     timeout_s=settings.embedding_timeout_s,
+    concurrency=settings.embedding_concurrency,
     api_key=settings.embedding_api_key,
 )
 
 
 @app.middleware("http")
-async def request_id_middleware(request: Request, call_next):
+async def request_id_middleware(
+    request: Request, call_next: Callable[[Request], Awaitable[Response]]
+) -> Response:
     request_id = request.headers.get("X-Request-ID") or new_request_id()
     token = set_request_id(request_id)
     try:
@@ -45,8 +57,8 @@ def _length(text: str) -> int:
     return len(text.split())
 
 
-@app.get("/health")
-def health():
+@app.get("/health", response_model=None)
+def health() -> dict[str, str]:
     return {"status": "ok"}
 
 

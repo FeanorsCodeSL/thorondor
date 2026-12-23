@@ -1,12 +1,26 @@
 """Pure URL selection policy."""
 import math
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Protocol
 
+from .models import SearchRequest
 from .normalize import canonical_host, host_for
 from .types import DiscoveryResult
 
 Candidate = tuple[DiscoveryResult, str, float]
+
+
+class OperatorDomainLists(Protocol):
+    @property
+    def blocklist(self) -> set[str]: ...
+
+    @property
+    def domain_allowlist(self) -> set[str] | None: ...
+
+    @property
+    def allowlist_only(self) -> bool: ...
 
 
 @dataclass
@@ -82,6 +96,34 @@ def _collect_candidates(
     return candidates, decisions
 
 
+def domain_lists(
+    req: SearchRequest,
+    deps: OperatorDomainLists,
+) -> tuple[set[str], set[str] | None]:
+    blocklist = set(deps.blocklist)
+    if req.exclude_domains:
+        blocklist.update(req.exclude_domains)
+    allowlist = set(req.domains) if req.domains else None
+    if deps.allowlist_only:
+        operator_allowlist = set(deps.domain_allowlist or set())
+        allowlist = operator_allowlist if allowlist is None else allowlist & operator_allowlist
+    return blocklist, allowlist
+
+
+def within_domain_lists(
+    results: list[DiscoveryResult],
+    blocklist: set[str],
+    allowlist: set[str] | None,
+) -> list[DiscoveryResult]:
+    candidates, _decisions = _collect_candidates(
+        results,
+        _normalized_hosts(blocklist) or set(),
+        _normalized_hosts(allowlist),
+        None,
+    )
+    return [result for result, _host, _score in candidates]
+
+
 def _ordered_candidates(candidates: list[Candidate]) -> list[Candidate]:
     return sorted(
         candidates,
@@ -136,7 +178,7 @@ def _select_pass(
     max_urls: int,
     per_domain_limit: int,
     reason: str,
-    predicate,
+    predicate: Callable[[DiscoveryResult, str, _SelectionState], bool],
 ) -> None:
     for result, host, lexical_score in ordered:
         if len(state.selected) >= max_urls:

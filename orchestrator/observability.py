@@ -27,11 +27,11 @@ def get_request_id() -> str | None:
     return _request_id.get()
 
 
-def set_request_id(value: str):
+def set_request_id(value: str) -> contextvars.Token[str | None]:
     return _request_id.set(value)
 
 
-def reset_request_id(token) -> None:
+def reset_request_id(token: contextvars.Token[str | None]) -> None:
     _request_id.reset(token)
 
 
@@ -89,6 +89,8 @@ class JsonFormatter(logging.Formatter):
             "evidence_items_omitted",
             "raw_markdown_omitted",
             "reason",
+            "sources",
+            "started_at",
             "elapsed_ms",
         ):
             if hasattr(record, key):

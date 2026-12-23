@@ -12,7 +12,7 @@ Question → the material that answers it. The documents of this repository come
 | How does a person start the stack and try a search? | [README.md](../../README.md#start-it) |
 | How is a change proved against the running system? | [Verification playbook](../agents/verify.md) |
 | What does each quality check verify, and where does it run? | [Quality checks](engineering/quality-checks.md) |
-| Which search engines does Thorondor use, and how is one added? | [Discovery and engines](search/discovery-and-engines.md#engines) |
+| Which search engines does Thorondor use, and how is one added? | [Discovery and engines](search/discovery-and-engines.md#sources) |
 | What does a code in `stats.reason` mean? | [Degraded modes](search/degraded-modes.md#empty-responses) |
 | How are `document_id` and `evidence_id` computed? | [Evidence identity](search/evidence-identity.md) |
 | How is the recovery of a crawl job proved? | `bash scripts/test-crawl-jobs-compose.sh`, described in [Job storage and recovery](site-crawl/job-storage-and-recovery.md#verification) |
@@ -38,6 +38,6 @@ Question → the material that answers it. The documents of this repository come
 |---|---|
 | What does the MCP specification say? | Revision `2026-07-28`, at `https://modelcontextprotocol.io/specification/2026-07-28`; what this repository shows is in [MCP protocol](agent-interface/mcp-protocol.md) |
 | Which MCP SDK does Thorondor use? | The package [`mcp`](https://pypi.org/project/mcp/), at the version that `orchestrator/requirements.txt` and `pyproject.toml` pin |
-| Which MCP conformance scenarios exist? | The [conformance project](https://github.com/modelcontextprotocol/conformance/tree/a9896553900a2ef61787b57adfcbbe936a8ab1f9) at the pinned commit; the ones Thorondor runs are in [MCP conformance](agent-interface/mcp-conformance.md) |
+| Which MCP conformance scenarios exist? | The [conformance project](https://github.com/modelcontextprotocol/conformance/tree/42652fa94e5797dab97380c765564ecb2d4ccbbe) at the pinned commit; the ones Thorondor runs are in [MCP conformance](agent-interface/mcp-conformance.md) |
 | What does the robots standard say? | [RFC 9309](https://www.rfc-editor.org/rfc/rfc9309); what Thorondor's parser does is in [Robots policy](site-crawl/robots-policy.md) |
 | Which engineering rules do all repositories of the organization share? | The standards in `FeanorsCodeSL/feanors-dev-environment` (organization members only), which [Engineering](engineering/README.md#what-it-owns) links. Every link to that repository uses the commit `5d1d8010de938ac5260cf751e39528129a5c0a43` |

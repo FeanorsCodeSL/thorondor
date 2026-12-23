@@ -1,9 +1,50 @@
+import re
+from ipaddress import ip_address
 from pathlib import Path
 
+import anyio
+import httpx
 import pytest
 
+from orchestrator.outcome_codes import FetchOutcomeCode
+from orchestrator.pipeline_seams import build_deps_from_settings
+from orchestrator.resource_policy import ResourcePolicy
 from orchestrator.settings import load_settings
+from orchestrator.tests.crawl4ai_stub import BROWSER, StubbedCrawl4ai, crawler
+from orchestrator.tests.site_api_samples import (
+    ANSWER_API,
+    ANSWER_URL,
+    QUESTION_API,
+    README_API,
+    REPOSITORY_URL,
+    stubbed_sites,
+)
+from orchestrator.tests.virtual_time import run_in_virtual_time
+from orchestrator.types import FetchIdentity, FetchOptions
 
+COMPOSE_MANIFESTS = (
+    "docker-compose.yml",
+    "docker-compose.production.yml",
+    "thorondor_cli/assets/docker-compose.yml",
+)
+CRAWL4AI_IMAGE_COPIES = (
+    "docker-compose.yml",
+    ".env.example",
+    ".env.production.example",
+    "thorondor_cli/templates/env.example",
+    "thorondor_cli/templates/env.production.example",
+)
+REQUESTED_PAGE = FetchOptions(identity=FetchIdentity.REQUESTED_PAGE)
+SITE_CRAWLER = FetchOptions(identity=FetchIdentity.SITE_CRAWLER)
+
+SHIPPED_ENVIRONMENTS = [
+    (".env.example",),
+    (".env.example", ".env.llamacpp.example"),
+    (".env.example", ".env.production.example"),
+    ("thorondor_cli/templates/env.example",),
+    ("thorondor_cli/templates/env.example", "thorondor_cli/templates/env.llamacpp.example"),
+    ("thorondor_cli/templates/env.example", "thorondor_cli/templates/env.production.example"),
+]
 REQUIRED = [
     "LOG_LEVEL",
     "SEARXNG_URL",
@@ -21,6 +62,8 @@ REQUIRED = [
     "MAX_URLS",
     "CRAWL_CONCURRENCY",
     "CRAWL_TIMEOUT_S",
+    "CRAWL_PAGE_TIMEOUT_S",
+    "MAX_CRAWL_RESPONSE_BYTES",
     "DEFAULT_TOKEN_BUDGET",
     "DOMAIN_BLOCKLIST",
     "DOMAIN_ALLOWLIST",
@@ -38,7 +81,6 @@ REQUIRED = [
     "MARKDOWN_EXTRACTOR_FAVOR_RECALL",
     "MARKDOWN_EXTRACTOR_INCLUDE_COMMENTS",
     "MARKDOWN_EXTRACTOR_INCLUDE_TABLES",
-    "MARKDOWN_EXTRACTOR_DEDUPLICATE",
     "MAX_SUBQUERIES",
     "MAX_REQUEST_BODY_BYTES",
     "MAX_RESPONSE_BODY_BYTES",
@@ -47,6 +89,12 @@ REQUIRED = [
     "MAP_ROUTE_DEADLINE_S",
     "SITE_CRAWL_ROUTE_DEADLINE_S",
     "DISCOVERY_TIMEOUT_S",
+    "DISCOVERY_OPEN_SOURCES",
+    "DISCOVERY_ENGINES",
+    "DISCOVERY_ENGINE_PAUSE_S",
+    "DISCOVERY_REST_S",
+    "DISCOVERY_STATE_PATH",
+    "DISCOVERY_BROWSER_BACKUP_ENABLED",
     "CHUNK_TIMEOUT_S",
     "MAX_INFLIGHT_SEARCHES",
     "MAX_INFLIGHT_FETCHES",
@@ -120,14 +168,16 @@ def set_required_env(monkeypatch):
         "LLM_ENDPOINT": "",
         "LLM_MODEL": "",
         "MAX_URLS": "6",
-        "CRAWL_CONCURRENCY": "4",
-        "CRAWL_TIMEOUT_S": "15",
+        "CRAWL_CONCURRENCY": "12",
+        "CRAWL_TIMEOUT_S": "25",
+        "CRAWL_PAGE_TIMEOUT_S": "15",
+        "MAX_CRAWL_RESPONSE_BYTES": "40000000",
         "DEFAULT_TOKEN_BUDGET": "4000",
         "DOMAIN_BLOCKLIST": "",
         "DOMAIN_ALLOWLIST": "",
         "ALLOWLIST_ONLY": "false",
         "CRAWL_RESPECT_ROBOTS_TXT": "true",
-        "CRAWL_PER_HOST_CONCURRENCY": "1",
+        "CRAWL_PER_HOST_CONCURRENCY": "3",
         "CRAWLER_USER_AGENT": "ThorondorBot/1.0 (+https://example.test/contact)",
         "CRAWLER_ROBOTS_USER_AGENT": "ThorondorBot",
         "SEARXNG_API_KEY": "",
@@ -139,7 +189,6 @@ def set_required_env(monkeypatch):
         "MARKDOWN_EXTRACTOR_FAVOR_RECALL": "true",
         "MARKDOWN_EXTRACTOR_INCLUDE_COMMENTS": "false",
         "MARKDOWN_EXTRACTOR_INCLUDE_TABLES": "true",
-        "MARKDOWN_EXTRACTOR_DEDUPLICATE": "true",
         "MAX_SUBQUERIES": "3",
         "MAX_REQUEST_BODY_BYTES": "32768",
         "MAX_RESPONSE_BODY_BYTES": "2097152",
@@ -147,7 +196,13 @@ def set_required_env(monkeypatch):
         "FETCH_ROUTE_DEADLINE_S": "60",
         "MAP_ROUTE_DEADLINE_S": "90",
         "SITE_CRAWL_ROUTE_DEADLINE_S": "120",
-        "DISCOVERY_TIMEOUT_S": "20",
+        "DISCOVERY_TIMEOUT_S": "30",
+        "DISCOVERY_OPEN_SOURCES": "mwmbl",
+        "DISCOVERY_ENGINES": "duckduckgo,yahoo,seznam,bing",
+        "DISCOVERY_ENGINE_PAUSE_S": "10",
+        "DISCOVERY_REST_S": "3600,21600,86400",
+        "DISCOVERY_STATE_PATH": "/var/lib/thorondor/discovery-state.sqlite3",
+        "DISCOVERY_BROWSER_BACKUP_ENABLED": "false",
         "CHUNK_TIMEOUT_S": "45",
         "MAX_INFLIGHT_SEARCHES": "4",
         "MAX_INFLIGHT_FETCHES": "8",
@@ -239,8 +294,10 @@ def test_domain_blocklist_parses_explicit_configuration(monkeypatch):
     assert settings.crawler_robots_user_agent == "ThorondorBot"
     assert settings.reranker_api_key == "secret"
     assert settings.max_urls == 6
-    assert settings.crawl_concurrency == 4
-    assert settings.crawl_timeout_s == 15
+    assert settings.crawl_concurrency == 12
+    assert settings.crawl_timeout_s == 25
+    assert settings.crawl_page_timeout_s == 15
+    assert settings.max_crawl_response_bytes == 40_000_000
     assert settings.default_token_budget == 4000
     assert settings.reranker_path == "/rerank"
     assert settings.reranker_batch_size == 7
@@ -252,7 +309,6 @@ def test_domain_blocklist_parses_explicit_configuration(monkeypatch):
     assert settings.markdown_extractor_favor_recall is True
     assert settings.markdown_extractor_include_comments is False
     assert settings.markdown_extractor_include_tables is True
-    assert settings.markdown_extractor_deduplicate is True
     assert settings.max_subqueries == 3
     assert settings.max_request_body_bytes == 32768
     assert settings.max_response_body_bytes == 2097152
@@ -260,7 +316,13 @@ def test_domain_blocklist_parses_explicit_configuration(monkeypatch):
     assert settings.fetch_route_deadline_s == 60
     assert settings.map_route_deadline_s == 90
     assert settings.site_crawl_route_deadline_s == 120
-    assert settings.discovery_timeout_s == 20
+    assert settings.discovery_timeout_s == 30
+    assert settings.discovery_open_sources == ("mwmbl",)
+    assert settings.discovery_engines == ("duckduckgo", "yahoo", "seznam", "bing")
+    assert settings.discovery_engine_pause_s == 10
+    assert settings.discovery_rest_s == (3600, 21600, 86400)
+    assert settings.discovery_state_path == "/var/lib/thorondor/discovery-state.sqlite3"
+    assert settings.discovery_browser_backup_enabled is False
     assert settings.chunk_timeout_s == 45
     assert settings.max_inflight_searches == 4
     assert settings.max_inflight_fetches == 8
@@ -299,6 +361,78 @@ def test_domain_blocklist_parses_explicit_configuration(monkeypatch):
         "multicast",
         "unspecified",
     }
+
+
+each_shipped_environment = pytest.mark.parametrize("paths", SHIPPED_ENVIRONMENTS, ids="+".join)
+
+
+def load_shipped_settings(monkeypatch, paths):
+    for path in paths:
+        for line in Path(path).read_text(encoding="utf-8").splitlines():
+            if line and not line.startswith("#"):
+                monkeypatch.setenv(*line.split("=", 1))
+    return load_settings()
+
+
+@each_shipped_environment
+def test_shipped_search_route_deadline_covers_every_stage(monkeypatch, paths):
+    settings = load_shipped_settings(monkeypatch, paths)
+
+    assert settings.search_route_deadline_s == 150
+    assert settings.search_route_deadline_s >= (
+        settings.discovery_timeout_s
+        + settings.crawl_timeout_s
+        + settings.chunk_timeout_s
+        + settings.reranker_timeout_s
+    )
+
+
+@each_shipped_environment
+def test_shipped_discovery_settings_are_the_designed_ones(monkeypatch, paths):
+    settings = load_shipped_settings(monkeypatch, paths)
+
+    assert settings.discovery_timeout_s == 30
+    assert settings.discovery_open_sources == ("mwmbl",)
+    assert settings.discovery_engines == ("duckduckgo", "yahoo", "seznam")
+    assert settings.discovery_engine_pause_s == 10
+    assert settings.discovery_rest_s == (3600, 21600, 86400)
+    assert settings.discovery_state_path == "/var/lib/thorondor/discovery-state.sqlite3"
+    assert settings.discovery_browser_backup_enabled is True
+
+
+def test_source_lists_keep_their_order_and_may_hold_spaces(monkeypatch):
+    set_required_env(monkeypatch)
+    monkeypatch.setenv("DISCOVERY_ENGINES", " yahoo , bing,duckduckgo ")
+    monkeypatch.setenv("DISCOVERY_OPEN_SOURCES", "")
+
+    settings = load_settings()
+
+    assert settings.discovery_engines == ("yahoo", "bing", "duckduckgo")
+    assert settings.discovery_open_sources == ()
+
+
+@each_shipped_environment
+def test_shipped_admission_wait_gives_a_request_time_for_its_turn(monkeypatch, paths):
+    assert load_shipped_settings(monkeypatch, paths).admission_wait_s == 30
+
+
+@each_shipped_environment
+@pytest.mark.parametrize(
+    "name",
+    [
+        "search_route_deadline_s",
+        "fetch_route_deadline_s",
+        "map_route_deadline_s",
+        "site_crawl_route_deadline_s",
+        "admission_wait_s",
+    ],
+)
+def test_shipped_environment_keeps_the_time_limits_that_the_relay_assumes(
+    monkeypatch, paths, name
+):
+    settings = load_shipped_settings(monkeypatch, paths)
+
+    assert getattr(settings, name) == getattr(ResourcePolicy(), name)
 
 
 @pytest.mark.parametrize("name", ["MAX_URLS", "RERANKER_PATH", "ALLOWLIST_ONLY"])
@@ -363,6 +497,8 @@ def test_compose_manifests_forward_resource_policy(path):
     manifest = Path(path).read_text(encoding="utf-8")
 
     for name in (
+        "CRAWL_PAGE_TIMEOUT_S",
+        "MAX_CRAWL_RESPONSE_BYTES",
         "MAX_REQUEST_BODY_BYTES",
         "MAX_RESPONSE_BODY_BYTES",
         "SEARCH_ROUTE_DEADLINE_S",
@@ -370,6 +506,12 @@ def test_compose_manifests_forward_resource_policy(path):
         "MAP_ROUTE_DEADLINE_S",
         "SITE_CRAWL_ROUTE_DEADLINE_S",
         "DISCOVERY_TIMEOUT_S",
+        "DISCOVERY_OPEN_SOURCES",
+        "DISCOVERY_ENGINES",
+        "DISCOVERY_ENGINE_PAUSE_S",
+        "DISCOVERY_REST_S",
+        "DISCOVERY_STATE_PATH",
+        "DISCOVERY_BROWSER_BACKUP_ENABLED",
         "CHUNK_TIMEOUT_S",
         "MAX_INFLIGHT_SEARCHES",
         "MAX_INFLIGHT_FETCHES",
@@ -417,9 +559,17 @@ def test_compose_manifests_forward_resource_policy(path):
 @pytest.mark.parametrize(
     ("name", "value", "match"),
     [
+        ("CRAWL_PAGE_TIMEOUT_S", "0", "(?i)crawl_page_timeout_s"),
+        ("CRAWL_TIMEOUT_S", "1", "CRAWL_TIMEOUT_S"),
+        ("MAX_CRAWL_RESPONSE_BYTES", "0", "(?i)max_crawl_response_bytes"),
         ("MAX_REQUEST_BODY_BYTES", "0", "max_request_body_bytes"),
         ("SEARCH_ROUTE_DEADLINE_S", "0", "search_route_deadline_s"),
         ("ADMISSION_WAIT_S", "-1", "admission_wait_s"),
+        ("DISCOVERY_ENGINE_PAUSE_S", "-1", "(?i)discovery_engine_pause_s"),
+        ("DISCOVERY_REST_S", "", "DISCOVERY_REST_S"),
+        ("DISCOVERY_REST_S", "3600,soon,86400", "(?i)discovery_rest_s"),
+        ("DISCOVERY_REST_S", "3600,0,86400", "(?i)discovery_rest_s"),
+        ("DISCOVERY_BROWSER_BACKUP_ENABLED", "maybe", "DISCOVERY_BROWSER_BACKUP_ENABLED"),
         ("MAX_CONTENT_BYTES", "3000000", "max_content_bytes"),
         ("MAX_INTERNAL_FANOUT", "5", "MAX_INTERNAL_FANOUT"),
         ("SITE_DEFAULT_DELAY_S", "-1", "SITE_DEFAULT_DELAY_S"),
@@ -493,3 +643,202 @@ def test_invalid_crawler_identity_rejected(monkeypatch, name, value, match):
 
     with pytest.raises(RuntimeError, match=match):
         load_settings()
+
+
+def _template_values() -> dict[str, str]:
+    lines = Path(".env.example").read_text(encoding="utf-8").splitlines()
+    return dict(
+        line.split("=", 1) for line in lines if "=" in line and not line.startswith("#")
+    )
+
+
+def test_environment_template_loads_with_the_page_reading_defaults(monkeypatch):
+    for name, value in _template_values().items():
+        monkeypatch.setenv(name, value)
+
+    settings = load_settings()
+
+    assert settings.crawl_page_timeout_s == 15
+    assert settings.max_crawl_response_bytes == 40_000_000
+    assert settings.crawl_concurrency == 12
+    assert settings.crawl_per_host_concurrency == 3
+    assert settings.crawl_timeout_s == 25
+
+
+def _service_definition(manifest: str, service: str) -> str:
+    start = manifest.index(f"\n  {service}:\n") + 1
+    following = re.search(r"\n {0,2}[a-z]", manifest[start:])
+    return manifest[start:] if following is None else manifest[start : start + following.start()]
+
+
+@pytest.mark.parametrize("path", COMPOSE_MANIFESTS)
+def test_compose_manifests_limit_the_memory_of_crawl4ai(path):
+    definition = _service_definition(Path(path).read_text(encoding="utf-8"), "crawl4ai")
+
+    assert 'mem_limit: "${CRAWL4AI_MEM_LIMIT}"' in definition
+    assert _template_values().get("CRAWL4AI_MEM_LIMIT") == "3g"
+
+
+def test_every_copy_of_the_crawl4ai_image_names_the_same_digest():
+    digests = {
+        path: re.findall(
+            r"unclecode/crawl4ai@(sha256:[0-9a-f]{64})",
+            Path(path).read_text(encoding="utf-8"),
+        )
+        for path in CRAWL4AI_IMAGE_COPIES
+    }
+
+    assert all(len(found) == 1 for found in digests.values()), digests
+    assert len({found[0] for found in digests.values()}) == 1, digests
+
+
+def _page_reader_from_environment(monkeypatch, crawl4ai: StubbedCrawl4ai, **values: str):
+    set_required_env(monkeypatch)
+    for name, value in values.items():
+        monkeypatch.setenv(name, value)
+
+    class StubbedAsyncClient(httpx.AsyncClient):
+        def __init__(self, *_args, **_kwargs):
+            super().__init__(transport=httpx.MockTransport(crawl4ai))
+
+    monkeypatch.setattr(httpx, "AsyncClient", StubbedAsyncClient)
+    return build_deps_from_settings(load_settings()).extractor
+
+
+def test_page_timeout_setting_reaches_the_request(monkeypatch):
+    url = "https://a.test/page"
+    crawl4ai = StubbedCrawl4ai()
+    reader = _page_reader_from_environment(
+        monkeypatch, crawl4ai, CRAWL_PAGE_TIMEOUT_S="7"
+    )
+
+    run_in_virtual_time(reader.fetch, [url], frozenset({"markdown"}), False, REQUESTED_PAGE)
+
+    assert crawl4ai.page_timeouts == {url: 7000}
+
+
+@pytest.mark.parametrize("respects_robots", ("true", "false"))
+def test_robots_setting_reaches_only_the_requests_of_the_site_crawler(
+    monkeypatch, respects_robots
+):
+    asked_for, crawled = "https://a.test/page", "https://b.test/page"
+    user_agent = "ThorondorBot/9.4 (+https://operator.test/contact)"
+    crawl4ai = StubbedCrawl4ai()
+    reader = _page_reader_from_environment(
+        monkeypatch,
+        crawl4ai,
+        CRAWL_RESPECT_ROBOTS_TXT=respects_robots,
+        CRAWLER_USER_AGENT=user_agent,
+    )
+
+    for url, options in ((asked_for, REQUESTED_PAGE), (crawled, SITE_CRAWLER)):
+        run_in_virtual_time(reader.fetch, [url], frozenset({"markdown"}), False, options)
+
+    assert crawl4ai.urls_by_identity() == {
+        BROWSER: [asked_for],
+        crawler(respects_robots == "true", user_agent): [crawled],
+    }
+
+
+def _addresses_read_with_permission_for_a_site_api(
+    monkeypatch, url: str, address_of_every_host: str, **values: str
+) -> list[str]:
+    crawl4ai = stubbed_sites()
+    reader = _page_reader_from_environment(monkeypatch, crawl4ai, **values)
+    monkeypatch.setattr(
+        "orchestrator.url_safety.resolve_host_ips",
+        lambda _host: [ip_address(address_of_every_host)],
+    )
+    options = FetchOptions(identity=FetchIdentity.REQUESTED_PAGE, allow_site_api=True)
+
+    outcomes = anyio.run(reader.fetch, [url], frozenset({"markdown"}), False, options)
+
+    assert outcomes[0].code == FetchOutcomeCode.CONTENT
+    return crawl4ai.addresses
+
+
+@pytest.mark.parametrize(
+    ("url", "values", "expected"),
+    [
+        (ANSWER_URL, {}, [ANSWER_API, QUESTION_API]),
+        (ANSWER_URL, {"DOMAIN_BLOCKLIST": "api.stackexchange.com"}, [ANSWER_URL]),
+        (ANSWER_URL, {"DOMAIN_BLOCKLIST": "stackexchange.com"}, [ANSWER_URL]),
+        (ANSWER_URL, {"DOMAIN_BLOCKLIST": "api.github.com"}, [ANSWER_API, QUESTION_API]),
+        (
+            ANSWER_URL,
+            {"ALLOWLIST_ONLY": "true", "DOMAIN_ALLOWLIST": "stackoverflow.com"},
+            [ANSWER_URL],
+        ),
+        (
+            ANSWER_URL,
+            {"ALLOWLIST_ONLY": "true", "DOMAIN_ALLOWLIST": "stackoverflow.com,stackexchange.com"},
+            [ANSWER_API, QUESTION_API],
+        ),
+        (REPOSITORY_URL, {}, [README_API]),
+        (REPOSITORY_URL, {"DOMAIN_BLOCKLIST": "api.github.com"}, [REPOSITORY_URL]),
+        (
+            REPOSITORY_URL,
+            {"ALLOWLIST_ONLY": "true", "DOMAIN_ALLOWLIST": "github.com"},
+            [README_API],
+        ),
+    ],
+)
+def test_domain_lists_of_the_operator_decide_whether_a_site_api_is_read(
+    monkeypatch, url, values, expected
+):
+    addresses = _addresses_read_with_permission_for_a_site_api(
+        monkeypatch, url, "93.184.216.34", **values
+    )
+
+    assert addresses == expected
+
+
+@pytest.mark.parametrize("url", (ANSWER_URL, REPOSITORY_URL))
+def test_site_api_at_a_private_address_is_not_read(monkeypatch, url):
+    addresses = _addresses_read_with_permission_for_a_site_api(monkeypatch, url, "10.0.0.7")
+
+    assert addresses == [url]
+
+
+def test_answer_limit_setting_ends_a_page_as_too_large(monkeypatch):
+    reader = _page_reader_from_environment(
+        monkeypatch, StubbedCrawl4ai(), MAX_CRAWL_RESPONSE_BYTES="64"
+    )
+
+    outcomes, _ended_at = run_in_virtual_time(
+        reader.fetch, ["https://a.test/page"], frozenset({"markdown"}), False, REQUESTED_PAGE
+    )
+
+    assert outcomes[0].code == FetchOutcomeCode.CONTENT_TOO_LARGE
+
+
+def test_response_limit_of_thorondor_does_not_limit_an_answer_of_crawl4ai(monkeypatch):
+    reader = _page_reader_from_environment(
+        monkeypatch,
+        StubbedCrawl4ai(),
+        MAX_RESPONSE_BODY_BYTES="256",
+        MAX_CONTENT_BYTES="128",
+        MAX_ROBOTS_BYTES="128",
+        MAX_SITEMAP_BYTES="128",
+        CRAWL_JOB_RESULT_PAGE_MAX_BYTES="128",
+    )
+
+    outcomes, _ended_at = run_in_virtual_time(
+        reader.fetch, ["https://a.test/page"], frozenset({"markdown"}), False, REQUESTED_PAGE
+    )
+
+    assert outcomes[0].code == FetchOutcomeCode.CONTENT
+
+
+def test_admission_wait_setting_does_not_limit_the_wait_for_a_page_slot(monkeypatch):
+    first, second = "https://a.test/page", "https://b.test/page"
+    crawl4ai = StubbedCrawl4ai(seconds={first: 5})
+    reader = _page_reader_from_environment(
+        monkeypatch, crawl4ai, CRAWL_CONCURRENCY="1", ADMISSION_WAIT_S="0"
+    )
+
+    outcomes, _ended_at = run_in_virtual_time(
+        reader.fetch, [first, second], frozenset({"markdown"}), False, REQUESTED_PAGE
+    )
+
+    assert [outcome.code for outcome in outcomes] == [FetchOutcomeCode.CONTENT] * 2

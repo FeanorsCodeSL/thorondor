@@ -7,7 +7,7 @@ What Thorondor does, one capability per folder. A capability's `README.md` says 
 ### An agent searches the live web
 
 1. The agent sends a query to `POST /v1/search` or to the MCP tool `web_search` ([Agent interface](agent-interface/README.md)).
-2. The orchestrator [plans sub-queries](search/query-planning.md) and [discovers URLs](search/discovery-and-engines.md) through SearXNG ([Search](search/README.md)).
+2. The orchestrator [plans sub-queries](search/query-planning.md) and [discovers URLs](search/discovery-and-engines.md) through SearXNG and, when that brings too few, in a [real browser](search/browser-backup.md) ([Search](search/README.md)).
 3. It drops every URL whose address is blocked ([Address policy](url-safety/address-policy.md)).
 4. It selects the URLs to read ([URL selection](search/url-selection.md)) and has Crawl4AI fetch the pages ([Page fetch](page-fetch/README.md)).
 5. The chunking service splits the cleaned Markdown into chunks ([Chunking](chunking/README.md)).

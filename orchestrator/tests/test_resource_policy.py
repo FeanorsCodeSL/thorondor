@@ -126,7 +126,7 @@ def test_map_route_deadline_cancels_fetch_and_releases_admission():
             {"markdown", "javascript", "links", "metadata", "raw_html"}
         )
 
-        async def fetch(self, _urls, _capabilities, _include_raw_html):
+        async def fetch(self, *_request):
             try:
                 await asyncio.Event().wait()
             finally:

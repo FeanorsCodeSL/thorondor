@@ -7,8 +7,8 @@ Which discovered URLs a search reads, and in which order. Read this page before 
 
 ## Flow
 
-1. `_safe_candidates` drops every URL that the [URL safety](../url-safety/README.md) policy refuses. When the check itself fails, no candidate remains. A dropped URL counts in `stats.urls_discovered` and gets no URL diagnostic.
-2. `_selection_filters` builds the domain lists:
+1. `_safe_candidates` in `orchestrator/discovery_stage.py` drops every URL that the [URL safety](../url-safety/README.md) policy refuses. When the check itself fails, no candidate remains. A dropped URL counts in `stats.urls_discovered` and gets no URL diagnostic.
+2. `domain_lists` builds the domain lists:
    - blocked: `DOMAIN_BLOCKLIST` and the request's `exclude_domains`;
    - allowed: the request's `domains`. With `ALLOWLIST_ONLY` it is `DOMAIN_ALLOWLIST`, or the entries that both lists hold when the request names `domains`. A request cannot widen the operator's list.
 3. Each remaining candidate gets the reason `invalid_host`, `blocked_domain` or `outside_allowlist`, or goes on. A list entry matches its host and every subdomain.

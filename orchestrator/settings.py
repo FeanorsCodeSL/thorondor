@@ -1,5 +1,6 @@
 """Environment-driven configuration for the orchestrator."""
 import ipaddress
+import math
 import os
 import re
 from dataclasses import dataclass
@@ -55,6 +56,19 @@ def _set_env(name: str) -> set[str]:
         raise RuntimeError(f"Required environment variable {name} is not set")
     raw = os.environ[name]
     return {part.strip().lower() for part in raw.split(",") if part.strip()}
+
+
+def _tuple_env(name: str) -> tuple[str, ...]:
+    if name not in os.environ:
+        raise RuntimeError(f"Required environment variable {name} is not set")
+    return tuple(part.strip().lower() for part in os.environ[name].split(",") if part.strip())
+
+
+def _float_tuple_env(name: str) -> tuple[float, ...]:
+    try:
+        return tuple(float(part) for part in _required(name).split(","))
+    except ValueError as exc:
+        raise RuntimeError(f"{name} must be a list of numbers") from exc
 
 
 def _ip_set_env(name: str) -> set[ipaddress.IPv4Address | ipaddress.IPv6Address]:
@@ -120,6 +134,7 @@ class Settings:
     allowlist_only: bool
     crawl_respect_robots_txt: bool
     crawl_per_host_concurrency: int
+    crawl_page_timeout_s: int
     crawler_user_agent: str
     crawler_robots_user_agent: str
     searxng_api_key: str | None
@@ -131,7 +146,6 @@ class Settings:
     markdown_extractor_favor_recall: bool
     markdown_extractor_include_comments: bool
     markdown_extractor_include_tables: bool
-    markdown_extractor_deduplicate: bool
     max_subqueries: int
     max_request_body_bytes: int
     max_response_body_bytes: int
@@ -140,6 +154,12 @@ class Settings:
     map_route_deadline_s: float
     site_crawl_route_deadline_s: float
     discovery_timeout_s: float
+    discovery_open_sources: tuple[str, ...]
+    discovery_engines: tuple[str, ...]
+    discovery_engine_pause_s: float
+    discovery_rest_s: tuple[float, ...]
+    discovery_state_path: str
+    discovery_browser_backup_enabled: bool
     chunk_timeout_s: float
     max_inflight_searches: int
     max_inflight_fetches: int
@@ -149,6 +169,7 @@ class Settings:
     admission_retry_after_s: int
     max_internal_fanout: int
     max_content_bytes: int
+    max_crawl_response_bytes: int
     chunk_concurrency: int
     site_default_delay_s: float
     site_max_jitter_s: float
@@ -188,6 +209,12 @@ class Settings:
             raise RuntimeError(f"CRAWL_CONCURRENCY must be between 1 and {MAX_CRAWL_CONCURRENCY}")
         if self.crawl_per_host_concurrency < 1:
             raise RuntimeError("CRAWL_PER_HOST_CONCURRENCY must be >= 1")
+        if self.crawl_page_timeout_s < 1:
+            raise RuntimeError("CRAWL_PAGE_TIMEOUT_S must be >= 1")
+        if self.crawl_timeout_s < 2:
+            raise RuntimeError("CRAWL_TIMEOUT_S must be >= 2")
+        if self.max_crawl_response_bytes < 1:
+            raise RuntimeError("MAX_CRAWL_RESPONSE_BYTES must be >= 1")
         if "\r" in self.crawler_user_agent or "\n" in self.crawler_user_agent:
             raise RuntimeError("CRAWLER_USER_AGENT must not contain newline characters")
         if not _has_contact_url(self.crawler_user_agent):
@@ -223,7 +250,6 @@ class Settings:
                 map_route_deadline_s=self.map_route_deadline_s,
                 site_crawl_route_deadline_s=self.site_crawl_route_deadline_s,
                 discovery_stage_deadline_s=self.discovery_timeout_s,
-                crawl_stage_deadline_s=self.crawl_timeout_s,
                 chunk_stage_deadline_s=self.chunk_timeout_s,
                 rerank_stage_deadline_s=self.reranker_timeout_s,
                 max_inflight_searches=self.max_inflight_searches,
@@ -279,6 +305,12 @@ class Settings:
             raise RuntimeError(
                 "MAX_SITEMAP_DOCUMENTS must not exceed MAX_INTERNAL_FANOUT"
             )
+
+    def _validate_discovery(self) -> None:
+        if not 0 <= self.discovery_engine_pause_s < math.inf:
+            raise RuntimeError("DISCOVERY_ENGINE_PAUSE_S must be a number >= 0")
+        if not all(0 < rest_s < math.inf for rest_s in self.discovery_rest_s):
+            raise RuntimeError("DISCOVERY_REST_S must contain only numbers > 0")
 
     def _validate_page_cache(self) -> None:
         if not self.page_cache_path:
@@ -347,8 +379,30 @@ class Settings:
         self._validate_service_limits()
         self._validate_resource_policy()
         self._validate_site_limits()
+        self._validate_discovery()
         self._validate_page_cache()
         self._validate_crawl_jobs()
+
+
+def _load_search_profiles() -> dict[str, SearchProfileDefaults]:
+    return {
+        profile: SearchProfileDefaults(
+            token_budget=_int_env(f"SEARCH_PROFILE_{profile.upper()}_TOKEN_BUDGET"),
+            max_urls=_int_env(f"SEARCH_PROFILE_{profile.upper()}_MAX_URLS"),
+            max_passages=_int_env(f"SEARCH_PROFILE_{profile.upper()}_MAX_PASSAGES"),
+        )
+        for profile in ("quick", "research", "deep")
+    }
+
+
+def _load_url_safety_policy() -> UrlSafetyPolicy:
+    return UrlSafetyPolicy(
+        blocked_ip_categories=_set_env("URL_SAFETY_BLOCKED_IP_CATEGORIES"),
+        blocked_special_ips=_ip_set_env("URL_SAFETY_BLOCKED_SPECIAL_IPS"),
+        nat64_networks=_ipv6_networks_env("URL_SAFETY_NAT64_NETWORKS"),
+        six_to_four_networks=_ipv6_networks_env("URL_SAFETY_SIX_TO_FOUR_NETWORKS"),
+        ipv4_compat_networks=_ipv6_networks_env("URL_SAFETY_IPV4_COMPAT_NETWORKS"),
+    )
 
 
 def load_settings() -> Settings:
@@ -375,6 +429,7 @@ def load_settings() -> Settings:
         allowlist_only=_bool_env("ALLOWLIST_ONLY"),
         crawl_respect_robots_txt=_bool_env("CRAWL_RESPECT_ROBOTS_TXT"),
         crawl_per_host_concurrency=_int_env("CRAWL_PER_HOST_CONCURRENCY"),
+        crawl_page_timeout_s=_int_env("CRAWL_PAGE_TIMEOUT_S"),
         crawler_user_agent=_required("CRAWLER_USER_AGENT"),
         crawler_robots_user_agent=_required("CRAWLER_ROBOTS_USER_AGENT"),
         searxng_api_key=_configured_optional("SEARXNG_API_KEY"),
@@ -386,7 +441,6 @@ def load_settings() -> Settings:
         markdown_extractor_favor_recall=_bool_env("MARKDOWN_EXTRACTOR_FAVOR_RECALL"),
         markdown_extractor_include_comments=_bool_env("MARKDOWN_EXTRACTOR_INCLUDE_COMMENTS"),
         markdown_extractor_include_tables=_bool_env("MARKDOWN_EXTRACTOR_INCLUDE_TABLES"),
-        markdown_extractor_deduplicate=_bool_env("MARKDOWN_EXTRACTOR_DEDUPLICATE"),
         max_subqueries=_int_env("MAX_SUBQUERIES"),
         max_request_body_bytes=_int_env("MAX_REQUEST_BODY_BYTES"),
         max_response_body_bytes=_int_env("MAX_RESPONSE_BODY_BYTES"),
@@ -395,6 +449,12 @@ def load_settings() -> Settings:
         map_route_deadline_s=_float_env("MAP_ROUTE_DEADLINE_S"),
         site_crawl_route_deadline_s=_float_env("SITE_CRAWL_ROUTE_DEADLINE_S"),
         discovery_timeout_s=_float_env("DISCOVERY_TIMEOUT_S"),
+        discovery_open_sources=_tuple_env("DISCOVERY_OPEN_SOURCES"),
+        discovery_engines=_tuple_env("DISCOVERY_ENGINES"),
+        discovery_engine_pause_s=_float_env("DISCOVERY_ENGINE_PAUSE_S"),
+        discovery_rest_s=_float_tuple_env("DISCOVERY_REST_S"),
+        discovery_state_path=_required("DISCOVERY_STATE_PATH"),
+        discovery_browser_backup_enabled=_bool_env("DISCOVERY_BROWSER_BACKUP_ENABLED"),
         chunk_timeout_s=_float_env("CHUNK_TIMEOUT_S"),
         max_inflight_searches=_int_env("MAX_INFLIGHT_SEARCHES"),
         max_inflight_fetches=_int_env("MAX_INFLIGHT_FETCHES"),
@@ -404,6 +464,7 @@ def load_settings() -> Settings:
         admission_retry_after_s=_int_env("ADMISSION_RETRY_AFTER_S"),
         max_internal_fanout=_int_env("MAX_INTERNAL_FANOUT"),
         max_content_bytes=_int_env("MAX_CONTENT_BYTES"),
+        max_crawl_response_bytes=_int_env("MAX_CRAWL_RESPONSE_BYTES"),
         chunk_concurrency=_int_env("CHUNK_CONCURRENCY"),
         site_default_delay_s=_float_env("SITE_DEFAULT_DELAY_S"),
         site_max_jitter_s=_float_env("SITE_MAX_JITTER_S"),
@@ -437,19 +498,6 @@ def load_settings() -> Settings:
         ),
         crawl_job_result_page_max_items=_int_env("CRAWL_JOB_RESULT_PAGE_MAX_ITEMS"),
         crawl_job_result_page_max_bytes=_int_env("CRAWL_JOB_RESULT_PAGE_MAX_BYTES"),
-        search_profiles={
-            profile: SearchProfileDefaults(
-                token_budget=_int_env(f"SEARCH_PROFILE_{profile.upper()}_TOKEN_BUDGET"),
-                max_urls=_int_env(f"SEARCH_PROFILE_{profile.upper()}_MAX_URLS"),
-                max_passages=_int_env(f"SEARCH_PROFILE_{profile.upper()}_MAX_PASSAGES"),
-            )
-            for profile in ("quick", "research", "deep")
-        },
-        url_safety_policy=UrlSafetyPolicy(
-            blocked_ip_categories=_set_env("URL_SAFETY_BLOCKED_IP_CATEGORIES"),
-            blocked_special_ips=_ip_set_env("URL_SAFETY_BLOCKED_SPECIAL_IPS"),
-            nat64_networks=_ipv6_networks_env("URL_SAFETY_NAT64_NETWORKS"),
-            six_to_four_networks=_ipv6_networks_env("URL_SAFETY_SIX_TO_FOUR_NETWORKS"),
-            ipv4_compat_networks=_ipv6_networks_env("URL_SAFETY_IPV4_COMPAT_NETWORKS"),
-        ),
+        search_profiles=_load_search_profiles(),
+        url_safety_policy=_load_url_safety_policy(),
     )

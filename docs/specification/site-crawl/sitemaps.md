@@ -22,6 +22,7 @@ Entries with a valid `lastmod` come first, newest first. Entries with the same `
 ## Limits
 
 - One operation fetches at most `MAX_SITEMAP_DOCUMENTS` sitemaps, failed ones included, and examines at most `MAX_INTERNAL_FANOUT` candidates.
+- No further sitemap is fetched once a third of the time of the operation has passed since the first one was started (`SITEMAP_SHARE_OF_TIME`), so that slow sitemaps leave time for the pages. The warning is `sitemap_time_limit_reached`.
 - Indexes are followed at most three levels below the first document (`MAX_SITEMAP_DEPTH`).
 - A document above `MAX_SITEMAP_BYTES`, with a `DOCTYPE` or an entity declaration, with malformed XML or without a `urlset` or `sitemapindex` element is rejected whole. The byte limit of [Page fetch](../page-fetch/README.md) applies first.
 - A sitemap that is refused, fails or is rejected adds a warning that starts with `sitemap_`, and the operation continues.

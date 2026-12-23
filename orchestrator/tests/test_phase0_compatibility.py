@@ -16,6 +16,7 @@ EXPECTED_FIXTURE_FILES = {
     "canonical-conflicts.html",
     "challenge-shell.html",
     "crawl4ai-metadata-result.json",
+    "crawl4ai-outcome-answers.json",
     "document-metadata.json",
     "duplicate-preamble-a.md",
     "duplicate-preamble-b.md",
@@ -36,6 +37,7 @@ EXPECTED_COVERAGE = {
     "canonical_conflicts",
     "challenge_shell",
     "crawl4ai_final_status_headers_links_metadata",
+    "crawl4ai_outcome_answers",
     "javascript_shell",
     "malformed_upstream_payloads",
     "minimal_pdf_document_metadata",
@@ -55,6 +57,7 @@ EXPECTED_COVERAGE = {
 EXPECTED_REQUEST_ENUM_VALUES = {
     "search_profile": ["quick", "research", "deep"],
     "freshness": ["day", "week", "month", "year"],
+    "topic": ["general", "code", "science"],
 }
 
 EXPECTED_REQUIRED_RESPONSE_FIELDS = {

@@ -1,14 +1,18 @@
+from __future__ import annotations
+
 import asyncio
 import time
 from collections import Counter, deque
 from collections.abc import Awaitable, Callable
-from dataclasses import replace
+from dataclasses import dataclass, replace
+from functools import partial
 from inspect import isawaitable
-from typing import cast
+from typing import TYPE_CHECKING, cast
 from urllib.parse import urlsplit
 
 from .crawl_policy import CrawlFrontier, CrawlPolicy, FrontierRecord
-from .fetch_pipeline import wire_fetch_result_with_schema
+from .discovery_stage import GENERAL_GROUPS, ask_sources, source_names
+from .fetch_pipeline import materialize_fetch_result
 from .models import (
     CrawlRequest,
     CrawlResponse,
@@ -24,16 +28,29 @@ from .normalize import canonical_host
 from .outcome_codes import FetchOutcomeCode
 from .politeness import parse_retry_after
 from .resource_policy import RouteDeadlineExceeded
-from .robots_policy import RobotsSnapshot, robots_body
+from .robots_policy import RobotsSnapshot, robots_body, robots_text
+from .schema_extraction import apply_schema_extraction
 from .sitemap_policy import SitemapDocument, parse_sitemap
-from .types import FetchStageOutcome
+from .types import FetchIdentity, FetchOptions, FetchStageOutcome
+
+if TYPE_CHECKING:
+    from .pipeline import PipelineDeps
 
 MAX_SITEMAP_DEPTH = 3
+SITEMAP_SHARE_OF_TIME = 1 / 3
 MAP_CAPABILITIES = frozenset({"markdown", "javascript", "links", "metadata", "raw_html"})
+SITE_FETCH_OPTIONS = FetchOptions(identity=FetchIdentity.SITE_CRAWLER)
 
 
 class CrawlOperationCancelled(Exception):
     pass
+
+
+@dataclass(frozen=True)
+class _SitePage:
+    outcome: FetchStageOutcome
+    result: FetchResult | None = None
+    markdown: str | None = None
 
 
 def _elapsed_ms(started: float) -> int:
@@ -67,19 +84,6 @@ def _body(outcome: FetchStageOutcome) -> str:
     )
 
 
-def _links(outcome: FetchStageOutcome) -> list[str]:
-    found: list[str] = []
-    for category in sorted(outcome.links):
-        values = outcome.links.get(category)
-        if not isinstance(values, list):
-            continue
-        for item in values:
-            href = item.get("href") if isinstance(item, dict) else None
-            if isinstance(href, str) and href and href not in found:
-                found.append(href)
-    return found
-
-
 def _site_reason(code: FetchOutcomeCode, *, seed: bool = False) -> str:
     if seed and code == FetchOutcomeCode.UNSAFE_TARGET:
         return "unsafe_seed"
@@ -100,16 +104,18 @@ class _SiteOperation:
     def __init__(
         self,
         request: MapRequest | CrawlRequest,
-        deps,
+        deps: PipelineDeps,
         *,
         return_content: bool,
+        time_limit_s: float,
         on_result: Callable[[FetchResult], Awaitable[None]] | None = None,
         on_failure: Callable[[str, str], Awaitable[None]] | None = None,
         cancel_requested: Callable[[], bool] | None = None,
-    ):
+    ) -> None:
         self.request = request
         self.deps = deps
         self.return_content = return_content
+        self.time_limit_s = time_limit_s
         self.on_result = on_result
         self.on_failure = on_failure
         self.cancel_requested = cancel_requested
@@ -119,7 +125,7 @@ class _SiteOperation:
         self.effective_origin: str | None = None
         self.frontier: CrawlFrontier | None = None
         self.results: list[FetchResult] = []
-        self.page_outcomes: list[FetchStageOutcome] = []
+        self.page_codes: list[FetchOutcomeCode] = []
         self.warnings: list[str] = []
         self.robots: dict[str, RobotsSnapshot] = {}
         self.robots_sources: dict[str, str] = {}
@@ -129,6 +135,7 @@ class _SiteOperation:
         self.sitemap_documents = 0
         self.sitemap_entries = 0
         self.sitemap_truncated = 0
+        self.records_out_of_scope: list[Callable[[], FrontierRecord | None]] = []
         self.page_limit_reached = False
         self.url_records_omitted = 0
         self.results_omitted = 0
@@ -185,6 +192,7 @@ class _SiteOperation:
                     format_name != "json_schema"
                     for format_name in getattr(self.request, "structured_formats", ())
                 ),
+                SITE_FETCH_OPTIONS,
             )
         except asyncio.CancelledError:
             raise
@@ -275,7 +283,7 @@ class _SiteOperation:
                 origin=origin,
                 user_agent=self.deps.crawler_robots_user_agent,
                 status_code=status_code,
-                body=_body(outcome),
+                body=robots_text(outcome),
                 fetched_at=now,
                 max_bytes=self.deps.max_robots_bytes,
             )
@@ -313,26 +321,21 @@ class _SiteOperation:
                 modified_at=modified_at,
                 priority=priority,
             )
+        record_unchecked = partial(
+            self.frontier.discover,
+            normalized,
+            source=source,
+            depth=depth,
+            safe=True,
+            robots_allowed=True,
+            modified_at=modified_at,
+            priority=priority,
+        )
         if self.frontier.policy.rejection_reason(normalized, depth) is not None:
-            return self.frontier.discover(
-                normalized,
-                source=source,
-                depth=depth,
-                safe=True,
-                robots_allowed=True,
-                modified_at=modified_at,
-                priority=priority,
-            )
+            self.records_out_of_scope.append(record_unchecked)
+            return None
         if self.frontier.is_known(normalized) or self.frontier.is_full:
-            return self.frontier.discover(
-                normalized,
-                source=source,
-                depth=depth,
-                safe=True,
-                robots_allowed=True,
-                modified_at=modified_at,
-                priority=priority,
-            )
+            return record_unchecked()
         safe = await self._is_safe(normalized)
         robots_allowed = False
         if safe:
@@ -453,6 +456,8 @@ class _SiteOperation:
     async def _load_sitemaps(self, snapshot: RobotsSnapshot) -> None:
         queue = deque((url, 0) for url in self._sitemap_roots(snapshot))
         visited: set[str] = set()
+        clock = asyncio.get_running_loop().time
+        ends_at = clock() + self.time_limit_s * SITEMAP_SHARE_OF_TIME
         while (
             queue
             and self.sitemap_documents_attempted < self.deps.max_sitemap_documents
@@ -460,6 +465,9 @@ class _SiteOperation:
             < self.deps.resource_policy.max_internal_fanout
         ):
             self._check_cancelled()
+            if clock() >= ends_at:
+                self._warning("sitemap_time_limit_reached")
+                return
             sitemap_url, depth = queue.popleft()
             normalized = self._next_sitemap_candidate(sitemap_url, depth, visited)
             if normalized is None:
@@ -473,10 +481,18 @@ class _SiteOperation:
     async def _augment_search(self) -> None:
         self._check_cancelled()
         host = canonical_host(urlsplit(self.effective_url).hostname)
+        ends_at = (
+            asyncio.get_running_loop().time()
+            + self.deps.resource_policy.discovery_stage_deadline_s
+        )
+        names = source_names(self.deps.source_schedule, *GENERAL_GROUPS)
         try:
-            async with asyncio.timeout(self.deps.resource_policy.discovery_stage_deadline_s):
-                outcome = await self.deps.discovery.search(f"site:{host}", None)
+            outcome = (
+                await ask_sources(self.deps, f"site:{host}", names, None, ends_at)
+            ).outcome
         except Exception:
+            outcome = None
+        if outcome is None:
             self._warning("search_augmentation_failed")
             return
         if outcome.unresponsive_engines:
@@ -499,7 +515,7 @@ class _SiteOperation:
         if record is not None and record.states[-1] == "queued":
             self.frontier.pop()
             self.frontier.mark_failed(record, outcome.code.value)
-        self.page_outcomes.append(outcome)
+        self.page_codes.append(outcome.code)
         await self._emit_failure(self.request.url, outcome.code.value)
         return _site_reason(outcome.code, seed=True)
 
@@ -554,24 +570,39 @@ class _SiteOperation:
             }
         return MAP_CAPABILITIES
 
-    async def _append_content_result(
+    async def _fetch_page(
         self,
-        outcome: FetchStageOutcome,
-    ) -> None:
-        result = await wire_fetch_result_with_schema(
+        url: str,
+        capabilities: frozenset[str],
+        robots: RobotsSnapshot | None = None,
+    ) -> _SitePage:
+        outcome = await self._fetch_target(url, capabilities, robots)
+        if not self.return_content or outcome.code != FetchOutcomeCode.CONTENT:
+            return _SitePage(outcome)
+        result, markdown, _source_html = materialize_fetch_result(
             outcome,
             frozenset(self.request.capabilities),
-            self.deps.markdown_cleaner,
+            self.deps,
             tuple(self.request.structured_formats),
+        )
+        if result.outcome == FetchOutcomeCode.CONTENT_TOO_LARGE.value:
+            return _SitePage(
+                replace(outcome, code=FetchOutcomeCode.CONTENT_TOO_LARGE, page=None)
+            )
+        return _SitePage(outcome, result, markdown)
+
+    async def _append_content_result(self, page: _SitePage) -> None:
+        if page.result is None:
+            return
+        result = await apply_schema_extraction(
+            page.result,
+            page.markdown,
             self.request.extraction_schema,
             self.deps,
         )
         self.results.append(result)
         await self._emit_result(result)
-        self.page_outcomes[-1] = replace(
-            outcome,
-            code=FetchOutcomeCode(result.outcome),
-        )
+        self.page_codes[-1] = FetchOutcomeCode(result.outcome)
 
     async def _prepare_seed(
         self,
@@ -585,7 +616,8 @@ class _SiteOperation:
             await self._emit_failure(self.request.url, "unsafe_seed")
             return None, None, None, self._response("unsafe_seed")
         seed_capabilities = self._seed_capabilities()
-        seed = await self._fetch_target(self.request.url, seed_capabilities)
+        seed_page = await self._fetch_page(self.request.url, seed_capabilities)
+        seed = seed_page.outcome
         if seed.code != FetchOutcomeCode.CONTENT or seed.page is None:
             reason = await self._record_seed_failure(seed)
             return None, None, None, self._response(reason)
@@ -605,9 +637,8 @@ class _SiteOperation:
             return None, None, None, self._response(reason)
         self.frontier.pop()
         self.frontier.mark_fetched(seed_record)
-        self.page_outcomes.append(seed)
-        if self.return_content:
-            await self._append_content_result(seed)
+        self.page_codes.append(seed.code)
+        await self._append_content_result(seed_page)
         return seed_capabilities, seed, robots, None
 
     async def _process_page(
@@ -621,9 +652,10 @@ class _SiteOperation:
             self.frontier.mark_failed(record, "robots_refused")
             await self._emit_failure(record.url, "robots_refused")
             return page_attempts
-        outcome = await self._fetch_target(record.url, seed_capabilities, record_robots)
+        page = await self._fetch_page(record.url, seed_capabilities, record_robots)
+        outcome = page.outcome
         page_attempts += 1
-        self.page_outcomes.append(outcome)
+        self.page_codes.append(outcome.code)
         if outcome.code != FetchOutcomeCode.CONTENT or outcome.page is None:
             self.frontier.mark_failed(record, outcome.code.value)
             await self._emit_failure(record.url, outcome.code.value)
@@ -637,10 +669,9 @@ class _SiteOperation:
                 )
             return page_attempts
         self.frontier.mark_fetched(final_record)
-        if self.return_content:
-            await self._append_content_result(outcome)
+        await self._append_content_result(page)
         if self.request.sitemap != "only" and final_record.depth < self.request.max_depth:
-            for link in _links(outcome):
+            for link in outcome.link_targets:
                 await self._admit(
                     link,
                     source="link",
@@ -672,12 +703,12 @@ class _SiteOperation:
         if self.page_limit_reached or self.frontier.omitted_due_to_limit:
             return "limit_reached"
         if any(record.states[-1] == "failed" for record in self.frontier.records) or any(
-            outcome.code != FetchOutcomeCode.CONTENT for outcome in self.page_outcomes
+            code != FetchOutcomeCode.CONTENT for code in self.page_codes
         ):
             return "partial"
         return "completed"
 
-    async def run(self):
+    async def run(self) -> MapResponse | CrawlResponse:
         self._check_cancelled()
         seed_capabilities, seed, robots, early_response = await self._prepare_seed()
         if early_response is not None:
@@ -688,9 +719,11 @@ class _SiteOperation:
         if self.request.include_search:
             await self._augment_search()
         if self.request.sitemap != "only" and self.request.max_depth > 0:
-            for link in _links(seed):
+            for link in seed.link_targets:
                 await self._admit(link, source="link", depth=1)
         await self._crawl_pages(seed_capabilities)
+        for record in self.records_out_of_scope:
+            record()
         return self._response(self._site_outcome())
 
     def _records(self) -> list[SiteUrlRecord]:
@@ -741,7 +774,7 @@ class _SiteOperation:
         records = self.frontier.records if self.frontier is not None else []
         state_counts = Counter(state for record in records for state in record.states)
         source_counts = Counter(source for record in records for source in record.sources)
-        fetch_counts = Counter(outcome.code.value for outcome in self.page_outcomes)
+        fetch_counts = Counter(code.value for code in self.page_codes)
         succeeded = fetch_counts.get(FetchOutcomeCode.CONTENT.value, 0)
         robots_state = None
         robots_source = None
@@ -764,7 +797,7 @@ class _SiteOperation:
             response_budget_omitted=self.url_records_omitted,
             results_omitted=self.results_omitted,
             pages_succeeded=succeeded,
-            pages_failed=len(self.page_outcomes) - succeeded,
+            pages_failed=len(self.page_codes) - succeeded,
             sitemap_documents_attempted=self.sitemap_documents_attempted,
             sitemap_documents=self.sitemap_documents,
             sitemap_entries=self.sitemap_entries,
@@ -786,7 +819,7 @@ class _SiteOperation:
             elapsed_ms=_elapsed_ms(self.started),
         )
 
-    def _response(self, outcome: str):
+    def _response(self, outcome: str) -> MapResponse | CrawlResponse:
         records = self._records()
         results = self._results() if self.return_content else []
         values = {
@@ -804,27 +837,33 @@ class _SiteOperation:
         return MapResponse(**values)
 
 
-async def run_map(req: MapRequest, deps) -> MapResponse:
+async def run_map(req: MapRequest, deps: PipelineDeps) -> MapResponse:
+    time_limit_s = deps.resource_policy.map_route_deadline_s
     async with deps.admission.map_slot():
         try:
-            async with asyncio.timeout(deps.resource_policy.map_route_deadline_s):
-                return await _SiteOperation(req, deps, return_content=False).run()
+            async with asyncio.timeout(time_limit_s):
+                return await _SiteOperation(
+                    req, deps, return_content=False, time_limit_s=time_limit_s
+                ).run()
         except TimeoutError as exc:
             raise RouteDeadlineExceeded("map") from exc
 
 
-async def run_crawl(req: CrawlRequest, deps) -> CrawlResponse:
+async def run_crawl(req: CrawlRequest, deps: PipelineDeps) -> CrawlResponse:
+    time_limit_s = deps.resource_policy.site_crawl_route_deadline_s
     async with deps.admission.crawl_slot():
         try:
-            async with asyncio.timeout(deps.resource_policy.site_crawl_route_deadline_s):
-                return await _SiteOperation(req, deps, return_content=True).run()
+            async with asyncio.timeout(time_limit_s):
+                return await _SiteOperation(
+                    req, deps, return_content=True, time_limit_s=time_limit_s
+                ).run()
         except TimeoutError as exc:
             raise RouteDeadlineExceeded("crawl") from exc
 
 
 async def run_crawl_job(
     req: CrawlRequest,
-    deps,
+    deps: PipelineDeps,
     on_result: Callable[[FetchResult], Awaitable[None]],
     on_failure: Callable[[str, str], Awaitable[None]],
     cancel_requested: Callable[[], bool],
@@ -837,6 +876,7 @@ async def run_crawl_job(
                     req,
                     deps,
                     return_content=True,
+                    time_limit_s=attempt_deadline_s,
                     on_result=on_result,
                     on_failure=on_failure,
                     cancel_requested=cancel_requested,

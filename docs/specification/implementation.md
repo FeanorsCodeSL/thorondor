@@ -5,6 +5,8 @@ Source path → owning capability. `KB-MAP` fails when a path that a `source_are
 | Source path | Capability |
 |---|---|
 | `orchestrator/pipeline.py` | [Search](search/README.md) |
+| `orchestrator/discovery_stage.py` | [Search](search/README.md) |
+| `orchestrator/source_schedule.py` | [Search](search/README.md) |
 | `orchestrator/merge.py` | [Search](search/README.md) |
 | `orchestrator/normalize.py` | [Search](search/README.md) |
 | `orchestrator/selection.py` | [Search](search/README.md) |
@@ -12,10 +14,12 @@ Source path → owning capability. `KB-MAP` fails when a path that a `source_are
 | `orchestrator/assembly.py` | [Search](search/README.md) |
 | `orchestrator/content_dedup.py` | [Search](search/README.md) |
 | `orchestrator/markdown_cleaner.py` | [Search](search/README.md) |
+| `orchestrator/page_html.py` | [Search](search/README.md) |
 | `orchestrator/evidence_quality.py` | [Search](search/README.md) |
 | `orchestrator/evidence_metadata.py` | [Search](search/README.md) |
 | `orchestrator/clients/planner.py` | [Search](search/README.md) |
 | `orchestrator/clients/searxng_client.py` | [Search](search/README.md) |
+| `orchestrator/clients/browser_discovery.py` | [Search](search/README.md) |
 | `orchestrator/clients/chunker_client.py` | [Search](search/README.md) |
 | `orchestrator/clients/reranker_client.py` | [Search](search/README.md) |
 | `searxng` | [Search](search/README.md) |
@@ -25,7 +29,9 @@ Source path → owning capability. `KB-MAP` fails when a path that a `source_are
 | `orchestrator/target_watch.py` | [Page fetch](page-fetch/README.md) |
 | `orchestrator/structured_extraction.py` | [Page fetch](page-fetch/README.md) |
 | `orchestrator/schema_contract.py` | [Page fetch](page-fetch/README.md) |
+| `orchestrator/schema_extraction.py` | [Page fetch](page-fetch/README.md) |
 | `orchestrator/clients/crawl4ai_client.py` | [Page fetch](page-fetch/README.md) |
+| `orchestrator/site_addresses.py` | [Page fetch](page-fetch/README.md) |
 | `orchestrator/clients/structured_extractor.py` | [Page fetch](page-fetch/README.md) |
 | `orchestrator/site_pipeline.py` | [Site crawl](site-crawl/README.md) |
 | `orchestrator/crawl_policy.py` | [Site crawl](site-crawl/README.md) |
@@ -47,6 +53,7 @@ Source path → owning capability. `KB-MAP` fails when a path that a `source_are
 | `orchestrator/app.py` | [Agent interface](agent-interface/README.md) |
 | `orchestrator/mcp_server.py` | [Agent interface](agent-interface/README.md) |
 | `orchestrator/models.py` | [Agent interface](agent-interface/README.md) |
+| `orchestrator/structured_models.py` | [Agent interface](agent-interface/README.md) |
 | `orchestrator/outcome_codes.py` | [Agent interface](agent-interface/README.md) |
 | `orchestrator/observability.py` | [Agent interface](agent-interface/README.md) |
 | `orchestrator/resource_policy.py` | [Agent interface](agent-interface/README.md) |
@@ -55,9 +62,9 @@ Source path → owning capability. `KB-MAP` fails when a path that a `source_are
 | `thorondor_mcp.py` | [Agent interface](agent-interface/README.md) |
 | `thorondor_cli/mcp_proxy.py` | [Agent interface](agent-interface/README.md) |
 | `tools/mcp-conformance` | [Agent interface](agent-interface/README.md) |
-| `scripts/evaluate-mcp-conformance.py` | [Agent interface](agent-interface/README.md) |
-| `scripts/mcp-conformance-server.py` | [Agent interface](agent-interface/README.md) |
-| `scripts/run-mcp-conformance.py` | [Agent interface](agent-interface/README.md) |
+| `scripts/evaluate_mcp_conformance.py` | [Agent interface](agent-interface/README.md) |
+| `scripts/mcp_conformance_server.py` | [Agent interface](agent-interface/README.md) |
+| `scripts/run_mcp_conformance.py` | [Agent interface](agent-interface/README.md) |
 | `thorondor_cli/__init__.py` | [Configurator](configurator/README.md) |
 | `thorondor_cli/app.py` | [Configurator](configurator/README.md) |
 | `thorondor_cli/catalog.py` | [Configurator](configurator/README.md) |
@@ -89,17 +96,23 @@ Source path → owning capability. `KB-MAP` fails when a path that a `source_are
 | `scripts/deploy-llamacpp.ps1` | [Deployment](deployment/README.md) |
 | `scripts/smoke.sh` | [Deployment](deployment/README.md) |
 | `scripts/smoke.ps1` | [Deployment](deployment/README.md) |
+| `orchestrator/discovery_check.py` | [Deployment](deployment/README.md) |
+| `scripts/update-searxng.sh` | [Deployment](deployment/README.md) |
 | `.github/workflows/publish-images.yml` | [Deployment](deployment/README.md) |
 | `orchestrator/__init__.py` | [Engineering](engineering/README.md) |
 | `orchestrator/clients/__init__.py` | [Engineering](engineering/README.md) |
 | `orchestrator/fakes.py` | [Engineering](engineering/README.md) |
 | `orchestrator/interfaces.py` | [Engineering](engineering/README.md) |
+| `orchestrator/pipeline_seams.py` | [Engineering](engineering/README.md) |
 | `orchestrator/types.py` | [Engineering](engineering/README.md) |
 | `orchestrator/tests` | [Engineering](engineering/README.md) |
 | `scripts/check-release-guard.sh` | [Engineering](engineering/README.md) |
 | `scripts/check-release-guard.ps1` | [Engineering](engineering/README.md) |
 | `scripts/check_requirement_locks.py` | [Engineering](engineering/README.md) |
+| `scripts/endurance.py` | [Engineering](engineering/README.md) |
+| `scripts/propose_updates.py` | [Engineering](engineering/README.md) |
 | `scripts/sonar.ps1` | [Engineering](engineering/README.md) |
+| `.github/workflows/propose-updates.yml` | [Engineering](engineering/README.md) |
 | `.github/workflows/release-guard.yml` | [Engineering](engineering/README.md) |
 | `.github/workflows/sonar.yml` | [Engineering](engineering/README.md) |
 | `scripts/docs/**` | [Engineering](engineering/README.md) |

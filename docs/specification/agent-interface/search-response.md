@@ -106,10 +106,11 @@ A search without evidence is a success: `200` with empty `passages` and `citatio
 
 | Field | Type | Meaning |
 |---|---|---|
-| `sub_queries` | list of strings | The queries sent to discovery |
-| `subquery_diagnostics` | list of up to 8 [`SubqueryDiagnostic`](#subquerydiagnostic) | One entry per query sent |
-| `discovery_status` | `ok`, `degraded` or `unavailable` | `ok`; `degraded` when an engine or a query failed; `unavailable` when that left no result |
-| `unresponsive_engines` | list of [`UnresponsiveEngine`](#unresponsiveengine) | Engines that SearXNG reports as failed |
+| `sub_queries` | list of strings | The sub-queries of the search |
+| `subquery_diagnostics` | list of up to 10 [`SubqueryDiagnostic`](#subquerydiagnostic) | One entry per sub-query in the order of `sub_queries`, then one for each later [step of discovery](../search/discovery-and-engines.md#flow) that asked a source |
+| `discovery_status` | `ok`, `degraded` or `unavailable` | `ok`; `degraded` when an engine or a query failed, or an answer was off topic; `unavailable` when that left no result, or when there was no source to ask. A source in `resting_engines` alone changes nothing |
+| `unresponsive_engines` | list of [`UnresponsiveEngine`](#unresponsiveengine) | Engines that SearXNG reports as failed, the [browser backup](../search/browser-backup.md) `duckduckgo-browser` when it failed, and those whose answer was dropped as off topic |
+| `resting_engines` | list of [`RestingEngine`](#restingengine) | Sources that are not asked for a while because they refused |
 | `engine_contributions` | list of up to 32 [`EngineContribution`](#enginecontribution) | Results per engine |
 | `urls_discovered` | integer | Distinct URLs after the merge |
 | `urls_selected` | integer | URLs selected for reading |
@@ -126,6 +127,8 @@ A search without evidence is a success: `200` with empty `passages` and `citatio
 | `markdown_chars_after` | integer | Markdown characters after cleaning |
 | `markdown_blocks_dropped` | integer | Markdown blocks that the cleaner dropped |
 | `markdown_cleaner_version` | string, or `null` | Name and version of the cleaner |
+| `pages_shortened` | integer | Pages of which only the beginning was split into chunks, because the cleaned text has more than 200,000 characters |
+| `pages_unchunked` | integer | Pages without chunks: the chunking service was too slow, refused the page, or gave a malformed or empty answer |
 | `chunks_produced` | integer | Chunks that the chunking service returned |
 | `chunks_prefiltered` | integer | Chunks dropped before reranking |
 | `chunks_sent_to_reranker` | integer | Chunks kept for reranking |
@@ -153,18 +156,25 @@ A search without evidence is a success: `200` with empty `passages` and `citatio
 
 | Field | Type | Meaning |
 |---|---|---|
-| `query` | string, up to 500 characters | The query sent |
-| `status` | `ok` or `failed` | Whether SearXNG answered |
-| `elapsed_ms` | integer, 0 or more | Duration |
-| `result_count` | integer, 0 or more | Results returned |
-| `failure_reason` | `timeout`, `transport_error`, `upstream_status_error`, `malformed_response` or `unavailable`, or `null` | Why the query failed |
+| `query` | string, up to 500 characters | The query sent. A later step sends the query of the request, so the same text can have two entries |
+| `status` | `ok` or `failed` | Whether a source was asked and an answer arrived |
+| `elapsed_ms` | integer, 0 or more | Duration, with the wait for a free source |
+| `result_count` | integer, 0 or more | Results returned, without the dropped off-topic ones |
+| `failure_reason` | `timeout`, `transport_error`, `upstream_status_error`, `malformed_response`, `unavailable` or `search_provider_unavailable`, or `null` | Why the query failed. `search_provider_unavailable`: no source was free in time, or SearXNG lists none. A search whose SearXNG sources all rest has such an entry also when the browser backup then answers |
 
 ### `UnresponsiveEngine`
 
 | Field | Type | Meaning |
 |---|---|---|
 | `engine` | string | Engine |
-| `reason` | string | Reason that SearXNG gives |
+| `reason` | string | Reason that SearXNG gives, a [reason of the browser backup](../search/browser-backup.md#failures) such as `challenge`, or `off_topic` |
+
+### `RestingEngine`
+
+| Field | Type | Meaning |
+|---|---|---|
+| `engine` | string | Source. A refusal of `duckduckgo-browser` rests `duckduckgo` too |
+| `rest_ends_at` | string, a UTC date and time in ISO 8601 | When the source can be asked again |
 
 ### `EngineContribution`
 
@@ -185,7 +195,7 @@ A search without evidence is a success: `200` with empty `passages` and `citatio
 | `contributing_subqueries` | list of up to 8 strings | Queries that returned it |
 | `contribution_count` | integer, 1 or more | Results merged into this entry |
 | `independent_subquery_count` | integer, 0 or more | Distinct queries that returned it |
-| `best_upstream_score` | number, or `null` | Best score from SearXNG |
+| `best_upstream_score` | number, or `null` | Best score from SearXNG, or `1 / position` for a result of the browser backup |
 | `discovery_score` | number | Same value as `best_upstream_score` |
 | `lexical_selection_score` | number | Share of the query's words found in title, snippet and URL |
 | `selected` | boolean | Whether the URL was read |

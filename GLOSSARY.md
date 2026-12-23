@@ -7,27 +7,39 @@ The language of Thorondor: the words its users, its documentation and its code s
 ### Search
 
 **Sub-query**:
-One query that the planner forms from the caller's query and that discovery sends to SearXNG as one request.
+One query that the planner forms from the caller's query and that discovery sends to the sources that are free for it.
 _Avoid_: search term (a word of the query), expanded query
 
 **Discovery**:
-Turning sub-queries into candidate URLs through SearXNG, before any page is read.
+Turning sub-queries into candidate URLs by asking sources, before any page is read.
 _Avoid_: search (the whole path from a query to passages), crawl (reading the pages of one site)
+
+**Source**:
+One place that discovery asks for results, with a pause, a rest and sometimes an allowance of its own. A source is the browser backup, or has a name in SearXNG and is a program interface, an engine, or belongs to a topic.
+_Avoid_: provider (the service behind one or more sources), backend (SearXNG itself)
+
+**Rest**:
+The time in which a source is not asked because it refused. It grows with each refusal in a row and outlasts a restart.
+_Avoid_: pause (the short gap after every request), suspension (the rest that SearXNG itself would start), cooldown (the wait of a site crawl after a block)
+
+**Browser backup**:
+The source that opens the result page of DuckDuckGo in a real browser when the other sources bring too few URLs.
+_Avoid_: fallback (what replaces a failed planner, chunker or reranker), browser search
 
 **Engine**:
 One public search provider that SearXNG queries.
 _Avoid_: backend (SearXNG itself), provider (a server that runs a model)
 
 **Unresponsive engine**:
-An engine that SearXNG reports as failed or suspended inside an answer that otherwise succeeds.
-_Avoid_: dead engine, missing engine
+An engine that was asked and brought nothing usable inside an answer that otherwise succeeds: it was reported as failed, or its answer was off topic.
+_Avoid_: dead engine, missing engine, resting engine (it is not asked)
 
 **Contribution**:
 One engine's report of one URL for one sub-query.
 _Avoid_: hit, vote (contributions do not change the ranking)
 
 **Discovery status**:
-Whether discovery worked: `ok`, `degraded` when an engine or a sub-query failed and results remain, or `unavailable` when none remain.
+Whether discovery worked: `ok`, `degraded` when an engine or a sub-query failed and results remain, or `unavailable` when none remain or no source could be asked.
 _Avoid_: health (the state of the process, independent of a search)
 
 **Search profile**:
@@ -94,6 +106,14 @@ _Avoid_: citation ID (a number inside one response)
 
 ### Page fetch
 
+**Requested page**:
+A page that a caller asks for by its URL or that a search found. Thorondor opens it as a normal browser would and without the robots rules of the site.
+_Avoid_: known URL (only the URL a caller gives), user-triggered fetch
+
+**Machine-readable address**:
+The address at which a site gives programs the text of one of its pages, and which Thorondor reads instead of that page.
+_Avoid_: API endpoint (a route of Thorondor), mirror
+
 **Fetch outcome**:
 The one word that says how the fetch of a URL ended, such as `content`, `challenge` or `upstream_timeout`. Each URL of a request has its own.
 _Avoid_: terminal outcome, error, status (the HTTP status code of the page)
@@ -143,6 +163,10 @@ The last state in which the target of a watch was found, and with which the next
 _Avoid_: snapshot (the robots rules kept for a site), history
 
 ### Site map and crawl
+
+**Site crawler**:
+Thorondor while it maps or crawls a site, crawl jobs included. It says who it is and obeys the robots rules of the site.
+_Avoid_: bot, crawler alone (Crawl4AI, the service that opens every page)
 
 **Site map**:
 The list of URLs that Thorondor finds on one site, each with its sources, its states and the reason when it was left out.
@@ -297,12 +321,8 @@ One of the four operations that Thorondor offers over MCP: `web_search`, `web_fe
 _Avoid_: function, command, skill
 
 **Stdio proxy**:
-The command `thorondor-mcp`: it runs next to the agent client and passes each tool call to a running Thorondor over REST.
+The program that an agent client starts to use the tools over standard input and output: it passes each tool call to a running Thorondor over REST. It runs as `thorondor-mcp` beside the client, or inside the orchestrator container.
 _Avoid_: egress proxy (the forward proxy in `ssrf-proxy/`), MCP server alone, bridge
-
-**In-process server**:
-The MCP server that does the work inside its own process and speaks over standard input and output, without the REST routes.
-_Avoid_: stdio proxy (it only forwards), local mode
 
 **Request ID**:
 The value that joins the log lines of every service that worked on one request.

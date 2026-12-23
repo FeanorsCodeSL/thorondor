@@ -9,6 +9,6 @@ _MULTI_BLANK = re.compile(r"\n{3,}")
 def preclean(text: str, source_type: str) -> str:
     """Light, reversible normalization keyed by source_type."""
     if source_type == "WEB_MARKDOWN":
-        text = _IMAGE_LINE.sub("", text)      # drop standalone image embeds
-        text = _MULTI_BLANK.sub("\n\n", text)  # collapse runs of blank lines
+        text = _IMAGE_LINE.sub("", text)
+        text = _MULTI_BLANK.sub("\n\n", text)
     return text.strip()

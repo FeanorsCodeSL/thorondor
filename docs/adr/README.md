@@ -2,7 +2,7 @@
 
 One record per decision that explains today's behavior, grouped by capability. A record's title states the choice; one paragraph gives the context, the decision, the reason and the rejected alternative; a `Governs` line links what it governs. The rules are in [Documentation governance](../DOCUMENTATION_GOVERNANCE.md#principles).
 
-Each capability has a block of one hundred numbers, which its heading names. A new record takes the number after the highest one its block has ever held. The numbers of deleted records, `0235`, `0302` and `0714` among them, are not used again; `git log --diff-filter=D --name-only -- docs/adr` lists them.
+Each capability has a block of one hundred numbers, which its heading names. A new record takes the number after the highest one its block has ever held. The numbers of deleted records, `0235`, `0302`, `0421` and `0714` among them, are not used again; `git log --diff-filter=D --name-only -- docs/adr` lists them.
 
 ## Search
 
@@ -10,9 +10,7 @@ Numbers `0100` to `0199`.
 
 - [SearXNG runs unmodified behind an HTTP interface](0100-searxng-runs-unmodified.md)
 - [SearXNG serves its results as JSON](0101-searxng-serves-json.md)
-- [SearXNG queries seven engines](0102-searxng-queries-seven-engines.md)
 - [API-backed engines are the operator's choice](0103-api-backed-engines-are-the-operators-choice.md)
-- [Search engines are reached only through SearXNG](0104-engines-are-reached-only-through-searxng.md)
 - [Engine failures are not an empty result](0105-engine-failures-are-not-an-empty-result.md)
 - [SearXNG requests carry a loopback client address](0106-searxng-requests-carry-a-loopback-client-address.md)
 - [The SearXNG limiter passes the container address range](0107-the-searxng-limiter-passes-the-container-range.md)
@@ -48,6 +46,13 @@ Numbers `0100` to `0199`.
 - [Raw Markdown is matched to citations by source ID](0137-raw-markdown-is-matched-by-source-id.md)
 - [The pipeline alone resolves request limits](0138-the-pipeline-alone-resolves-request-limits.md)
 - [Three search profiles name preset limits](0139-three-search-profiles-name-preset-limits.md)
+- [A search keeps the pages it split in time](0140-a-search-keeps-the-pages-it-split-in-time.md)
+- [Search asks program interfaces and three engines without a key](0141-search-asks-program-interfaces-and-three-engines.md)
+- [Requests to a source are spaced, and a refusal starts a growing rest](0142-requests-are-spaced-and-refusals-start-growing-rests.md)
+- [Off-topic answers are dropped](0143-off-topic-answers-are-dropped.md)
+- [Engines are reached through SearXNG, and one of them also through a browser](0144-engines-are-reached-through-searxng-and-one-also-through-a-browser.md)
+- [The caller names the topic](0145-the-caller-names-the-topic.md)
+- [A page is simplified before its text is extracted](0146-a-page-is-simplified-before-its-text-is-extracted.md)
 
 ## Page fetch
 
@@ -55,13 +60,9 @@ Numbers `0200` to `0299`.
 
 - [Crawl4AI fetches every page](0200-crawl4ai-fetches-every-page.md)
 - [A failed URL does not fail the batch](0201-a-failed-url-does-not-fail-the-batch.md)
-- [One configured crawler identity](0202-one-configured-crawler-identity.md)
-- [Crawl slots per process and per host](0203-crawl-slots-per-process-and-per-host.md)
-- [A fetch asks Crawl4AI to check robots rules](0204-a-fetch-asks-crawl4ai-to-check-robots-rules.md)
 - [An unsupported capability is an outcome](0205-an-unsupported-capability-is-an-outcome.md)
 - [Challenges and empty shells are not content](0206-challenges-and-empty-shells-are-not-content.md)
 - [Crawl4AI Markdown replaces empty cleaned text](0207-crawl4ai-markdown-replaces-empty-cleaned-text.md)
-- [Oversized pages are rejected](0208-oversized-pages-are-rejected.md)
 - [Only four response headers are kept](0209-only-four-response-headers-are-kept.md)
 - [Structured values point to their source](0210-structured-values-point-to-their-source.md)
 - [Conflicting structured formats are refused](0211-conflicting-structured-formats-are-refused.md)
@@ -88,6 +89,14 @@ Numbers `0200` to `0299`.
 - [A watch fires only on the declared transition](0232-a-watch-fires-only-on-the-declared-transition.md)
 - [Watch targets are declarative](0233-watch-targets-are-declarative.md)
 - [A watch keeps its last found state](0234-a-watch-keeps-its-last-found-state.md)
+- [A page waits for its slots until the batch deadline](0236-a-page-waits-for-its-slots-until-the-batch-deadline.md)
+- [The size limit counts what is returned](0237-the-size-limit-counts-what-is-returned.md)
+- [A requested page and a site crawler have two identities](0238-a-requested-page-and-a-site-crawler-have-two-identities.md)
+- [Some sites are read at their machine-readable address](0239-some-sites-are-read-at-their-machine-readable-address.md)
+- [A browser session ends after 25 pages](0240-a-browser-session-ends-after-25-pages.md)
+- [Pages are opened with the reduced browser](0241-pages-are-opened-with-the-reduced-browser.md)
+- [The text of a page comes from its rendered HTML](0242-the-text-of-a-page-comes-from-its-rendered-html.md)
+- [A short text file is content](0243-a-short-text-file-is-content.md)
 
 ## Site crawl
 
@@ -138,8 +147,9 @@ Numbers `0400` to `0499`.
 - [The reward cache lives for one run](0418-the-reward-cache-lives-for-one-run.md)
 - [Vectors and matrix are released before the chunks are built](0419-vectors-and-matrix-are-released-early.md)
 - [The embedding endpoint is a full base URL](0420-the-embedding-endpoint-is-a-full-base-url.md)
-- [The embedding client opens one HTTP client per batch](0421-one-http-client-per-embedding-batch.md)
 - [The chunker is a first-party implementation of a published algorithm](0422-the-chunker-is-a-first-party-implementation.md)
+- [Embedding batches run in parallel over one HTTP client](0423-embedding-batches-run-in-parallel-over-one-client.md)
+- [A batch gets a second try after a momentary failure](0424-a-batch-gets-a-second-try-after-a-momentary-failure.md)
 
 ## URL safety
 
@@ -188,7 +198,6 @@ Numbers `0600` to `0699`.
 - [MCP cache hints are private with no lifetime](0616-mcp-cache-hints-are-private-with-no-lifetime.md)
 - [`web_fetch` is not annotated as read-only](0617-web-fetch-is-not-annotated-as-read-only.md)
 - [Prompts and resources stay empty and lists send no notification](0618-prompts-and-resources-stay-empty-and-lists-send-no-notification.md)
-- [An in-process stdio server exists beside the proxy](0619-an-in-process-stdio-server-exists-beside-the-proxy.md)
 - [One request ID follows a request through every service](0620-one-request-id-follows-a-request-through-every-service.md)
 - [Logs are JSON with listed fields and a hashed query](0621-logs-are-json-with-listed-fields-and-a-hashed-query.md)
 - [Web content is labeled as untrusted](0622-web-content-is-labeled-as-untrusted.md)
@@ -199,6 +208,7 @@ Numbers `0600` to `0699`.
 - [An unknown conformance check fails the run](0627-an-unknown-conformance-check-fails-the-run.md)
 - [The conformance tools are pinned exactly and twice](0628-the-conformance-tools-are-pinned-exactly-and-twice.md)
 - [A fetch takes at most four URLs](0629-a-fetch-takes-at-most-four-urls.md)
+- [One process serves every agent](0630-one-process-serves-every-agent.md)
 
 ## Configurator
 
@@ -236,9 +246,11 @@ Numbers `0800` to `0899`.
 - [First-party images run as a non-root user](0809-non-root-images.md)
 - [llama.cpp servers use a context of 8192 and CLS pooling](0810-llamacpp-server-values.md)
 - [SearXNG reads its configuration from a mounted folder](0811-searxng-configuration-mount.md)
-- [Embedding requests use batches of 64 texts and a timeout of 60 seconds](0812-embedding-batch-and-timeout.md)
+- [Embedding requests use batches of 64 texts, and a text has 30 seconds](0812-embedding-batch-and-timeout.md)
 - [Security fixes ship only in the next release](0813-security-fixes-ship-in-the-next-release.md)
 - [The README starts the llama.cpp stack built from source](0814-readme-starts-the-llamacpp-stack-from-source.md)
+- [A deployment updates SearXNG itself](0815-a-deployment-updates-searxng-itself.md)
+- [The stack uses the name servers of its host](0816-the-stack-uses-the-name-servers-of-its-host.md)
 
 ## Engineering
 
@@ -256,3 +268,5 @@ Numbers `0900` to `0999`.
 - [Environment variables are described on one page](0909-environment-variables-are-described-on-one-page.md)
 - [Shared private standards are linked only from the agent and engineering pages](0910-private-standards-are-linked-from-two-places.md)
 - [Pages describe what the code does, and weaknesses are reported privately](0911-pages-describe-what-the-code-does.md)
+- [Updates arrive as one weekly proposal](0912-updates-arrive-as-one-weekly-proposal.md)
+- [A deployment proves itself over two days](0913-a-deployment-proves-itself-over-two-days.md)

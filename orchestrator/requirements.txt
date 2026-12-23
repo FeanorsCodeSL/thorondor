@@ -1,7 +1,8 @@
-fastapi==0.141.1
-uvicorn[standard]==0.52.4
-httpx==0.28.1
-idna==3.19
-pydantic==2.13.4
-mcp==2.1.0
-trafilatura==2.2.0
+fastapi==0.168.4
+uvicorn[standard]==0.58.0
+httpx==0.29.0
+idna==3.22
+pydantic==2.14.4
+mcp==2.4.0
+trafilatura==2.4.0
+lxml==6.2.1

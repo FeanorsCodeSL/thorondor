@@ -16,7 +16,6 @@ def _cleaner(calls):
         favor_recall=True,
         include_comments=False,
         include_tables=True,
-        deduplicate=True,
     )
 
 
@@ -35,19 +34,15 @@ def test_cleaner_uses_configured_html_extractor_and_preserves_original_markdown(
     assert cleaned.page.markdown == "# Article\n\nThe useful article body remains."
     assert cleaned.page.original_markdown == page.markdown
     assert cleaned.blocks_dropped == 2
-    assert calls == [
-        {
-            "html": page.html,
-            "kwargs": {
-                "url": page.url,
-                "output_format": "markdown",
-                "favor_recall": True,
-                "include_comments": False,
-                "include_tables": True,
-                "deduplicate": True,
-            },
-        }
-    ]
+    assert len(calls) == 1
+    assert "<article>The useful article body remains.</article>" in calls[0]["html"]
+    assert calls[0]["kwargs"] == {
+        "url": page.url,
+        "output_format": "markdown",
+        "favor_recall": True,
+        "include_comments": False,
+        "include_tables": True,
+    }
 
 
 def test_markdown_only_pages_are_passed_through_without_site_rules():
@@ -80,7 +75,6 @@ def test_cleaner_falls_back_to_crawl4ai_markdown_when_html_extraction_fails(fail
         favor_recall=True,
         include_comments=False,
         include_tables=True,
-        deduplicate=True,
     )
     page = Page(
         "https://example.test/article",
@@ -104,7 +98,6 @@ def test_removed_line_count_does_not_hide_removal_when_cleaner_wraps_more_lines(
         favor_recall=True,
         include_comments=False,
         include_tables=True,
-        deduplicate=True,
     )
     page = Page(
         "https://example.test/article",

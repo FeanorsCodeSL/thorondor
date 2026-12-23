@@ -14,7 +14,7 @@ from urllib.parse import urlsplit, urlunsplit
 from weakref import WeakValueDictionary
 
 CACHE_SCHEMA_VERSION = 1
-CACHE_IDENTITY_VERSION = "thorondor.page-cache.v1"
+CACHE_IDENTITY_VERSION = "thorondor.page-cache.v2"
 logger = logging.getLogger(__name__)
 _DELETE_EXPIRED_CACHE_SQL = "DELETE FROM page_cache WHERE retained_until <= ?"
 _DELETE_CACHE_KEY_SQL = "DELETE FROM page_cache WHERE cache_key = ?"
@@ -181,11 +181,11 @@ class DisabledPageCache:
 class SqlitePageCache:
     enabled = True
 
-    def __init__(self, path: str, clock: Callable[[], float] = time.time):
+    def __init__(self, path: str, clock: Callable[[], float] = time.time) -> None:
         self.path = Path(path)
         self._clock = clock
         self._write_count = 0
-        self._retention_task: asyncio.Task | None = None
+        self._retention_task: asyncio.Task[None] | None = None
         self._retention_changed: asyncio.Event | None = None
         self._initialize_with_recovery()
 
@@ -494,9 +494,9 @@ class SqlitePageCache:
 
 
 class PageRefreshCoordinator:
-    def __init__(self):
+    def __init__(self) -> None:
         self._locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
-        self._background: dict[str, asyncio.Task] = {}
+        self._background: dict[str, asyncio.Task[object]] = {}
 
     def lock_for(self, cache_key: str) -> asyncio.Lock:
         lock = self._locks.get(cache_key)
@@ -516,7 +516,7 @@ class PageRefreshCoordinator:
         task = asyncio.create_task(operation_factory())
         self._background[cache_key] = task
 
-        def finished(done: asyncio.Task) -> None:
+        def finished(done: asyncio.Task[object]) -> None:
             self._background.pop(cache_key, None)
             if not done.cancelled():
                 error = done.exception()

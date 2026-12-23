@@ -41,6 +41,15 @@ def test_load_draft_tolerates_missing_partial_and_malformed_env(tmp_path):
     assert compute_issues(partial, {})
 
 
+def test_embedding_concurrency_that_is_no_integer_is_an_issue(tmp_path):
+    root = make_project(tmp_path)
+    (root / ".env").write_text("EMBEDDING_CONCURRENCY=many\n", encoding="utf-8")
+
+    issues = compute_issues(load_draft(root), {})
+
+    assert "EMBEDDING_CONCURRENCY has an invalid value" in [issue.label for issue in issues]
+
+
 def test_build_env_values_is_complete_and_rewrites_host_endpoint():
     values = build_env_values(
         ConfigAnswers(

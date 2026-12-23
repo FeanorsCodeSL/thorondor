@@ -15,12 +15,12 @@ Other capabilities own what surrounds it: [Search](../search/README.md) owns the
 
 - A caller sends one text and receives its chunks in text order, each with its word count, offsets and metadata ([Chunk request and response](chunk-request-and-response.md)).
 - The service cuts the text into small segments, embeds them, and groups adjacent segments so that the similarity inside the chunks is as high as the size limits allow ([Semantic grouping](semantic-grouping.md)).
-- It embeds through an OpenAI-compatible server and loads no model ([Embedding requests](embedding-requests.md)).
+- It embeds through an OpenAI-compatible server and loads no model. The batches of all texts run in parallel, up to one limit for the process, and each text has a limited time ([Embedding requests](embedding-requests.md)).
 - It still answers with chunks when the embedding server fails, when the text has too many segments for the optimizer, and when no split satisfies the limits; `chunk_strategy` and `embedding_degraded` name the path it took ([Fallbacks](fallbacks.md)).
 - `source_type` selects how the text is prepared. With `ORCHESTRATOR_MARKDOWN`, which the orchestrator sends, each chunk is an exact slice of the text ([Offsets and exact mode](offsets-and-exact-mode.md)).
 - A strategy version pins the sizes, and golden files pin the boundaries ([Strategy versions and golden files](strategy-versions-and-golden-files.md)).
 
-The service stores nothing between requests. Its container runs Uvicorn on port `8000` as the user `appuser`, and the Docker health check requests `/health`.
+The service stores nothing between requests. It closes its embedding client when it stops. Its container runs Uvicorn on port `8000` as the user `appuser`, and the Docker health check requests `/health`.
 
 ## Where to change it
 
@@ -45,7 +45,7 @@ A change that moves a chunk boundary needs a new strategy version: read [Strateg
 |---|---|---|
 | [Chunk request and response](chunk-request-and-response.md) | `semantic-chunking-service/chunking/app.py`, `semantic-chunking-service/chunking/models.py` | `semantic-chunking-service/tests/test_app.py` |
 | [Semantic grouping](semantic-grouping.md) | `semantic-chunking-service/chunking/cluster_semantic.py`, `semantic-chunking-service/chunking/recursive_splitter.py` | `semantic-chunking-service/tests/test_cluster_semantic.py`, `semantic-chunking-service/tests/test_recursive_splitter.py` |
-| [Embedding requests](embedding-requests.md) | `semantic-chunking-service/chunking/embedding_function.py`, `semantic-chunking-service/chunking/observability.py` | `semantic-chunking-service/tests/test_embedding_function.py` |
+| [Embedding requests](embedding-requests.md) | `semantic-chunking-service/chunking/embedding_function.py`, `semantic-chunking-service/chunking/observability.py` | `semantic-chunking-service/tests/test_embedding_function.py`, `semantic-chunking-service/tests/test_app.py`, `semantic-chunking-service/tests/test_parity.py` |
 | [Fallbacks](fallbacks.md) | `semantic-chunking-service/chunking/cluster_semantic.py` | `semantic-chunking-service/tests/test_cluster_semantic.py`, `semantic-chunking-service/tests/test_app.py` |
 | [Offsets and exact mode](offsets-and-exact-mode.md) | `semantic-chunking-service/chunking/textprep.py`, `semantic-chunking-service/chunking/cluster_semantic.py` | `semantic-chunking-service/tests/test_app.py`, `semantic-chunking-service/tests/test_cluster_semantic.py` |
 | [Strategy versions and golden files](strategy-versions-and-golden-files.md) | `semantic-chunking-service/chunking/strategies.py`, `scripts/gen_cluster_semantic_golden.py` | `semantic-chunking-service/tests/test_parity.py`, `semantic-chunking-service/tests/test_cluster_semantic.py` |
@@ -58,6 +58,8 @@ Run the suite with `python -m pytest semantic-chunking-service/tests -q`. The [v
 | Outcome | How to check it | Proving test |
 |---|---|---|
 | A failed embedding request still returns chunks, with `embedding_degraded` `true` | Run the [service alone](../../agents/verify.md#chunking-service-alone) with an unreachable embedding server | `test_embedding_failure_surfaces_fallback_marker` in `semantic-chunking-service/tests/test_app.py` |
+| A failed batch, or one that outlasts the time of its text, degrades only that text | Send two texts at once and refuse the batches of one | `test_failed_batch_degrades_only_its_text` and `test_text_that_outlasts_its_time_degrades_alone` in `semantic-chunking-service/tests/test_app.py` |
+| Simultaneous requests share one limit of open embedding requests, and each keeps its own vectors | Send three texts of ten batches at once with a limit of four | `test_simultaneous_requests_share_the_configured_embedding_limit` in `semantic-chunking-service/tests/test_app.py` |
 | In exact mode every chunk equals `text[start_index:end_index]` | Send `source_type` `ORCHESTRATOR_MARKDOWN` and slice the text | `test_orchestrator_markdown_returns_exact_source_slices` in `semantic-chunking-service/tests/test_app.py` |
 | A fallback in exact mode keeps the exact slices | The same request without an embedding server | `test_orchestrator_markdown_fallback_preserves_exact_source_slices` in `semantic-chunking-service/tests/test_app.py` |
 | A chunk whose offsets are not proved exact has `verbatim` `false` | Make the span check of the splitter fail | `test_offset_invariant_failure_degrades_to_non_verbatim` in `semantic-chunking-service/tests/test_cluster_semantic.py` |
@@ -65,6 +67,7 @@ Run the suite with `python -m pytest semantic-chunking-service/tests -q`. The [v
 | Above `CHUNKER_MAX_SEGMENTS_DP` segments no similarity matrix is allocated | Lower the limit and make the matrix function raise | `test_oom_guard_skips_similarity_matrix_above_cap_and_matrix_is_float32` in `semantic-chunking-service/tests/test_cluster_semantic.py` |
 | The sizes of `cluster-semantic@1` do not change | Read the registry | `test_cluster_semantic_at_1_params_are_pinned` in `semantic-chunking-service/tests/test_cluster_semantic.py` |
 | The boundaries equal the golden files | Run `semantic-chunking-service/tests/test_parity.py` | `test_golden_parity` and `test_mixed_interleaved_topics_golden_parity_differs_from_greedy_max_cap` in `semantic-chunking-service/tests/test_parity.py` |
+| The boundaries do not depend on `EMBEDDING_CONCURRENCY` | Compare the golden files with a limit of one and of four | `test_golden_boundaries_do_not_depend_on_the_embedding_concurrency` in `semantic-chunking-service/tests/test_parity.py` |
 | The request metadata and the strategy version are on every chunk | Send `metadata` and read a chunk | `test_chunk_happy_path_passes_metadata_and_version` in `semantic-chunking-service/tests/test_app.py` |
 | Contradictory sizes and an unknown strategy version return `400` | Send them | `test_invalid_chunk_param_relationships_are_400` and `test_unknown_strategy_version_is_400` in `semantic-chunking-service/tests/test_app.py` |
 | A text over the limit returns `422` | Send 200,001 characters | `test_oversized_chunk_text_is_422` in `semantic-chunking-service/tests/test_app.py` |
@@ -105,8 +108,9 @@ The orchestrator calls `POST /chunk` during a [search](../search/README.md). No 
 - [The reward cache lives for one run](../../adr/0418-the-reward-cache-lives-for-one-run.md)
 - [Vectors and matrix are released before the chunks are built](../../adr/0419-vectors-and-matrix-are-released-early.md)
 - [The embedding endpoint is a full base URL](../../adr/0420-the-embedding-endpoint-is-a-full-base-url.md)
-- [The embedding client opens one HTTP client per batch](../../adr/0421-one-http-client-per-embedding-batch.md)
 - [The chunker is a first-party implementation of a published algorithm](../../adr/0422-the-chunker-is-a-first-party-implementation.md)
+- [Embedding batches run in parallel over one HTTP client](../../adr/0423-embedding-batches-run-in-parallel-over-one-client.md)
+- [A batch gets a second try after a momentary failure](../../adr/0424-a-batch-gets-a-second-try-after-a-momentary-failure.md)
 
 ## Topics
 

@@ -24,6 +24,12 @@ from orchestrator.page_cache import (
 from orchestrator.pipeline import run_search
 from orchestrator.robots_policy import RobotsRule, RobotsSnapshot
 from orchestrator.resource_policy import ResourcePolicy, RuntimeAdmission
+from orchestrator.tests.crawl4ai_stub import (
+    BROWSER,
+    StubbedCrawl4ai,
+    page_answer,
+    stubbed_extractor,
+)
 from orchestrator.types import FetchStageOutcome, Page
 
 
@@ -83,7 +89,7 @@ class SequenceFetcher:
         self.outcomes = list(outcomes)
         self.calls = 0
 
-    async def fetch(self, _urls, _capabilities, _include_raw_html):
+    async def fetch(self, *_request):
         self.calls += 1
         return [self.outcomes.pop(0)]
 
@@ -103,7 +109,6 @@ def _cache_deps(tmp_path, fetcher, **overrides):
         "page_cache_stale_s": 120,
         "page_cache_retention_s": 600,
         "markdown_cleaner": PassthroughCleaner(),
-        "crawl_respect_robots_txt": False,
     }
     values.update(overrides)
     deps = fakes.deps(**values)
@@ -300,6 +305,32 @@ def test_failed_refresh_does_not_report_change_or_replace_cached_page(tmp_path):
     assert fetcher.calls == 2
 
 
+def test_oversized_page_does_not_replace_the_stored_page(tmp_path):
+    fetcher = SequenceFetcher(
+        [
+            _outcome("Available", "<main>Available</main>"),
+            _outcome("x" * 1001, "<main>Available</main>"),
+        ]
+    )
+    deps = _cache_deps(tmp_path, fetcher)
+    deps.resource_policy = replace(deps.resource_policy, max_content_bytes=1000)
+    request = FetchRequest(urls=["https://shop.test/product"])
+
+    anyio.run(run_fetch, request, deps)
+    oversized = anyio.run(
+        run_fetch,
+        FetchRequest(urls=request.urls, force_refresh=True),
+        deps,
+    ).results[0]
+    cached = anyio.run(run_fetch, request, deps).results[0]
+
+    assert oversized.outcome == "content_too_large"
+    assert oversized.change is None
+    assert oversized.diff is None
+    assert cached.markdown == "Available"
+    assert fetcher.calls == 2
+
+
 def test_challenge_with_removed_status_is_not_cached_as_tombstone(tmp_path):
     challenge = FetchStageOutcome(
         requested_url="https://shop.test/product",
@@ -451,156 +482,76 @@ def test_cleaner_version_changes_key_while_chunker_changes_do_not(tmp_path):
     assert fetcher.calls == 2
 
 
-def test_cache_hit_never_bypasses_current_robots_policy(tmp_path):
-    fetcher = SequenceFetcher(
-        [
-            _outcome("Cached", "<main>Cached</main>"),
-            _outcome("Live", "<main>Live</main>"),
-        ]
-    )
-    deps = _cache_deps(tmp_path, fetcher, crawl_respect_robots_txt=True)
-    origin = "https://shop.test"
-    deps.robots_cache.put(
-        RobotsSnapshot(
-            origin,
-            "ThorondorBot",
-            "available",
-            (),
-            (),
-            None,
-            1_000_000_000_000,
-        )
-    )
+def test_stored_page_is_still_checked_against_the_url_rules(tmp_path):
+    fetcher = SequenceFetcher([_outcome("Stored", "<main>Stored</main>")])
+    deps = _cache_deps(tmp_path, fetcher)
+    request = FetchRequest(urls=["https://shop.test/product"])
+    allowed = set(request.urls)
+    deps.crawl_url_safety = lambda url: url in allowed
 
-    first = anyio.run(
-        run_fetch,
-        FetchRequest(urls=["https://shop.test/product"]),
-        deps,
-    ).results[0]
-    deps.robots_cache.put(
-        RobotsSnapshot(
-            origin,
-            "ThorondorBot",
-            "available",
-            (RobotsRule(False, "/product"),),
-            (),
-            None,
-            1_000_000_000_000,
-        )
-    )
-    second = anyio.run(
-        run_fetch,
-        FetchRequest(urls=["https://shop.test/product"]),
-        deps,
-    ).results[0]
+    stored = anyio.run(run_fetch, request, deps).results[0]
+    allowed.clear()
+    refused = anyio.run(run_fetch, request, deps).results[0]
+    allowed.update(request.urls)
+    served = anyio.run(run_fetch, request, deps).results[0]
 
-    assert first.markdown == "Cached"
-    assert second.cache.state == "bypass"
-    assert second.cache.reason == "robots_policy"
-    assert second.markdown == "Live"
-    assert fetcher.calls == 2
+    assert stored.markdown == served.markdown == "Stored"
+    assert (refused.outcome, refused.markdown) == ("unsafe_target", None)
+    assert served.cache.state == "fresh"
+    assert fetcher.calls == 1
 
 
-def test_same_origin_fetches_coalesce_unavailable_robots_lookup(tmp_path):
-    class RobotsAndPageFetcher:
-        supported_capabilities = SequenceFetcher.supported_capabilities
-
-        def __init__(self):
-            self.robots_calls = 0
-            self.page_calls = 0
-
-        async def fetch(self, urls, _capabilities, _include_raw_html):
-            url = urls[0]
-            if url.endswith("/robots.txt"):
-                self.robots_calls += 1
-                return [
-                    FetchStageOutcome(
-                        requested_url=url,
-                        final_url=url,
-                        code=FetchOutcomeCode.UPSTREAM_FAILURE,
-                        retrieval_method="test_http",
-                        elapsed_ms=1,
-                        status_code=404,
-                    )
-                ]
-            self.page_calls += 1
-            outcome = _outcome("Body", "<main>Body</main>")
-            return [
-                replace(
-                    outcome,
-                    requested_url=url,
-                    final_url=url,
-                    page=replace(outcome.page, url=url, final_url=url),
+@pytest.mark.parametrize("known_from", ("nowhere", "an-earlier-crawl"))
+@pytest.mark.parametrize("final_host", ("shop.test", "cdn.test"))
+def test_page_cache_stores_and_serves_a_page_without_robots_rules(
+    tmp_path, known_from, final_host
+):
+    url, final_url = "https://shop.test/product", f"https://{final_host}/product"
+    closed = "User-agent: *\nDisallow: /"
+    crawl4ai = StubbedCrawl4ai(
+        {
+            url: page_answer(url, "Product text.", redirected_url=final_url),
+            **{
+                robots: page_answer(robots, closed, html=closed, content_type="text/plain")
+                for robots in (
+                    "https://shop.test/robots.txt",
+                    "https://cdn.test/robots.txt",
                 )
-            ]
-
-    fetcher = RobotsAndPageFetcher()
-    deps = _cache_deps(tmp_path, fetcher, crawl_respect_robots_txt=True)
-
-    response = anyio.run(
-        run_fetch,
-        FetchRequest(urls=["https://shop.test/a", "https://shop.test/b"]),
-        deps,
+            },
+        }
     )
-
-    assert [result.outcome for result in response.results] == ["content", "content"]
-    assert fetcher.robots_calls == 1
-    assert fetcher.page_calls == 2
-
-
-def test_cache_robots_policy_uses_unescaped_plain_text_body(tmp_path):
-    class RobotsAndPageFetcher:
-        supported_capabilities = SequenceFetcher.supported_capabilities
-
-        def __init__(self):
-            self.calls = 0
-
-        async def fetch(self, urls, _capabilities, _include_raw_html):
-            self.calls += 1
-            url = urls[0]
-            if url.endswith("/robots.txt"):
-                page = Page(
-                    url,
-                    "robots.txt",
-                    "User-agent: \\*\nDisallow: /private",
-                    html="<pre>User-agent: \\*\nDisallow: /private</pre>",
-                    raw_html="<pre>User-agent: *\nDisallow: /private</pre>",
-                    content_type="text/plain",
+    deps = _cache_deps(tmp_path, stubbed_extractor(crawl4ai))
+    if known_from == "an-earlier-crawl":
+        for origin in ("https://shop.test", "https://cdn.test"):
+            deps.robots_cache.put(
+                RobotsSnapshot(
+                    origin,
+                    "ThorondorBot",
+                    "available",
+                    (RobotsRule(False, "/"),),
+                    (),
+                    None,
+                    time.time(),
                 )
-                return [
-                    FetchStageOutcome(
-                        requested_url=url,
-                        final_url=url,
-                        code=FetchOutcomeCode.CONTENT,
-                        retrieval_method="test_http",
-                        elapsed_ms=1,
-                        status_code=200,
-                        content_type="text/plain",
-                        page=page,
-                    )
-                ]
-            outcome = _outcome("Private", "<main>Private</main>")
-            return [
-                replace(
-                    outcome,
-                    requested_url=url,
-                    final_url=url,
-                    page=replace(outcome.page, url=url, final_url=url),
-                )
-            ]
+            )
+    request = FetchRequest(urls=[url])
 
-    fetcher = RobotsAndPageFetcher()
-    deps = _cache_deps(tmp_path, fetcher, crawl_respect_robots_txt=True)
+    stored = anyio.run(run_fetch, request, deps).results[0]
+    served = anyio.run(run_fetch, request, deps).results[0]
 
-    result = anyio.run(
-        run_fetch,
-        FetchRequest(urls=["https://shop.test/private"]),
-        deps,
-    ).results[0]
-
-    assert result.cache.reason == "robots_policy"
-    assert anyio.run(deps.page_cache.stats).entries == 0
-    assert fetcher.calls == 2
+    assert (stored.outcome, stored.cache.state, stored.cache.reason) == (
+        "content",
+        "revalidated",
+        "miss",
+    )
+    assert (served.outcome, served.cache.state, served.cache.reason) == (
+        "content",
+        "fresh",
+        "ttl",
+    )
+    assert stored.markdown == served.markdown == "Product text."
+    assert served.final_url == final_url
+    assert crawl4ai.urls_by_identity() == {BROWSER: [url]}
 
 
 def test_cache_hit_rechecks_current_final_url_policy(tmp_path):
@@ -804,7 +755,7 @@ def test_concurrent_force_refreshes_are_coalesced(tmp_path):
             self.started = asyncio.Event()
             self.release = asyncio.Event()
 
-        async def fetch(self, urls, capabilities, include_raw_html):
+        async def fetch(self, *_request):
             self.calls += 1
             self.started.set()
             await self.release.wait()
@@ -829,9 +780,10 @@ def test_concurrent_force_refreshes_are_coalesced(tmp_path):
 
     async def exercise():
         first = asyncio.create_task(run_fetch(request, deps))
-        await fetcher.started.wait()
-        second = asyncio.create_task(run_fetch(request, deps))
-        await second_lock_request.wait()
+        async with asyncio.timeout(2):
+            await fetcher.started.wait()
+            second = asyncio.create_task(run_fetch(request, deps))
+            await second_lock_request.wait()
         fetcher.release.set()
         return await asyncio.gather(first, second)
 
@@ -875,9 +827,9 @@ def test_background_refresh_uses_fetch_admission_slot(monkeypatch, tmp_path):
             self.refresh_started = asyncio.Event()
             self.release = asyncio.Event()
 
-        async def fetch(self, urls, capabilities, include_raw_html):
+        async def fetch(self, *request):
             if self.calls == 0:
-                return await super().fetch(urls, capabilities, include_raw_html)
+                return await super().fetch(*request)
             self.calls += 1
             self.refresh_started.set()
             await self.release.wait()
@@ -911,7 +863,11 @@ def test_background_refresh_uses_fetch_admission_slot(monkeypatch, tmp_path):
         await deps.page_refresh.aclose()
         return stale, active
 
-    stale, active = anyio.run(exercise)
+    async def exercise_in_time():
+        async with asyncio.timeout(2):
+            return await exercise()
+
+    stale, active = anyio.run(exercise_in_time)
 
     assert stale.results[0].cache.state == "stale"
     assert active == 1

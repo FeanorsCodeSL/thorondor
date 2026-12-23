@@ -9,10 +9,11 @@ The traversal that a map and a crawl share, the URL records it returns and its o
 2. The seed page is fetched. Its final URL becomes the effective URL, which sets the origin and directory of the [crawl scope](crawl-scope.md).
 3. The [robots policy](robots-policy.md) of the effective origin is read, and the effective URL passes the same admission as every other URL. If it is not admitted, the operation ends as `robots_refused` or `no_admitted_urls`.
 4. Unless `sitemap` is `skip`, the [sitemaps](sitemaps.md) are read and their URLs admitted at depth 0.
-5. With `include_search`, one search for `site:<host>` runs against SearXNG, and its URLs are admitted at depth 0.
-6. Unless `sitemap` is `only`, the links of the seed page are admitted at depth 1.
-7. Admitted URLs are fetched one at a time, in the order in which they were admitted. Unless `sitemap` is `only`, the links of each fetched page are admitted one level deeper, up to `max_depth`.
+5. With `include_search`, one search for `site:<host>` asks the free general sources, as step 1 of [discovery](../search/discovery-and-engines.md#flow) does, within `DISCOVERY_TIMEOUT_S` and without the off-topic check. Its URLs are admitted at depth 0.
+6. Unless `sitemap` is `only`, the links of the seed page are admitted at depth 1: first all links that Crawl4AI reports as internal, then the external ones.
+7. Admitted URLs are fetched one at a time, in the order in which they were admitted. Unless `sitemap` is `only`, the links of each fetched page are admitted in the same way one level deeper, up to `max_depth`.
 8. The traversal ends when the queue is empty or `max_pages` pages have been attempted.
+9. The URLs from steps 4 to 7 that the [crawl scope](crawl-scope.md) refuses, such as links to other sites, get their records now, in the order in which they were found. So they never take the place of a page of the site in `max_discovered_urls`.
 
 A map fetches pages for the same reason a crawl does, to find their links, and returns no page content.
 
@@ -49,7 +50,7 @@ A redirect to a page that already has a record marks the redirecting record `fai
 - URL records fill at most a quarter of `MAX_RESPONSE_BODY_BYTES`. A record that does not fit is left out, with the warning `url_response_budget_reached`.
 - The whole operation ends at its deadline, `MAP_ROUTE_DEADLINE_S` for a map, and then returns an error and no partial map.
 - At most `MAX_INFLIGHT_MAPS` maps run at the same time in one process.
-- A failed or degraded search in step 5 adds a warning and does not stop the operation.
+- A search in step 5 that fails or gets no free source adds the warning `search_augmentation_failed`, and one with a failed engine `search_augmentation_degraded`. Neither stops the operation.
 
 The request fields, their defaults and maxima are in [Agent interface](../agent-interface/README.md); the variables are in [Deployment](../deployment/README.md).
 
@@ -57,3 +58,4 @@ The request fields, their defaults and maxima are in [Agent interface](../agent-
 
 - [Map and crawl share one admission policy](../../adr/0312-map-and-crawl-share-one-admission-policy.md)
 - [Discovery combines sitemaps and links, and search is optional](../../adr/0315-discovery-combines-sitemaps-and-links.md)
+- [Requests to a source are spaced, and a refusal starts a growing rest](../../adr/0142-requests-are-spaced-and-refusals-start-growing-rests.md)
