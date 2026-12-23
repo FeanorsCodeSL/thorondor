@@ -130,6 +130,7 @@ Numbers `0500` to `0599`.
 - [Attach the orchestrator to the egress network](0516-attach-the-orchestrator-to-the-egress-network.md)
 - [Keep the egress proxy in every stack](0517-keep-the-egress-proxy-in-every-stack.md)
 - [Run Crawl4AI with the upstream hardening and probe its `/health`](0518-run-crawl4ai-with-the-upstream-hardening.md)
+- [DNS lookups have an explicit timeout on a dedicated worker pool](0519-dns-lookups-have-an-explicit-timeout.md)
 
 ## Agent interface
 

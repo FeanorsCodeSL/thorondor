@@ -12,7 +12,7 @@ Which addresses Thorondor may contact, how it identifies a URL, and which networ
 
 ## How it behaves
 
-- The orchestrator accepts an `http` or `https` URL when none of the addresses of its host is in a configured category or on the configured list of blocked addresses ([Address policy](address-policy.md)).
+- The orchestrator accepts an `http` or `https` URL when none of the addresses of its host is in a configured category or on the configured list of blocked addresses ([Address policy](address-policy.md)). Host resolution runs on a dedicated worker pool bounded by `DNS_LOOKUP_TIMEOUT_S` and fails closed on timeout or saturation.
 - The operator can block hosts or permit only a list of hosts, and a search request can narrow that choice further ([Domain lists](domain-lists.md)).
 - When Crawl4AI reports a final URL that differs from the requested one, the orchestrator applies the same rules to it before it accepts the page as content ([Final-URL check](final-url-check.md)).
 - The same rules apply to the [machine-readable address](../page-fetch/crawl4ai-client.md#machine-readable-addresses) at which some pages are read. When they refuse it, the normal page is read.
@@ -54,6 +54,7 @@ Which addresses Thorondor may contact, how it identifies a URL, and which networ
 | A numeric spelling of a loopback address is treated as that address | Run the test | `test_encoded_loopback_hosts_drop_before_extraction` in `orchestrator/tests/test_pipeline.py` |
 | A URL with a scheme other than `http` or `https`, or with none, is not sent to the crawler | Run the test | `test_unsafe_schemes_and_schemeless_candidates_drop_before_extraction` in `orchestrator/tests/test_pipeline.py` |
 | A resolver error refuses the URL | Run the test | `test_async_url_safety_exceptions_fail_closed` in `orchestrator/tests/test_url_safety_async.py` |
+| A stalled DNS lookup times out and fails closed without starving unrelated workers | Run the tests | `test_async_dns_timeout_fails_closed_without_blocking_event_loop` and `test_saturated_dns_pool_fails_closed_and_keeps_default_executor_responsive` in `orchestrator/tests/test_url_safety_async.py` |
 | A slow DNS answer does not delay `/health` | Run the test | `test_health_stays_responsive_while_url_safety_dns_is_slow` in `orchestrator/tests/test_app_rest.py` |
 | A fetch of a blocked target answers `unsafe_target` without a crawler request | `POST /v1/fetch` with `http://127.0.0.1/` against a running stack | `test_fetch_rejects_unsafe_targets_without_dispatch` in `orchestrator/tests/test_fetch_pipeline.py` |
 | A map or crawl of a blocked seed answers `unsafe_seed` without a crawler request | `POST /v1/map` with `http://127.0.0.1/` against a running stack | `test_unsafe_seed_fails_without_target_dispatch` in `orchestrator/tests/test_site_pipeline.py` |
@@ -98,6 +99,7 @@ The REST routes and MCP tools whose URLs this capability checks are listed in th
 - [Attach the orchestrator to the egress network](../../adr/0516-attach-the-orchestrator-to-the-egress-network.md)
 - [Keep the egress proxy in every stack](../../adr/0517-keep-the-egress-proxy-in-every-stack.md)
 - [Run Crawl4AI with the upstream hardening and probe its `/health`](../../adr/0518-run-crawl4ai-with-the-upstream-hardening.md)
+- [DNS lookups have an explicit timeout on a dedicated worker pool](../../adr/0519-dns-lookups-have-an-explicit-timeout.md)
 
 ## Topics
 

@@ -173,6 +173,7 @@ def test_health_stays_responsive_while_url_safety_dns_is_slow(monkeypatch):
         nat64_networks=[ipaddress.ip_network("64:ff9b::/96")],
         six_to_four_networks=[ipaddress.ip_network("2002::/16")],
         ipv4_compat_networks=[ipaddress.ip_network("::/96")],
+        dns_lookup_timeout_s=5.0,
     )
 
     def slow_resolver(_host):

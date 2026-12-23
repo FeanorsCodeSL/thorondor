@@ -106,3 +106,102 @@ def test_host_politeness_evicts_idle_host_state():
 
     assert "first.example" not in policy._locks
     assert "first.example" not in policy._next_allowed
+
+
+def test_dispatch_time_politeness_under_slot_contention_honors_concurrent_429_cooldown():
+    import asyncio
+
+    from orchestrator.outcome_codes import FetchOutcomeCode
+    from orchestrator.tests.crawl4ai_stub import StubbedCrawl4ai, page_answer, stubbed_extractor
+    from orchestrator.tests.virtual_time import run_in_virtual_time
+    from orchestrator.types import FetchIdentity, FetchOptions
+
+    first, second = "https://example.com/1", "https://example.com/2"
+    crawl4ai = StubbedCrawl4ai(
+        {
+            first: page_answer(first, "", html="", status=429, success=False),
+            second: page_answer(second, "ok"),
+        },
+        seconds={first: 2.0, second: 0.5},
+    )
+    extractor = stubbed_extractor(
+        crawl4ai,
+        concurrency=1,
+        per_host_concurrency=1,
+        timeout_s=25,
+    )
+    politeness = HostPoliteness(
+        default_delay_s=0.5,
+        max_jitter_s=0.0,
+        max_cooldown_s=60,
+    )
+
+    async def fetch_with_politeness(url: str):
+        options = FetchOptions(
+            identity=FetchIdentity.SITE_CRAWLER,
+            before_dispatch=lambda _target: politeness.wait(
+                "example.com",
+                robots_delay_s=None,
+            ),
+            after_dispatch=lambda outcome: politeness.record(
+                "example.com",
+                status_code=outcome.status_code,
+                retry_after_s=None,
+            ),
+        )
+        [outcome] = await extractor.fetch(
+            [url],
+            frozenset({"markdown"}),
+            False,
+            options,
+        )
+        return outcome
+
+    async def exercise():
+        return await asyncio.gather(
+            fetch_with_politeness(first),
+            fetch_with_politeness(second),
+        )
+
+    outcomes, _elapsed = run_in_virtual_time(exercise)
+
+    assert [outcome.code for outcome in outcomes] == [
+        FetchOutcomeCode.RATE_LIMITED,
+        FetchOutcomeCode.CONTENT,
+    ]
+    assert crawl4ai.sent_at[first] == 0.0
+    assert crawl4ai.sent_at[second] >= 4.0
+
+
+def test_concurrent_same_host_waiters_respect_403_cooldown_added_before_dispatch():
+    import asyncio
+
+    from orchestrator.tests.virtual_time import run_in_virtual_time
+
+    politeness = HostPoliteness(
+        default_delay_s=1.0,
+        max_jitter_s=0.0,
+        max_cooldown_s=60,
+    )
+    dispatched = []
+
+    async def worker(name: str, *, record_403: bool = False):
+        await politeness.wait("example.com", robots_delay_s=None)
+        dispatched.append((name, asyncio.get_running_loop().time()))
+        if record_403:
+            await asyncio.sleep(0.2)
+            politeness.record("example.com", status_code=403, retry_after_s=5)
+
+    async def exercise():
+        await asyncio.gather(
+            worker("first", record_403=True),
+            worker("second"),
+            worker("third"),
+        )
+
+    run_in_virtual_time(exercise)
+
+    by_name = dict(dispatched)
+    assert by_name["first"] == 0.0
+    assert by_name["second"] >= 5.2
+    assert by_name["third"] >= by_name["second"] + 1.0

@@ -382,6 +382,7 @@ def _url_safety():
         nat64_networks=[url_safety.ipaddress.ip_network("64:ff9b::/96")],
         six_to_four_networks=[url_safety.ipaddress.ip_network("2002::/16")],
         ipv4_compat_networks=[url_safety.ipaddress.ip_network("::/96")],
+        dns_lookup_timeout_s=5.0,
     )
     return lambda results: filter_safe_discovery_results(results, policy)
 

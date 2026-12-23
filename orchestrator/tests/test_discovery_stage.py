@@ -789,7 +789,17 @@ def test_malformed_subquery_response_is_isolated_from_healthy_sibling(searxng, d
     ] == [(SUBQUERIES[0], "ok", None), (SUBQUERIES[1], "failed", "malformed_response")]
 
 
-def test_config_is_read_before_every_search_request(searxng, deps):
+def test_config_is_read_before_every_search_request_when_caching_is_disabled(
+    searxng, schedule
+):
+    from orchestrator.tests.searxng_stub import searxng_discovery
+
+    deps = discovery_deps(
+        searxng,
+        schedule,
+        discovery=searxng_discovery(searxng, config_cache_ttl_s=0.0),
+    )
+
     async def scenario():
         for _ in range(3):
             await run_search(SearchRequest(query=QUESTION), deps)
@@ -799,6 +809,92 @@ def test_config_is_read_before_every_search_request(searxng, deps):
     searches = [index for index, path in enumerate(searxng.paths) if path == "/search"]
     assert len(searches) == 3
     assert [searxng.paths[index - 1] for index in searches] == ["/config"] * 3
+
+
+def test_config_cache_hit_counts_for_immediate_expired_waited_and_zero_ttl(
+    searxng, state_path
+):
+    from orchestrator.tests.searxng_stub import searxng_discovery
+
+    schedule = make_schedule(state_path, make_sources(ENGINES, ()))
+    deps = discovery_deps(
+        searxng,
+        schedule,
+        discovery=searxng_discovery(searxng, config_cache_ttl_s=5.0),
+    )
+
+    async def immediate_and_expired():
+        await discover_urls(deps)
+        await discover_urls(deps)
+        count_after_immediate_pair = searxng.paths.count("/config")
+        await asyncio.sleep(6.0)
+        await discover_urls(deps)
+        count_after_expiry_and_wait = searxng.paths.count("/config")
+        return count_after_immediate_pair, count_after_expiry_and_wait
+
+    (after_pair, after_expiry_and_wait), _ = run_in_virtual_time(immediate_and_expired)
+
+    assert after_pair == 1
+    assert after_expiry_and_wait == 3
+
+
+def test_config_cache_hit_count_with_ttl_zero_skips_duplicate_post_reserve_call_when_immediate(
+    searxng, state_path
+):
+    from orchestrator.tests.searxng_stub import searxng_discovery
+
+    schedule = make_schedule(state_path, make_sources(ENGINES, ()))
+    deps = discovery_deps(
+        searxng,
+        schedule,
+        discovery=searxng_discovery(searxng, config_cache_ttl_s=0.0),
+    )
+
+    async def scenario():
+        await discover_urls(deps)
+        await discover_urls(deps)
+
+    run_in_virtual_time(scenario)
+
+    assert searxng.paths == ["/config", "/search", "/config", "/search"]
+
+
+def test_engine_disappearing_during_wait_shorter_than_cache_ttl_is_never_queried_and_refunds_allowance(
+    searxng, state_path
+):
+    from orchestrator.source_schedule import Allowance
+    from orchestrator.tests.searxng_stub import searxng_discovery
+
+    sources = (
+        Source("mwmbl", "open", pause_s=1, allowance=Allowance(2, 100)),
+        Source("keenable", "open", pause_s=1),
+    )
+    schedule = make_schedule(state_path, sources)
+    deps = discovery_deps(
+        searxng,
+        schedule,
+        discovery=searxng_discovery(searxng, config_cache_ttl_s=5.0),
+    )
+
+    async def scenario():
+        await discover_urls(deps)
+        waiting = asyncio.create_task(discover_urls(deps))
+        await asyncio.sleep(0.5)
+        del searxng.engines["mwmbl"]
+        await waiting
+        await asyncio.sleep(2.0)
+        second_use = await schedule.reserve(["mwmbl"], 0)
+        assert second_use is not None
+        await schedule.release(second_use, [])
+        await asyncio.sleep(2.0)
+        third_use = await schedule.reserve(["mwmbl"], 0)
+        return third_use
+
+    third_use, _ = run_in_virtual_time(scenario)
+
+    assert searxng.asked_sources() == [{"mwmbl", "keenable"}, {"keenable"}]
+    assert searxng.paths.count("/config") == 2
+    assert third_use is None
 
 
 def test_source_that_config_does_not_list_leaves_its_place_to_the_next_engine(

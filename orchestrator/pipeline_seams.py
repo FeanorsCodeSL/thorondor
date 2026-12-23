@@ -67,6 +67,7 @@ def _discovery(settings: Settings) -> SearxngDiscovery:
         settings.searxng_url,
         api_key=settings.searxng_api_key,
         timeout_s=settings.discovery_timeout_s,
+        config_cache_ttl_s=settings.searxng_config_cache_ttl_s,
     )
 
 
@@ -207,6 +208,7 @@ def _resource_policy(settings: Settings) -> ResourcePolicy:
         max_internal_fanout=settings.max_internal_fanout,
         max_content_bytes=settings.max_content_bytes,
         chunk_concurrency=settings.chunk_concurrency,
+        crawl_concurrency=settings.crawl_concurrency,
     )
 
 

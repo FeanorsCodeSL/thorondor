@@ -62,6 +62,8 @@ class FakeSourceSchedule:
         self,
         _reservation: Reservation,
         _failures: Sequence[DiscoveryEngineFailure] | None,
+        *,
+        sent: bool = True,
     ) -> None:
         await _async_boundary()
 
@@ -75,6 +77,8 @@ class _DiscoveryThatKnowsEverySource:
         self,
         names: Sequence[str],
         _freshness: str | None = None,
+        *,
+        refresh: bool = False,
     ) -> tuple[str, ...]:
         await _async_boundary()
         return tuple(names)
