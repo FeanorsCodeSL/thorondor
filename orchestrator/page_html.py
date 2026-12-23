@@ -188,7 +188,7 @@ def _write_on_one_line(code: HtmlElement) -> None:
 
 
 def _separate_blocks_from_inline_code(root: HtmlElement) -> None:
-    for code in list(root.iter("code")):
+    for code in root.findall(".//code"):
         if _BLOCK_AROUND(code) or code.find(".//pre") is not None:
             continue
         has_lines = code.find(".//br") is not None or (
