@@ -354,7 +354,7 @@ def test_uninstall_full_removes_command_and_prints_confirmation(monkeypatch, tmp
 
 def test_download_models_subcommand_fetches_missing_gguf(tmp_path, capsys, monkeypatch):
     project = ensure_managed_project(tmp_path / "thorondor")
-    persist_env_changes(project.root, ConfigAnswers(mode="bundled-models"))
+    persist_env_changes(project.root, ConfigAnswers(mode="byo"))
     (project.root / "models").mkdir()
     (project.root / "models" / "bge-m3.gguf").write_bytes(b"already here")
     monkeypatch.setitem(
@@ -393,3 +393,38 @@ def test_download_models_subcommand_rejects_unknown_args(capsys):
     )
     err = capsys.readouterr().err
     assert "Unknown arguments for download-models" in err
+
+
+def test_doctor_exits_one_for_legacy_project_without_modifying_files(tmp_path, capsys):
+    legacy = _make_checkout_dir(tmp_path / "legacy-project")
+    compose_content = (
+        "services:\n"
+        "  egress-proxy:\n"
+        "    image: ghcr.io/feanorscodesl/thorondor-egress-proxy:0.1.0\n"
+        "  chunker:\n"
+        "    image: ghcr.io/feanorscodesl/thorondor-chunker:0.1.0\n"
+        "  embedding:\n"
+        "    profiles: [\"bundled-models\"]\n"
+    )
+    (legacy / "docker-compose.yml").write_text(compose_content, encoding="utf-8")
+    before = {
+        path.relative_to(legacy).as_posix(): path.read_bytes()
+        for path in legacy.rglob("*")
+        if path.is_file()
+    }
+
+    code = app.main(["--project-dir", str(legacy), "doctor"])
+
+    after = {
+        path.relative_to(legacy).as_posix(): path.read_bytes()
+        for path in legacy.rglob("*")
+        if path.is_file()
+    }
+    assert code == 1
+    assert after == before
+    out = capsys.readouterr().out
+    assert "[Manual repair]" in out
+    assert "docs/specification/deployment/upgrades.md" in out
+    assert "bundled-models" in out
+    assert "chunker" in out
+    assert "egress-proxy" in out

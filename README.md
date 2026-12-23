@@ -88,12 +88,12 @@ PowerShell:
 Bash:
 
 ```bash
-SKIP_SMOKE=1 bash scripts/deploy-llamacpp.sh
+bash scripts/deploy-llamacpp.sh
 ```
 
-The script waits until Thorondor answers. On Windows it then runs a test search and prints the result. In Bash, `SKIP_SMOKE=1` leaves the test search out, because the Bash version of it is written for a different set of models and does not work with this one.
+The script downloads any missing model files into `models/`, starts the stack, waits until Thorondor answers, and runs a test search printing the result.
 
-If another program already uses port `8080`, set a different `ORCHESTRATOR_PORT` in `.env` before this step and use that port in every address below. In Bash, also start the command with `HEALTH_URL=http://localhost:<your port>/health`.
+If another program already uses port `8080`, set a different `ORCHESTRATOR_PORT` in `.env` before this step and use that port in every address below.
 
 ## Try a search
 

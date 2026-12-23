@@ -108,7 +108,6 @@ Search has no entry point of its own; [Agent interface](../agent-interface/READM
 - [API-backed engines are the operator's choice](../../adr/0103-api-backed-engines-are-the-operators-choice.md)
 - [Engine failures are not an empty result](../../adr/0105-engine-failures-are-not-an-empty-result.md)
 - [SearXNG requests carry a loopback client address](../../adr/0106-searxng-requests-carry-a-loopback-client-address.md)
-- [The SearXNG limiter passes the container address range](../../adr/0107-the-searxng-limiter-passes-the-container-range.md)
 - [The URL count is capped before crawling](../../adr/0110-the-url-count-is-capped-before-crawling.md)
 - [A missing score becomes a rank score](../../adr/0111-a-missing-score-becomes-a-rank-score.md)
 - [The merge keeps the best upstream score](../../adr/0112-the-merge-keeps-the-best-upstream-score.md)

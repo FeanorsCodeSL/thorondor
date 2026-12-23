@@ -7,7 +7,7 @@ Every environment variable: its name, default, reader, validation and what a bla
 
 1. Compose reads the env files. `--env-file` names them, a later file overrides an earlier one, and without the option Compose reads `.env`. A variable set in the shell that runs Compose overrides them all.
 2. Compose replaces `${NAME}` in the Compose files. A service receives only the variables its `environment` block lists, so a new variable needs a line there.
-3. The process reads its variables when it starts: the orchestrator in `load_settings` (`orchestrator/settings.py`) and the proxy in `ssrf-proxy/proxy.py`. A rejected value stops the process with an error, and `restart: unless-stopped` starts it again until the value is corrected.
+3. The orchestrator reads its variables when it starts in `load_settings` (`orchestrator/settings.py`). A rejected value stops the process with an error, and `restart: unless-stopped` starts it again until the value is corrected.
 
 ## Rules
 
@@ -40,8 +40,8 @@ The process reads these variables from its environment; the defaults are those o
 | `CHUNKER_DEFAULT_STRATEGY_VERSION` | `cluster-semantic@2` | Production chunking strategy version resolved at startup | Registered strategy in `orchestrator/chunking/strategies.py` (`cluster-semantic@2`) | error |
 | `CHUNKER_MAX_SEGMENTS_DP` | `10000` | Largest segment count for the pairwise similarity matrix | int, at least 1 | error |
 | `REWARD_CACHE_MAX_SIZE` | `100000` | Entries of the per-run DP reward LRU cache | int, at least 1 | error |
-| `EMBEDDING_ENDPOINT` | `http://embedding:80` | Base URL of the embedding server ([URL rule](model-servers.md#endpoint-contracts)) | none | error |
-| `EMBEDDING_MODEL` | `BAAI/bge-m3` | Model name in the embedding request; the `bundled-models` profile also loads this Hugging Face model | none | error |
+| `EMBEDDING_ENDPOINT` | `http://embedding:8080` | Base URL of the embedding server ([URL rule](model-servers.md#endpoint-contracts)) | none | error |
+| `EMBEDDING_MODEL` | `bge-m3` | Model name in the embedding request | none | error |
 | `EMBEDDING_API_KEY` | blank | Bearer token sent to the embedding server | none | No `Authorization` header |
 | `EMBEDDING_BATCH_SIZE` | `64` | Texts in one embedding request | int, at least 1 | error |
 | `EMBEDDING_CONCURRENCY` | `16` | Embedding requests at once, in the whole process; the [llama.cpp template](#llamacpp-template) sets `1` | int, at least 1 | error |
@@ -53,9 +53,9 @@ The process reads these variables from its environment; the defaults are those o
 
 | Variable | Default | Purpose | Validation | Blank |
 |---|---|---|---|---|
-| `RERANKER_ENDPOINT` | `http://reranker:80` | Base URL of the reranker | none | error |
-| `RERANKER_MODEL` | `BAAI/bge-reranker-v2-m3` | Model name in the rerank request; the `bundled-models` profile also loads this Hugging Face model | none | error |
-| `RERANKER_PATH` | `/rerank` | Path added to `RERANKER_ENDPOINT`; a missing leading `/` is added | none | error |
+| `RERANKER_ENDPOINT` | `http://reranker:8080` | Base URL of the reranker | none | error |
+| `RERANKER_MODEL` | `bge-reranker-v2-m3` | Model name in the rerank request | none | error |
+| `RERANKER_PATH` | `/reranking` | Path added to `RERANKER_ENDPOINT`; a missing leading `/` is added | none | error |
 | `RERANKER_API_KEY` | blank | Bearer token sent to the reranker | none | No `Authorization` header |
 | `RERANKER_BATCH_SIZE` | `32` | Passages in one rerank request | int, at least 1 | error |
 | `RERANKER_TIMEOUT_S` | `30` | Deadline of each rerank batch request | int, at least 1 | error |
@@ -169,7 +169,7 @@ The cleaner always uses `trafilatura`.
 
 ## Address policy
 
-The orchestrator reads the `URL_SAFETY_*` lists and the `egress-proxy` service the `PROXY_*` lists. Neither process starts with a category outside the accepted names, an invalid address, or an IPv4 network in a network list. [URL safety](../url-safety/README.md) describes the policy.
+The orchestrator reads the `URL_SAFETY_*` lists and `DNS_LOOKUP_TIMEOUT_S`. It does not start with a category outside the accepted names, an invalid address, an IPv4 network in a network list or a non-positive/non-finite DNS timeout. [URL safety](../url-safety/README.md) describes the policy.
 
 | Variable | Default | Purpose | Accepted names |
 |---|---|---|---|
@@ -179,22 +179,6 @@ The orchestrator reads the `URL_SAFETY_*` lists and the `egress-proxy` service t
 | `URL_SAFETY_SIX_TO_FOUR_NETWORKS` | `2002::/16` | Networks whose embedded IPv4 address is checked as 6to4 | IPv6 networks |
 | `URL_SAFETY_IPV4_COMPAT_NETWORKS` | `::/96` | Networks whose embedded IPv4 address is checked as IPv4-compatible | IPv6 networks |
 | `DNS_LOOKUP_TIMEOUT_S` | `5` | Deadline in seconds for asynchronous host resolution (permit wait and `socket.getaddrinfo`) in `orchestrator/url_safety.py`; timeouts fail closed | finite float, above 0 |
-| `PROXY_BLOCKED_IP_CATEGORIES` | `loopback,link_local,private,reserved,multicast,unspecified` | Address categories the proxy refuses | `loopback`, `link_local`, `private`, `reserved`, `multicast`, `unspecified` |
-| `PROXY_BLOCKED_SPECIAL_IPS` | `169.254.169.254,fd00:ec2::254` | Single addresses the proxy refuses | IPv4 and IPv6 addresses |
-| `PROXY_NAT64_NETWORKS` | `64:ff9b::/96` | As `URL_SAFETY_NAT64_NETWORKS`, for the proxy | IPv6 networks |
-| `PROXY_SIX_TO_FOUR_NETWORKS` | `2002::/16` | As `URL_SAFETY_SIX_TO_FOUR_NETWORKS`, for the proxy | IPv6 networks |
-| `PROXY_IPV4_COMPAT_NETWORKS` | `::/96` | As `URL_SAFETY_IPV4_COMPAT_NETWORKS`, for the proxy | IPv6 networks |
-
-## Egress proxy
-
-| Variable | Default | Purpose | Validation | Blank |
-|---|---|---|---|---|
-| `PROXY_LOG_LEVEL` | `INFO` | Log level | A Python logging level name | error |
-| `PROXY_HOST` | `0.0.0.0` | Address the proxy listens on inside its container | none | error |
-| `PROXY_PORT` | `8888` | Port the proxy listens on | int, 1 to 65535 | error |
-| `PROXY_MAX_HEADER_BYTES` | `65536` | Largest request header | int, at least 1 | error |
-| `PROXY_READ_CHUNK_BYTES` | `4096` | Bytes per read of the header | int, at least 1 | error |
-| `PROXY_RELAY_CHUNK_BYTES` | `65536` | Bytes per read while it relays | int, at least 1 | error |
 
 ## SearXNG and Crawl4AI
 
@@ -206,19 +190,15 @@ The orchestrator reads the `URL_SAFETY_*` lists and the `egress-proxy` service t
 
 ## Read by Compose only
 
-No process receives these variables. "Base" is `docker-compose.yml`, "production" is `docker-compose.production.yml` and "managed" is `thorondor_cli/assets/docker-compose.yml`. The base file builds the first-party images and holds the pins of Crawl4AI and the model servers, so of the `THORONDOR_*` keys it reads only `THORONDOR_SEARXNG_IMAGE`.
+No process receives these variables. "Base" is `docker-compose.yml`, "production" is `docker-compose.production.yml` and "managed" is `thorondor_cli/assets/docker-compose.yml`. The base file builds `orchestrator` and holds the digest pin of Crawl4AI, so of the `THORONDOR_*` keys it reads only `THORONDOR_SEARXNG_IMAGE`.
 
 | Variable | Default | Read by stack | Purpose | Blank |
 |---|---|---|---|---|
-| `ORCHESTRATOR_HOST` | `127.0.0.1` | Base, managed | Host address on which port `8080` of the orchestrator is published; `deploy.ps1`, `smoke.ps1` and the dashboard also connect to it | Always set it: `deploy.ps1` and `smoke.ps1` stop on a blank value |
-| `ORCHESTRATOR_PORT` | `8080` | Base, managed | Host port of the orchestrator | Always set it: `deploy.ps1` and `smoke.ps1` stop on a blank value |
+| `ORCHESTRATOR_HOST` | `127.0.0.1` | Base, managed | Host address on which port `8080` of the orchestrator is published; the deploy scripts, smoke scripts and dashboard also connect to it | Always set it: the deploy and smoke scripts stop on a blank value when URLs are not overridden |
+| `ORCHESTRATOR_PORT` | `8080` | Base, managed | Host port of the orchestrator | Always set it: the deploy and smoke scripts stop on a blank value when URLs are not overridden |
 | `ORCHESTRATOR_MEM_LIMIT` | `1536m` | All | [Memory limit](compose-stacks.md#container-limits) of `orchestrator` / `thorondor` (`${ORCHESTRATOR_MEM_LIMIT:?}`) | Compose stops |
 | `CRAWL4AI_MEM_LIMIT` | `3g` | All | [Memory limit](compose-stacks.md#container-limits) of Crawl4AI | Compose stops |
-| `EMBEDDING_MODEL_REVISION` | `5617a9f61b028005a4858fdac845db406aefb181` | Base, managed | Hugging Face revision that the bundled `embedding` service loads | The server receives an empty `--revision` |
-| `RERANKER_MODEL_REVISION` | `953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e` | Base, managed | Hugging Face revision that the bundled `reranker` service loads | The server receives an empty `--revision` |
 | `THORONDOR_ORCHESTRATOR_IMAGE` | `ghcr.io/feanorscodesl/thorondor-orchestrator:0.1.0` | Production, managed | Orchestrator image | Compose stops |
-| `THORONDOR_EGRESS_PROXY_IMAGE` | `ghcr.io/feanorscodesl/thorondor-egress-proxy:0.1.0` | Production, managed | Egress proxy image | Compose stops |
-| `THORONDOR_TEI_IMAGE` | [pinned digest](upstream-components.md) of `ghcr.io/huggingface/text-embeddings-inference` | Managed | Image of both bundled model servers | Compose stops when the profile is on |
 | `THORONDOR_SEARXNG_IMAGE` | [pinned digest](upstream-components.md) of `searxng/searxng` | All | SearXNG image; [the SearXNG update](upgrades.md#let-searxng-update-itself) changes it in the env file of a deployment | Compose stops |
 | `THORONDOR_CRAWL4AI_IMAGE` | [pinned digest](upstream-components.md) of `unclecode/crawl4ai` | Production, managed | Crawl4AI image | Compose stops |
 | `THORONDOR_SEARXNG_CONFIG_DIR` | `./searxng` | Production, managed | Host folder mounted read-only at `/etc/searxng` | Compose stops |
@@ -232,17 +212,15 @@ No process receives these variables. "Base" is `docker-compose.yml`, "production
 | Variable | `.env.production.example` | `.env.example` |
 |---|---|---|
 | `THORONDOR_ORCHESTRATOR_IMAGE` | `ghcr.io/feanorscodesl/thorondor-orchestrator:0.1.0` | the same |
-| `THORONDOR_EGRESS_PROXY_IMAGE` | `ghcr.io/feanorscodesl/thorondor-egress-proxy:0.1.0` | the same |
-| `THORONDOR_TEI_IMAGE` | [pinned digest](upstream-components.md) of `ghcr.io/huggingface/text-embeddings-inference` | the same |
 | `THORONDOR_SEARXNG_IMAGE` | [pinned digest](upstream-components.md) of `searxng/searxng` | the same |
 | `THORONDOR_CRAWL4AI_IMAGE` | [pinned digest](upstream-components.md) of `unclecode/crawl4ai` | the same |
 | `THORONDOR_APP_NETWORK` | `app-network` | absent |
 | `THORONDOR_SEARXNG_CONFIG_DIR` | `./searxng` | the same |
-| `EMBEDDING_ENDPOINT` | `http://embedding:8000` | `http://embedding:80` |
-| `EMBEDDING_MODEL` | `bge-m3` | `BAAI/bge-m3` |
-| `RERANKER_ENDPOINT` | `http://reranker:8000` | `http://reranker:80` |
-| `RERANKER_MODEL` | `bge-reranker-v2-m3` | `BAAI/bge-reranker-v2-m3` |
-| `RERANKER_PATH` | `/rerank` | the same |
+| `EMBEDDING_ENDPOINT` | `http://embedding:8000` | `http://embedding:8080` |
+| `EMBEDDING_MODEL` | `bge-m3` | the same |
+| `RERANKER_ENDPOINT` | `http://reranker:8000` | `http://reranker:8080` |
+| `RERANKER_MODEL` | `bge-reranker-v2-m3` | the same |
+| `RERANKER_PATH` | `/rerank` | `/reranking` |
 | `CRAWL4AI_ALLOW_INTERNAL_URLS` | `false` | the same |
 | `CRAWLER_USER_AGENT` | `ThorondorBot/1.0 (+https://github.com/FeanorsCodeSL/thorondor)` | the same |
 | `CRAWLER_ROBOTS_USER_AGENT` | `ThorondorBot` | the same |
@@ -271,12 +249,13 @@ These variables come from the shell that starts the program, not from an env fil
 
 | Variable | Read by | Default | Purpose |
 |---|---|---|---|
-| `COMPOSE_FILE` | `scripts/deploy.sh`, `scripts/smoke.sh` | `docker-compose.yml` | The one Compose file the script uses |
-| `PROFILE` | The deploy and smoke scripts, except `scripts/deploy-llamacpp.ps1` | `bundled-models`; `llamacpp-models` in `scripts/deploy-llamacpp.sh` | Compose profile |
-| `HEALTH_URL` | All deploy and smoke scripts | [Per script](deploy-scripts.md#how-the-two-platforms-differ) | Address that is polled |
-| `SEARCH_URL` | All of them except `scripts/deploy.sh`, which leaves it to `scripts/smoke.sh` | [Per script](deploy-scripts.md#how-the-two-platforms-differ) | Address of the smoke search |
+| `COMPOSE_FILE` | `scripts/deploy.sh`, `scripts/smoke.sh` | `docker-compose.yml` + `docker-compose.llamacpp.yml` when `PROFILE=llamacpp-models`, else `docker-compose.yml` | Single Compose file override when no `-f` option is passed |
+| `ENV_FILE` | `scripts/deploy.sh`, `scripts/smoke.sh` | `.env` + `.env.llamacpp` when `PROFILE=llamacpp-models`, else `.env` | Single env file override when no `--env-file` option is passed |
+| `PROFILE` | `scripts/deploy.sh`, `scripts/deploy.ps1`, `scripts/deploy-llamacpp.sh`, `scripts/smoke.sh`, `scripts/smoke.ps1` | `llamacpp-models` | Compose profile; set empty (`PROFILE=""` or `-Profile ""`) for BYO without a profile |
+| `HEALTH_URL` | All deploy and smoke scripts | `http://<ORCHESTRATOR_HOST>:<ORCHESTRATOR_PORT>/health` from `.env` | Address that is polled |
+| `SEARCH_URL` | All deploy and smoke scripts | `http://<ORCHESTRATOR_HOST>:<ORCHESTRATOR_PORT>/v1/search` from `.env` | Address of the smoke search |
 | `SKIP_SMOKE` | `scripts/deploy.sh`, `scripts/deploy-llamacpp.sh` | `0` | `1` skips the smoke check |
-| `INVESTIGATION` | `scripts/smoke.sh` | `false` | `true` sends the two investigation searches |
+| `INVESTIGATION` | `scripts/smoke.sh`, `scripts/smoke.ps1` | `false` | `true` sends the two investigation searches |
 | `COMPOSE_PROJECT_NAME` | Docker Compose | The `name: thorondor` of the Compose file | Compose project the command acts on |
 | `DOCKER` | `scripts/update-searxng.sh` | `docker` | The Docker command, for a host that needs a prefix such as `sudo -n docker` |
 | `SEARXNG_START_TIMEOUT_S` | `scripts/update-searxng.sh` | `180` | Longest wait in whole seconds until a SearXNG is healthy |

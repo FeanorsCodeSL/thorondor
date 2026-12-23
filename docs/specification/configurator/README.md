@@ -8,7 +8,7 @@ The `thorondor` command and its dashboard, with which a person sets up, deploys 
 - The `thorondor` command, its dashboard and the two install scripts.
 - The project folder: which one is used, the packaged files it starts from and the images they select.
 - How a save changes `.env`, `.env.llamacpp` and `docker-compose.host-endpoints.yml`.
-- The three model modes and the download of the llama.cpp model files.
+- The two model modes (`llamacpp` and `byo`) and the download of the llama.cpp model files.
 - The deployment that the dashboard runs, and the removal of a project.
 - The MCP entry written into the configuration of Claude Code, Codex and OpenCode.
 
@@ -75,6 +75,7 @@ Run the tests with `python -m pytest thorondor_cli/tests -q`, with `THORONDOR_HO
 | A saved `.env` holds every key of the template | `pytest thorondor_cli/tests/test_tui_state.py` | `test_persist_byo_writes_complete_env_and_host_overlay` in `thorondor_cli/tests/test_tui_state.py` |
 | A save keeps an existing secret and the other keys of the file | `pytest thorondor_cli/tests/test_envfile.py` | `test_write_env_preserves_existing_secret_and_quotes_values` in `thorondor_cli/tests/test_envfile.py` |
 | Mode `llamacpp` writes no `.env` while a model file is missing | `pytest thorondor_cli/tests/test_tui_state.py` | `test_llamacpp_missing_gguf_does_not_write_half_valid_env` in `thorondor_cli/tests/test_tui_state.py` |
+| Incompatible legacy project files referencing retired services or keys are flagged as `Manual repair` errors without modifying files | `pytest thorondor_cli/tests/test_tui_state.py thorondor_cli/tests/test_app_cli.py` | `test_compute_issues_flags_legacy_project_files_without_modifying_them` in `thorondor_cli/tests/test_tui_state.py` and `test_doctor_exits_one_for_legacy_project_without_modifying_files` in `thorondor_cli/tests/test_app_cli.py` |
 | The orchestrator gets the host overlay only for host-local BYO endpoints | `pytest thorondor_cli/tests/test_tui_state.py` | `test_compose_overlays_only_for_host_local_byo_endpoints` in `thorondor_cli/tests/test_tui_state.py` |
 | A downloaded file with a wrong checksum is not installed | `pytest thorondor_cli/tests/test_models.py` | `test_download_model_rejects_checksum_mismatch_without_installing_file` in `thorondor_cli/tests/test_models.py` |
 | An existing model file is never overwritten | `pytest thorondor_cli/tests/test_models.py` | `test_download_model_rejects_existing_checksum_mismatch_without_overwriting` in `thorondor_cli/tests/test_models.py` |
@@ -117,7 +118,7 @@ Every entry point runs with the rights of the local user account. The code asks 
 | Entry point | Authorization | Side effects | Response |
 |---|---|---|---|
 | Home screen | Local user | None | [Settings, issues and wired clients](dashboard.md#home-screen) |
-| `Mode`: `BYO endpoints`, `bundled-models (TEI)`, `llamacpp (GGUF)`, `Download models`, `Cancel download`, `Apply`, `Cancel` | Local user | [Writes the mode](model-modes.md#mode-screen); [downloads](model-download.md) model files | Returns to the home screen after a save; status and progress text |
+| `Mode`: `BYO endpoints`, `llamacpp (GGUF)`, `Download models`, `Cancel download`, `Apply`, `Cancel` | Local user | [Writes the mode](model-modes.md#mode-screen); [downloads](model-download.md) model files | Returns to the home screen after a save; status and progress text |
 | `Endpoints`: seven fields, `Test connection`, `Save`, `Cancel` | Local user | [Writes the endpoints and the overlay](endpoints-and-host-overlay.md); the test sends two model requests | Returns to the home screen after a save; test results |
 | `Search/crawl`: 21 fields, `Save`, `Cancel` | Local user | [Writes `.env`](settings-files.md#searchcrawl-screen) | Returns to the home screen after a save |
 | `Validate`: `Refresh`, `Back` | Local user | None | [Issues](configuration-checks.md) and the start of the Compose command |
@@ -164,7 +165,7 @@ Every entry point runs with the rights of the local user account. The code asks 
 - [Dashboard](dashboard.md): the home screen, when it reads the files and how the keyboard moves.
 - [Configuration checks](configuration-checks.md): every check, its severity and where it is reported, `thorondor doctor` included.
 - [Settings files](settings-files.md): how a save changes the environment files, and the keys of the `Search/crawl` screen.
-- [Model modes](model-modes.md): the three modes, how the active one is recognized and what each one writes.
+- [Model modes](model-modes.md): the two modes, how the active one is recognized and what each one writes.
 - [Model download](model-download.md): the two llama.cpp model files, their sources and their verification.
 - [Endpoints and host overlay](endpoints-and-host-overlay.md): a person's own model servers, the connection test and the generated overlay.
 - [Deployment from the dashboard](stack-deployment.md): the Compose command, the steps and when they fail.

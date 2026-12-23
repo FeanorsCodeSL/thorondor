@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
@@ -11,10 +12,30 @@ from .envfile import ENV_TEMPLATE, LLAMACPP_TEMPLATE, read_env, seed_from_exampl
 from .project import missing_project_paths, record_managed_file
 from .secret import generate_crawl4ai_api_key, generate_searxng_secret
 
-Mode = Literal["byo", "bundled-models", "llamacpp"]
+Mode = Literal["byo", "llamacpp"]
 Action = Literal["Mode", "Endpoints", "Search/crawl", "Validate", "Deploy", "MCP", "Manual repair"]
 
 HOST_ENDPOINTS_OVERLAY = "docker-compose.host-endpoints.yml"
+UPGRADES_GUIDE = "docs/specification/deployment/upgrades.md"
+LEGACY_COMPOSE_FILES = (
+    "docker-compose.yml",
+    "docker-compose.llamacpp.yml",
+    HOST_ENDPOINTS_OVERLAY,
+)
+LEGACY_COMPOSE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("chunker", re.compile(r"^\s{2}(?:thorondor-)?chunker\s*:")),
+    ("chunker", re.compile(r"\b(?:THORONDOR_CHUNKER_IMAGE|CHUNKER_URL)\b")),
+    ("egress-proxy", re.compile(r"^\s{2}(?:thorondor-)?egress-proxy\s*:")),
+    ("egress-proxy", re.compile(r"\bTHORONDOR_EGRESS_PROXY_IMAGE\b")),
+    ("bundled-models", re.compile(r"\bbundled-models\b")),
+    ("THORONDOR_TEI_IMAGE", re.compile(r"\bTHORONDOR_TEI_IMAGE\b")),
+)
+LEGACY_ENV_KEYS: tuple[tuple[str, str], ...] = (
+    ("THORONDOR_CHUNKER_IMAGE", "chunker"),
+    ("CHUNKER_URL", "chunker"),
+    ("THORONDOR_EGRESS_PROXY_IMAGE", "egress-proxy"),
+    ("THORONDOR_TEI_IMAGE", "THORONDOR_TEI_IMAGE"),
+)
 
 INTEGER_KEYS = {
     "ORCHESTRATOR_PORT",
@@ -36,10 +57,6 @@ INTEGER_KEYS = {
     "CRAWL_PER_HOST_CONCURRENCY",
     "CRAWL_TIMEOUT_S",
     "DEFAULT_TOKEN_BUDGET",
-    "PROXY_PORT",
-    "PROXY_MAX_HEADER_BYTES",
-    "PROXY_READ_CHUNK_BYTES",
-    "PROXY_RELAY_CHUNK_BYTES",
 }
 FLOAT_KEYS = {"EMBEDDING_TIMEOUT_S", "RELEVANCE_SCORE_FLOOR"}
 BOOL_KEYS = {
@@ -77,6 +94,7 @@ class Draft:
     env_exists: bool
     llamacpp_env_exists: bool
     token_present: dict[str, bool] = field(default_factory=dict)
+    legacy_references: list[str] = field(default_factory=list)
     last_validation: str | None = None
     last_deploy: str | None = None
 
@@ -84,12 +102,12 @@ class Draft:
 @dataclass(frozen=True)
 class ConfigAnswers:
     mode: Mode = "byo"
-    embedding_endpoint: str = "http://embedding:80"
-    embedding_model: str = "BAAI/bge-m3"
+    embedding_endpoint: str = "http://embedding:8080"
+    embedding_model: str = "bge-m3"
     embedding_api_key: str = ""
-    reranker_endpoint: str = "http://reranker:80"
-    reranker_model: str = "BAAI/bge-reranker-v2-m3"
-    reranker_path: str = "/rerank"
+    reranker_endpoint: str = "http://reranker:8080"
+    reranker_model: str = "bge-reranker-v2-m3"
+    reranker_path: str = "/reranking"
     reranker_api_key: str = ""
     orchestrator_host: str = "127.0.0.1"
     orchestrator_port: str = "8080"
@@ -122,20 +140,43 @@ def _invalid_values(values: dict[str, str]) -> list[str]:
 
 def _mode_from_env(values: dict[str, str], llamacpp_env_exists: bool) -> Mode:
     embedding = values.get("EMBEDDING_ENDPOINT", "")
-    reranker = values.get("RERANKER_ENDPOINT", "")
     if llamacpp_env_exists and embedding == "http://embedding:8080":
         return "llamacpp"
-    if embedding == "http://embedding:80" and reranker == "http://reranker:80":
-        return "bundled-models"
     return "byo"
 
 
 def _profile_for_mode(mode: Mode) -> str:
-    if mode == "bundled-models":
-        return "bundled-models"
     if mode == "llamacpp":
         return "llamacpp-models"
     return ""
+
+
+def detect_legacy_project_references(
+    project_dir: str | Path,
+    actual_env: dict[str, str] | None = None,
+) -> list[str]:
+    root = Path(project_dir).expanduser().resolve()
+    found: set[str] = set()
+    for relative in LEGACY_COMPOSE_FILES:
+        path = root / relative
+        if not path.is_file():
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        for raw_line in text.splitlines():
+            code_line = raw_line.split("#", 1)[0]
+            if not code_line.strip():
+                continue
+            for label, pattern in LEGACY_COMPOSE_PATTERNS:
+                if pattern.search(code_line):
+                    found.add(label)
+    env_values = read_env(root / ".env") if actual_env is None else actual_env
+    for key, label in LEGACY_ENV_KEYS:
+        if key in env_values:
+            found.add(label)
+    return sorted(found)
 
 
 def _endpoint_host(endpoint: str) -> str:
@@ -198,6 +239,7 @@ def load_draft(project_dir: str | Path) -> Draft:
             "embedding": bool(env.get("EMBEDDING_API_KEY", "").strip()),
             "reranker": bool(env.get("RERANKER_API_KEY", "").strip()),
         },
+        legacy_references=detect_legacy_project_references(root, actual_env),
     )
 
 
@@ -207,6 +249,16 @@ def compute_issues(draft: Draft, harness_status: dict[str, bool] | None = None) 
         issues.append(
             Issue(
                 f"Project directory is missing {', '.join(draft.missing_project_paths)}",
+                "Manual repair",
+                "error",
+            )
+        )
+    if draft.legacy_references:
+        joined = ", ".join(draft.legacy_references)
+        issues.append(
+            Issue(
+                f"Incompatible legacy project files reference retired {joined} - "
+                f"see {UPGRADES_GUIDE}",
                 "Manual repair",
                 "error",
             )
@@ -267,17 +319,7 @@ def build_env_values(
     embedding_endpoint, _ = _with_docker_rewrite(answers.embedding_endpoint, answers.docker_run)
     reranker_endpoint, _ = _with_docker_rewrite(answers.reranker_endpoint, answers.docker_run)
 
-    if answers.mode == "bundled-models":
-        embedding_endpoint = "http://embedding:80"
-        reranker_endpoint = "http://reranker:80"
-        values.update(
-            EMBEDDING_MODEL="BAAI/bge-m3",
-            EMBEDDING_MODEL_REVISION="5617a9f61b028005a4858fdac845db406aefb181",
-            RERANKER_MODEL="BAAI/bge-reranker-v2-m3",
-            RERANKER_MODEL_REVISION="953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e",
-            RERANKER_PATH="/rerank",
-        )
-    elif answers.mode == "llamacpp":
+    if answers.mode == "llamacpp":
         embedding_endpoint = "http://embedding:8080"
         reranker_endpoint = "http://reranker:8080"
         llamacpp = {

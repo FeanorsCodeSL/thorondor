@@ -49,7 +49,7 @@ def test_default_resolution_creates_managed_project(monkeypatch, tmp_path):
     assert (managed / "docker-compose.yml").exists()
     assert (managed / "docker-compose.llamacpp.yml").exists()
     assert (managed / "searxng" / "settings.yml").exists()
-    assert (managed / "searxng" / "limiter.toml").exists()
+    assert not (managed / "searxng" / "limiter.toml").exists()
     assert not missing_project_paths(managed)
     env = read_env(managed / ".env")
     assert env["THORONDOR_ORCHESTRATOR_IMAGE"].startswith(

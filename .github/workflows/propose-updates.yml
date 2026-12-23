@@ -95,8 +95,7 @@ jobs:
         if: steps.update.outputs.changed
         continue-on-error: true
         run: |
-          docker compose --env-file .env.example -f docker-compose.yml \
-            --profile bundled-models config -q
+          docker compose --env-file .env.example -f docker-compose.yml config -q
           docker compose --env-file .env.example --env-file .env.llamacpp.example \
             -f docker-compose.yml -f docker-compose.llamacpp.yml \
             --profile llamacpp-models config -q

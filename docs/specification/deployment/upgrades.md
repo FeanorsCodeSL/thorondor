@@ -18,6 +18,21 @@ How to bring a running stack to another version, how SearXNG updates itself, how
 
 `docker compose pull` fetches nothing newer for a digest: a new version needs a new reference. The [configurator](../configurator/README.md) describes the upgrade of a managed project.
 
+## Upgrade an incompatible legacy managed project
+
+`thorondor` never overwrites existing files inside a project folder ([ADR 0701](../../adr/0701-write-only-absent-project-files.md)). When `thorondor doctor` or the dashboard flags a `Manual repair` error because project Compose files or `.env` reference retired services or keys (`chunker`, `egress-proxy`, `bundled-models` or `THORONDOR_TEI_IMAGE`), upgrade the folder explicitly:
+
+1. Stop the existing stack from inside the legacy project folder (passing any overlays you used) without deleting `models/` or `thorondor-state` unless you intend to reset discovery rest history:
+
+   ```sh
+   docker compose --env-file .env -f docker-compose.yml down --remove-orphans
+   ```
+
+2. Back up any customized values from `.env` and `.env.llamacpp` (such as `SEARXNG_SECRET`, `CRAWL4AI_API_KEY`, BYO model endpoints, API keys, `ORCHESTRATOR_PORT` or domain lists) and keep `models/` if you already downloaded the verified GGUF files.
+3. Remove the obsolete packaged files (`docker-compose.yml`, `docker-compose.llamacpp.yml`, `docker-compose.host-endpoints.yml`, `searxng/settings.yml`, `searxng/limiter.toml`, `.env`, `.env.llamacpp`, `.env.production` and any legacy `.thorondor-managed` marker) or point `THORONDOR_HOME` at a fresh folder and move `models/` into it.
+4. Run `thorondor doctor` to initialize the current managed files and version-2 `.thorondor-managed` ownership manifest.
+5. Reapply your backed-up custom settings through `thorondor` (selecting `llamacpp` or `byo` on `Mode` / `Endpoints`), confirm `thorondor doctor` reports `status: ready`, and redeploy the stack.
+
 ## Change a setting
 
 Edit the env file and run `docker compose up -d`. `docker compose restart` keeps the old environment.
@@ -124,11 +139,11 @@ The versions under "Newer versions that need work by hand" are not in the pull r
 The weekly proposal does step 2 for a newer image. For another version, or a new image:
 
 1. Read the license and the release notes of the new version.
-2. Replace the digest in every file that holds it ([images and releases](images-and-releases.md#image-references)) and in `thorondor_cli/templates/`. The Python base image is in two Dockerfiles.
+2. Replace the digest in every file that holds it ([images and releases](images-and-releases.md#image-references)) and in `thorondor_cli/templates/`. The Python base image is in `orchestrator/Dockerfile`.
 3. Check each fact of [upstream components](upstream-components.md) again, and update its `Last verified:` line and [THIRD-PARTY-NOTICES.md](../../../THIRD-PARTY-NOTICES.md).
 4. Run the release guard and the [full stack check](../../agents/verify.md#full-stack).
 
-A new model file or revision follows the same steps: `EMBEDDING_MODEL_REVISION` and `RERANKER_MODEL_REVISION` in `.env.example` for the bundled servers, and the URL and SHA-256 in `thorondor_cli/models.py` for llama.cpp.
+A new llama.cpp model file follows the same steps by updating the URL and SHA-256 in `thorondor_cli/models.py`.
 
 ## Go back to an older version
 

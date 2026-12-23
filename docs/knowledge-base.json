@@ -7,7 +7,6 @@
     "orchestrator/clients/*.py",
     "orchestrator/Dockerfile",
     "orchestrator/tests",
-    "ssrf-proxy",
     "searxng",
     "thorondor_cli/*",
     "thorondor_*.py",

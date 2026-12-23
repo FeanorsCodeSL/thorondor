@@ -129,13 +129,6 @@ IMAGES = (
         "Crawl4AI", "Crawl4AI", "unclecode/crawl4ai", VERSION_PLACEHOLDER, "c4ai.version"
     ),
     TrackedImage(
-        "Text Embeddings Inference",
-        "Hugging Face Text Embeddings Inference",
-        "ghcr.io/huggingface/text-embeddings-inference",
-        VERSION_PLACEHOLDER,
-        IMAGE_VERSION_LABEL,
-    ),
-    TrackedImage(
         "llama.cpp",
         "llama.cpp server",
         "ghcr.io/ggml-org/llama.cpp",

@@ -38,7 +38,6 @@ exclude = ["thorondor_cli.tests*"]
 [tool.setuptools.package-data]
 thorondor_cli = [
     "assets/*.yml",
-    "assets/searxng/*.toml",
     "assets/searxng/*.yml",
     "templates/*.example",
     "tui/*.tcss",

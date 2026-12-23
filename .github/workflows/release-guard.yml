@@ -37,11 +37,11 @@ jobs:
           python -m pip install -e ".[dev]"
           python -m pip install -r orchestrator/requirements-dev.lock
       - name: Compile Python sources
-        run: python -m compileall orchestrator ssrf-proxy thorondor_cli -q
+        run: python -m compileall orchestrator thorondor_cli -q
       - name: Run offline tests
         run: python -m pytest orchestrator/tests thorondor_cli/tests -v
-      - name: Validate bundled Compose config
-        run: docker compose --env-file .env.example -f docker-compose.yml --profile bundled-models config >/dev/null
+      - name: Validate base Compose config
+        run: docker compose --env-file .env.example -f docker-compose.yml config >/dev/null
       - name: Validate llama.cpp Compose config
         run: |
           docker compose \

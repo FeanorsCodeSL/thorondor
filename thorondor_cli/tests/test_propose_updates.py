@@ -68,14 +68,6 @@ IMAGES = {
         "1.10.0",
         {"1.9.0": "1.9.0", "1.10.0": "1.10.0", "1.11.0rc1": "1.11.0rc1", "latest": "1.10.0"},
     ),
-    "ghcr.io/huggingface/text-embeddings-inference": FakeImage(
-        "ghcr.io",
-        "huggingface/text-embeddings-inference",
-        "org.opencontainers.image.version",
-        "2.0.0",
-        "2.1.0",
-        {"2.0.0": "2.0.0", "2.1.0": "2.1.0", "2.2.0-rc.1": "2.2.0", "cpu-2.3.0": "2.3.0"},
-    ),
     "ghcr.io/ggml-org/llama.cpp": FakeImage(
         "ghcr.io",
         "ggml-org/llama.cpp",
@@ -404,7 +396,8 @@ def test_every_copy_of_a_digest_changes_together(repository: Path):
     assert code == 0
     for name, image in IMAGES.items():
         after = references(repository, name)
-        assert len(after) == len(before[name]) >= 2
+        minimum = 1 if name == "python" else 2
+        assert len(after) == len(before[name]) >= minimum
         assert {found for _, found in after} == {digest(image.path, image.new)}
     assert {tag for tag, _ in references(repository, "ghcr.io/ggml-org/llama.cpp")} == {
         ":server-v3.1.0"
@@ -569,7 +562,6 @@ def test_prereleases_are_never_proposed(repository: Path):
     upstreams.default_versions = [OLD, PRERELEASE]
     for name, tag in (
         ("unclecode/crawl4ai", "1.10.0rc1"),
-        ("ghcr.io/huggingface/text-embeddings-inference", "2.1.0-rc.1"),
         ("ghcr.io/ggml-org/llama.cpp", "server-v3.1.0-rc1"),
     ):
         upstreams.images[name].tags[tag] = "9.9.9"
@@ -589,7 +581,6 @@ def test_older_versions_are_never_proposed(repository: Path):
     older = {
         "python": {"3.13-slim": "3.13.7"},
         "unclecode/crawl4ai": {"1.8.0": "1.8.0"},
-        "ghcr.io/huggingface/text-embeddings-inference": {"1.9.9": "1.9.9"},
         "ghcr.io/ggml-org/llama.cpp": {"server-v2.9.0": "v2.9.0"},
         "searxng/searxng": {"latest": "2025.12.31-ccccccc"},
     }

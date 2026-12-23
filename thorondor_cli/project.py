@@ -22,7 +22,6 @@ MANAGED_ASSETS = {
     "docker-compose.yml": ("assets", "docker-compose.yml"),
     "docker-compose.llamacpp.yml": ("assets", "docker-compose.llamacpp.yml"),
     "searxng/settings.yml": ("assets", "searxng", "settings.yml"),
-    "searxng/limiter.toml": ("assets", "searxng", "limiter.toml"),
 }
 MANAGED_TEMPLATES = {
     ".env": ENV_TEMPLATE,

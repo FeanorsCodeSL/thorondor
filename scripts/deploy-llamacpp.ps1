@@ -83,16 +83,16 @@ foreach ($item in @(
 }
 
 if ($missing.Count -gt 0) {
-    Write-Host "Missing llama.cpp GGUF model file(s): $($missing -join '; '). Fetching via 'thorondor download-models'..."
+    Write-Host "Missing llama.cpp GGUF model file(s): $($missing -join '; '). Fetching via 'thorondor --project-dir . download-models'..."
     $thorondorCmd = Get-Command thorondor -ErrorAction SilentlyContinue
     if ($thorondorCmd) {
-        & thorondor download-models
+        & thorondor --project-dir . download-models
         if ($LASTEXITCODE -ne 0) {
-            throw "thorondor download-models failed with exit code $LASTEXITCODE."
+            throw "thorondor --project-dir . download-models failed with exit code $LASTEXITCODE."
         }
     }
     else {
-        Write-Error "thorondor CLI not found on PATH. Install with 'uv tool install .' or set up the project, then re-run this script."
+        throw "thorondor CLI not found on PATH. Install with 'uv tool install .' or set up the project, then re-run this script."
     }
 
     $stillMissing = @()
@@ -106,7 +106,7 @@ if ($missing.Count -gt 0) {
         }
     }
     if ($stillMissing.Count -gt 0) {
-        Write-Error "Still missing llama.cpp GGUF model file(s) after download: $($stillMissing -join '; ')."
+        throw "Still missing llama.cpp GGUF model file(s) after download: $($stillMissing -join '; ')."
     }
 }
 

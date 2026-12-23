@@ -21,21 +21,23 @@ What `scripts/check_compose_egress.py` requires of a Compose configuration. This
 | Container | User `appuser`, a read-only root filesystem, all capabilities dropped, `no-new-privileges:true`, `pids_limit` `2048`, a `mem_limit` above `0`, and the six writable `tmpfs` paths of `REQUIRED_TMPFS_TARGETS` |
 | Crawler health check | Exactly `curl -f http://localhost:11235/health` |
 | SearXNG health check | Exactly the local request to `/healthz` in `EXPECTED_SEARXNG_HEALTHCHECK` |
+| Control peer | It joins at least one network not declared `internal: true` in Compose so URL safety DNS resolution has an outbound route |
 | Provider service | It joins at least one network without `internal: true` |
 
 ## Where it runs
 
-`scripts/check-release-guard.sh` and `scripts/check-release-guard.ps1` run the check on three configurations, with `searxng` as the provider service:
+`scripts/check-release-guard.sh` and `scripts/check-release-guard.ps1` run the check on four configurations, with `searxng` as the provider service:
 
 | Configuration | Control peer |
 |---|---|
 | `thorondor_cli/assets/docker-compose.yml` | `orchestrator` |
+| `docker-compose.yml` with `docker-compose.llamacpp.yml` (`--profile llamacpp-models`) | `orchestrator` |
 | `docker-compose.production.yml` | `thorondor` |
 | `docker-compose.yml` with the generated `docker-compose.host-endpoints.yml` | `orchestrator` |
 
 ## Limits
 
-- The guards render without `--profile`, so the configurations hold the services that need no profile.
+- For `docker-compose.production.yml`, Compose YAML cannot inspect whether an external `app-network` was created with `--internal` on the Docker host. Run the live host check in [Networks](networks.md#production-slice) before accepting a production deployment.
 - The check proves what a Compose file declares. The [full stack check](../../agents/verify.md#full-stack) covers the running containers.
 
 ## Decision

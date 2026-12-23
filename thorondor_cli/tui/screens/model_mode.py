@@ -29,7 +29,7 @@ DOWNLOAD_WORKER = "llamacpp-download"
 
 
 class ModelModeScreen(ArrowNavigationMixin, Screen[None]):
-    """Choose the model delivery mode (BYO / bundled / llama.cpp).
+    """Choose the model delivery mode (BYO / llama.cpp).
 
     Selecting ``llamacpp`` auto-downloads any missing GGUF files into
     ``<project>/models/`` before writing the env, with a visible progress
@@ -64,7 +64,6 @@ class ModelModeScreen(ArrowNavigationMixin, Screen[None]):
             )
             with Horizontal(classes="form-row"):
                 yield Button("BYO endpoints", id="byo", variant="primary")
-                yield Button("bundled-models (TEI)", id="bundled")
                 yield Button("llamacpp (GGUF)", id="llamacpp")
             with Horizontal(classes="form-row"):
                 yield Button("Download models", id="download-models")
@@ -81,7 +80,7 @@ class ModelModeScreen(ArrowNavigationMixin, Screen[None]):
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         match event.button.id:
-            case "byo" | "bundled" | "llamacpp":
+            case "byo" | "llamacpp":
                 self._save(self._mode_for_button(event.button.id or ""))
             case "apply-mode":
                 self.action_apply_mode()
@@ -114,7 +113,6 @@ class ModelModeScreen(ArrowNavigationMixin, Screen[None]):
     def _mode_for_button(self, button_id: str) -> str:
         return {
             "byo": "byo",
-            "bundled": "bundled-models",
             "llamacpp": "llamacpp",
         }.get(button_id, "byo")
 
@@ -137,12 +135,12 @@ class ModelModeScreen(ArrowNavigationMixin, Screen[None]):
         draft = load_draft(self.project_dir)
         return ConfigAnswers(
             mode=mode,  # type: ignore[arg-type]
-            embedding_endpoint=draft.env.get("EMBEDDING_ENDPOINT", "http://embedding:80"),
-            embedding_model=draft.env.get("EMBEDDING_MODEL", "BAAI/bge-m3"),
+            embedding_endpoint=draft.env.get("EMBEDDING_ENDPOINT", "http://embedding:8080"),
+            embedding_model=draft.env.get("EMBEDDING_MODEL", "bge-m3"),
             embedding_api_key=draft.env.get("EMBEDDING_API_KEY", ""),
-            reranker_endpoint=draft.env.get("RERANKER_ENDPOINT", "http://reranker:80"),
-            reranker_model=draft.env.get("RERANKER_MODEL", "BAAI/bge-reranker-v2-m3"),
-            reranker_path=draft.env.get("RERANKER_PATH", "/rerank"),
+            reranker_endpoint=draft.env.get("RERANKER_ENDPOINT", "http://reranker:8080"),
+            reranker_model=draft.env.get("RERANKER_MODEL", "bge-reranker-v2-m3"),
+            reranker_path=draft.env.get("RERANKER_PATH", "/reranking"),
             reranker_api_key=draft.env.get("RERANKER_API_KEY", ""),
             orchestrator_host=draft.env.get("ORCHESTRATOR_HOST", "127.0.0.1"),
             orchestrator_port=draft.env.get("ORCHESTRATOR_PORT", "8080"),
@@ -223,7 +221,7 @@ class ModelModeScreen(ArrowNavigationMixin, Screen[None]):
         self._download_active = active
         self.query_one("#download-models", Button).disabled = active
         self.query_one("#cancel-download", Button).disabled = not active
-        for button_id in ("byo", "bundled", "llamacpp", "apply-mode"):
+        for button_id in ("byo", "llamacpp", "apply-mode"):
             self.query_one(f"#{button_id}", Button).disabled = active
 
     def _render_progress(
