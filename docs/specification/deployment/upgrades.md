@@ -13,7 +13,7 @@ How to bring a running stack to another version, how SearXNG updates itself, how
 ## Upgrade a stack that runs images
 
 1. Add the new keys to the env files, as above.
-2. Set the `THORONDOR_*_IMAGE` variables to the new references. The orchestrator and the chunking service come from the same release, because the orchestrator accepts only chunks that are exact slices of its text ([chunking](../chunking/README.md)).
+2. Set the `THORONDOR_*_IMAGE` variables to the new references.
 3. Run `docker compose pull` and `docker compose up -d` with the env files and Compose file of the stack.
 
 `docker compose pull` fetches nothing newer for a digest: a new version needs a new reference. The [configurator](../configurator/README.md) describes the upgrade of a managed project.
@@ -124,7 +124,7 @@ The versions under "Newer versions that need work by hand" are not in the pull r
 The weekly proposal does step 2 for a newer image. For another version, or a new image:
 
 1. Read the license and the release notes of the new version.
-2. Replace the digest in every file that holds it ([images and releases](images-and-releases.md#image-references)) and in `thorondor_cli/templates/`. The Python base image is in three Dockerfiles.
+2. Replace the digest in every file that holds it ([images and releases](images-and-releases.md#image-references)) and in `thorondor_cli/templates/`. The Python base image is in two Dockerfiles.
 3. Check each fact of [upstream components](upstream-components.md) again, and update its `Last verified:` line and [THIRD-PARTY-NOTICES.md](../../../THIRD-PARTY-NOTICES.md).
 4. Run the release guard and the [full stack check](../../agents/verify.md#full-stack).
 

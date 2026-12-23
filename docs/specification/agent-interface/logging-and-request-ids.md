@@ -1,13 +1,13 @@
 # Logging and request IDs
 [Agent interface](README.md) · [System specification](../README.md)
 
-This page owns the log lines of the orchestrator and the request ID that joins them. Both are in `orchestrator/observability.py`. The chunking service writes its own lines ([Chunking](../chunking/README.md)).
+This page owns the log lines of the orchestrator and the request ID that joins them. Both are in `orchestrator/observability.py`. In-process chunking and embedding requests run in the same process and share the same request ID context and root JSON formatter.
 
 ## Request ID
 
 1. The middleware takes a non-empty `X-Request-ID` header from the caller, or generates 32 hexadecimal characters.
 2. The ID is on every log line written during the request, as `request_id`.
-3. The clients forward it as `X-Request-ID` to SearXNG, Crawl4AI, the chunking service and the reranker. The chunking service forwards it to the embedding endpoint.
+3. The clients forward it as `X-Request-ID` to SearXNG, Crawl4AI, the embedding endpoint and the reranker.
 4. The response carries it as `X-Request-ID`. An unhandled error leaves the middleware before this step, so that `500` has no such header.
 
 REST and `/mcp` work the same way. A tool call of a [stdio session](stdio-routes.md) reaches the orchestrator as a REST request, so its lines are in the log of the orchestrator with a generated ID. The session itself writes to the standard error of its own command, which the agent client reads.

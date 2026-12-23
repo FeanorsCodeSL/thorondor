@@ -157,11 +157,6 @@ def rewrite_host_for_docker(url: str) -> tuple[str, bool]:
     return urlunsplit((parsed.scheme, netloc, parsed.path, parsed.query, parsed.fragment)), True
 
 
-def embedding_needs_overlay(endpoint: str) -> bool:
-    host = _endpoint_host(endpoint)
-    return bool(host and host not in {"embedding"})
-
-
 def endpoint_is_host_rewritten(endpoint: str) -> bool:
     return _endpoint_host(endpoint) == "host.docker.internal"
 
@@ -178,7 +173,10 @@ def load_draft(project_dir: str | Path) -> Draft:
     llamacpp_env = {**template_llamacpp, **actual_llamacpp}
     missing_keys = sorted(key for key in template_env if key not in actual_env)
     mode = _mode_from_env(env, llamacpp_env_path.exists())
-    overlay_needed = mode == "byo" and embedding_needs_overlay(env.get("EMBEDDING_ENDPOINT", ""))
+    host_rewritten = endpoint_is_host_rewritten(
+        env.get("EMBEDDING_ENDPOINT", "")
+    ) or endpoint_is_host_rewritten(env.get("RERANKER_ENDPOINT", ""))
+    overlay_needed = mode == "byo" and host_rewritten
     return Draft(
         project_dir=root,
         env_path=env_path,
@@ -193,8 +191,7 @@ def load_draft(project_dir: str | Path) -> Draft:
         mode=mode,
         profile=_profile_for_mode(mode),
         overlay_needed=overlay_needed,
-        host_rewritten=endpoint_is_host_rewritten(env.get("EMBEDDING_ENDPOINT", ""))
-        or endpoint_is_host_rewritten(env.get("RERANKER_ENDPOINT", "")),
+        host_rewritten=host_rewritten,
         env_exists=env_path.exists(),
         llamacpp_env_exists=llamacpp_env_path.exists(),
         token_present={
@@ -239,7 +236,10 @@ def compute_issues(draft: Draft, harness_status: dict[str, bool] | None = None) 
             issues.append(Issue("Reranker endpoint is blank", "Endpoints", "error"))
         if draft.overlay_needed:
             issues.append(
-                Issue("External embedding requires generated host-endpoints overlay", "Validate")
+                Issue(
+                    "Host-local model server requires generated host-endpoints overlay",
+                    "Validate",
+                )
             )
     if draft.mode == "llamacpp":
         missing = missing_llamacpp_models(draft.project_dir, draft.llamacpp_env)
@@ -324,32 +324,25 @@ def compose_overlays(config: ConfigAnswers | Draft | dict[str, str]) -> list[str
     if isinstance(config, ConfigAnswers):
         if config.mode != "byo":
             return []
-        endpoint, _ = _with_docker_rewrite(config.embedding_endpoint, config.docker_run)
+        embedding_endpoint, _ = _with_docker_rewrite(config.embedding_endpoint, config.docker_run)
+        reranker_endpoint, _ = _with_docker_rewrite(config.reranker_endpoint, config.docker_run)
     else:
-        endpoint = config.get("EMBEDDING_ENDPOINT", "")
-    return [HOST_ENDPOINTS_OVERLAY] if embedding_needs_overlay(endpoint) else []
+        embedding_endpoint = config.get("EMBEDDING_ENDPOINT", "")
+        reranker_endpoint = config.get("RERANKER_ENDPOINT", "")
+    host_rewritten = endpoint_is_host_rewritten(
+        embedding_endpoint
+    ) or endpoint_is_host_rewritten(reranker_endpoint)
+    return [HOST_ENDPOINTS_OVERLAY] if host_rewritten else []
 
 
 def host_endpoints_overlay_text(*, host_rewritten: bool) -> str:
-    extra_hosts = (
-        '\n    extra_hosts:\n      - "host.docker.internal:host-gateway"'
-        if host_rewritten
-        else ""
-    )
-    orchestrator_extra_hosts = (
-        '\n    extra_hosts:\n      - "host.docker.internal:host-gateway"'
-        if host_rewritten
-        else ""
-    )
+    if not host_rewritten:
+        return "services: {}\n"
     return (
         "services:\n"
-        "  chunker:\n"
-        "    networks:\n"
-        "      - internal\n"
-        "      - egress"
-        f"{extra_hosts}\n"
-        "  orchestrator:"
-        f"{orchestrator_extra_hosts}\n"
+        "  orchestrator:\n"
+        "    extra_hosts:\n"
+        '      - "host.docker.internal:host-gateway"\n'
     )
 
 

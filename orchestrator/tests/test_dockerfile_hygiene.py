@@ -220,6 +220,8 @@ def test_orchestrator_dockerfile_and_dockerignore_ship_only_runtime_files():
     copied, _ = _dockerfile_copy_sources(dockerfile_text, ROOT)
     assert {
         "orchestrator/app.py",
+        "orchestrator/chunking/__init__.py",
+        "orchestrator/chunking/service.py",
         "orchestrator/clients/__init__.py",
         "orchestrator/clients/crawl4ai_client.py",
         "orchestrator/requirements.lock",
@@ -239,7 +241,12 @@ def test_orchestrator_dockerfile_directory_copies_grant_search_bit():
         )
     }
 
-    assert {"./orchestrator/", "./orchestrator/clients/", "./thorondor_cli/"} <= set(modes)
+    assert {
+        "./orchestrator/",
+        "./orchestrator/chunking/",
+        "./orchestrator/clients/",
+        "./thorondor_cli/",
+    } <= set(modes)
     assert [directory for directory, mode in modes.items() if not mode & 0o001] == []
 
 

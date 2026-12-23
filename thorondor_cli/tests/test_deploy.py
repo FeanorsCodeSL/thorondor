@@ -48,6 +48,46 @@ def test_compose_args_include_env_files_profiles_and_overlays(tmp_path):
     ]
 
 
+def test_compose_args_omit_host_overlay_for_remote_byo(tmp_path):
+    root = make_project(tmp_path)
+    persist_env_changes(
+        root,
+        ConfigAnswers(
+            mode="byo",
+            embedding_endpoint="http://embed.example:8082",
+            embedding_model="bge",
+            reranker_endpoint="http://rerank.example:8081",
+            reranker_model="rank",
+        ),
+    )
+    plan = compose_plan(root)
+    assert compose_args(plan) == [
+        "compose",
+        "--env-file",
+        ".env",
+        "-f",
+        "docker-compose.yml",
+    ]
+
+
+def test_deploy_fails_when_required_host_overlay_is_missing(tmp_path):
+    root = make_project(tmp_path)
+    persist_env_changes(
+        root,
+        ConfigAnswers(
+            mode="byo",
+            embedding_endpoint="http://localhost:8082",
+            embedding_model="bge",
+            reranker_endpoint="http://localhost:8081",
+            reranker_model="rank",
+        ),
+    )
+    (root / HOST_ENDPOINTS_OVERLAY).unlink()
+
+    with pytest.raises(DeployError, match=HOST_ENDPOINTS_OVERLAY):
+        list(deploy(root))
+
+
 def test_deploy_runs_config_build_up_sequence(monkeypatch, tmp_path):
     root = make_project(tmp_path)
     write_env(

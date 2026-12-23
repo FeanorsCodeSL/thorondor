@@ -11,7 +11,7 @@ What you can see and do on the home screen that opens when you run `thorondor`. 
 
 **Story.** As a person who runs Thorondor, I want one screen that shows how it is set up, so that I do not have to open the settings files.
 
-- **AC1:** Given a project that runs its models in Docker (`bundled-models`), when I open the dashboard, then I see that mode and a table with a row for each part: `searxng`, `crawl4ai`, `chunker`, `embedding` and `reranker`.
+- **AC1:** Given a configured project (`bundled-models`, `llamacpp` or `byo`), when I open the dashboard, then I see that mode and a table with four component rows: `searxng`, `crawl4ai`, `embedding` and `reranker`.
 - **AC2:** Given a small terminal of 80 columns and 24 lines, when I open the dashboard, then its heading still shows `Search Stack Configurator`.
 - **AC3:** Given any project, when I open the dashboard, then the frame shows the name `thorondor` and a hint on how to navigate, and the two panels are titled `Actions` and `Stack`.
 

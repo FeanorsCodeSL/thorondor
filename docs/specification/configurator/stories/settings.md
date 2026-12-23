@@ -18,9 +18,9 @@ What happens to your settings when you use your own model servers and when Thoro
 **Story.** As a person who already runs model servers on this computer, I want to give their addresses as I know them, so that I do not have to learn how Docker reaches my computer.
 
 - **AC1:** Given model servers at `localhost` or `127.0.0.1`, when Thorondor prepares the settings, then it writes `host.docker.internal` in their place, the name by which a container reaches this computer, and keeps the port.
-- **AC2:** Given such a server for the embedding model, when Thorondor saves the settings, then it also writes an additional Docker Compose file that connects the service that splits texts to the outside network and tells the containers how to find this computer.
-- **AC3:** Given an embedding server at an address outside Thorondor, when Thorondor chooses its Docker Compose files, then the additional file is one of them.
-- **AC4:** Given that both models run in the containers of Thorondor, when Thorondor chooses its Docker Compose files, then it adds none.
+- **AC2:** Given a BYO embedding or reranker endpoint rewritten to `host.docker.internal`, when Thorondor saves the settings, then it also writes `docker-compose.host-endpoints.yml` giving `orchestrator` `extra_hosts: ["host.docker.internal:host-gateway"]`.
+- **AC3:** Given a host-local BYO endpoint (`host.docker.internal`), when Thorondor chooses its Docker Compose files, then `docker-compose.host-endpoints.yml` is one of them.
+- **AC4:** Given remote BYO endpoints (not on `host.docker.internal`) or in-stack model containers, when Thorondor chooses its Docker Compose files, then it adds no host overlay.
 
 ### Keep my settings file in order
 
@@ -49,7 +49,7 @@ The tests of `SET-02` to `SET-04` call the functions behind the `Save` buttons. 
 | SET-01 | AC1 | `test_endpoint_form_cancel_does_not_write_env` in `thorondor_cli/tests/test_tui_forms.py` |
 | SET-02 | AC1 | `test_build_env_values_is_complete_and_rewrites_host_endpoint` in `thorondor_cli/tests/test_tui_state.py` |
 | SET-02 | AC2 | `test_persist_byo_writes_complete_env_and_host_overlay` in `thorondor_cli/tests/test_tui_state.py` |
-| SET-02 | AC3, AC4 | `test_compose_overlays_only_for_external_embedding` in `thorondor_cli/tests/test_tui_state.py` |
+| SET-02 | AC3, AC4 | `test_compose_overlays_only_for_host_local_byo_endpoints` and `test_persist_remote_byo_omits_host_overlay` in `thorondor_cli/tests/test_tui_state.py` |
 | SET-03 | AC1, AC2 | `test_write_env_preserves_existing_secret_and_quotes_values` in `thorondor_cli/tests/test_envfile.py` |
 | SET-03 | AC3 | `test_build_env_values_preserves_existing_crawl4ai_api_key` in `thorondor_cli/tests/test_tui_state.py` |
 | SET-04 | AC1 | `test_persist_byo_writes_complete_env_and_host_overlay` in `thorondor_cli/tests/test_tui_state.py` |

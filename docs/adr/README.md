@@ -27,7 +27,7 @@ Numbers `0100` to `0199`.
 - [Relevance is judged against the original query](0120-relevance-is-judged-against-the-original-query.md)
 - [Chunks without a score get a floor score](0121-chunks-without-a-score-get-a-floor-score.md)
 - [Discovery and chunking failures fail the call, reranking failures do not](0122-discovery-and-chunking-fail-the-call-reranking-does-not.md)
-- [A page the chunker refuses is skipped](0123-a-page-the-chunker-refuses-is-skipped.md)
+- [A page the chunker fails on is skipped](0123-a-page-the-chunker-refuses-is-skipped.md)
 - [Search does not retry a failed stage](0124-search-does-not-retry-a-failed-stage.md)
 - [The response is limited by tokens](0125-the-response-is-limited-by-tokens.md)
 - [The relevance floor is strict and applies only to reranked scores](0126-the-relevance-floor-is-strict.md)
@@ -89,29 +89,23 @@ Numbers `0300` to `0399`.
 Numbers `0400` to `0499`.
 
 - [Chunk boundaries are optimized with dynamic programming](0400-optimize-chunk-boundaries-with-dynamic-programming.md)
-- [Chunking runs as a separate service](0401-chunking-runs-as-a-separate-service.md)
-- [The chunking service loads no embedding model](0402-chunking-service-loads-no-embedding-model.md)
+- [Chunking loads no embedding model](0402-chunking-service-loads-no-embedding-model.md)
 - [A large text compares only neighboring segments](0403-large-texts-compare-only-neighboring-segments.md)
 - [A large text breaks below the 25th percentile of similarity](0404-large-texts-break-below-the-25th-percentile.md)
 - [An embedding failure returns chunks grouped by size](0405-embedding-failure-returns-chunks-grouped-by-size.md)
 - [Every response names the path that made its chunks](0406-responses-name-the-path-that-made-the-chunks.md)
 - [Limits without a solution group by size](0407-limits-without-a-solution-group-by-size.md)
-- [A token is a whitespace-separated word](0408-a-token-is-a-whitespace-separated-word.md)
 - [A strategy version pins chunk boundaries](0409-a-strategy-version-pins-chunk-boundaries.md)
-- [A chunk holds at most 400 words](0410-a-chunk-holds-at-most-400-words.md)
-- [The minimum chunk size and the segment size are 50 words](0411-minimum-and-segment-size-are-50-words.md)
+- [A chunk holds at most 400 tokens](0410-a-chunk-holds-at-most-400-words.md)
+- [The minimum chunk size and the segment size are 50 tokens](0411-minimum-and-segment-size-are-50-words.md)
 - [The minimum chunk size is a soft limit](0412-the-minimum-chunk-size-is-a-soft-limit.md)
-- [Contradictory sizes are rejected](0413-contradictory-sizes-are-rejected.md)
-- [The text of a chunk request is limited to 200,000 characters](0414-chunk-text-is-limited-to-200000-characters.md)
-- [The source type selects the text preparation](0415-the-source-type-selects-the-text-preparation.md)
-- [Request metadata is copied without interpretation](0416-request-metadata-is-copied-without-interpretation.md)
-- [The chunk handler is synchronous](0417-the-chunk-handler-is-synchronous.md)
 - [The reward cache lives for one run](0418-the-reward-cache-lives-for-one-run.md)
 - [Vectors and matrix are released before the chunks are built](0419-vectors-and-matrix-are-released-early.md)
 - [The embedding endpoint is a full base URL](0420-the-embedding-endpoint-is-a-full-base-url.md)
 - [The chunker is a first-party implementation of a published algorithm](0422-the-chunker-is-a-first-party-implementation.md)
-- [Embedding batches run in parallel over one HTTP client](0423-embedding-batches-run-in-parallel-over-one-client.md)
 - [A batch gets a second try after a momentary failure](0424-a-batch-gets-a-second-try-after-a-momentary-failure.md)
+- [Chunking runs in-process asynchronously with bounded DP memory](0425-chunking-runs-in-process-asynchronously.md)
+- [Tokens count Unicode words and CJK characters](0426-tokens-count-unicode-words-and-cjk-characters.md)
 
 ## URL safety
 
@@ -178,7 +172,6 @@ Numbers `0700` to `0799`.
 
 - [A managed project runs published images](0700-managed-project-runs-published-images.md)
 - [The command writes only the files a managed project lacks](0701-write-only-absent-project-files.md)
-- [A generated overlay gives the chunker egress only for an external embedding server](0702-generated-overlay-for-external-embedding-servers.md)
 - [The mode is read from the endpoints](0703-read-the-mode-from-the-endpoints.md)
 - [A save merges, completes and restricts the environment files](0704-merge-complete-and-restrict-environment-files.md)
 - [The dashboard keeps no unsaved state](0705-dashboard-keeps-no-unsaved-state.md)
@@ -191,6 +184,7 @@ Numbers `0700` to `0799`.
 - [The install scripts install the command with uv from the Git repository](0712-install-with-uv-from-the-git-repository.md)
 - [Wire MCP preselects the stdio command](0713-wire-mcp-preselects-the-stdio-command.md)
 - [A deployment waits for the process and then runs one live search](0715-wait-for-the-process-then-run-one-live-search.md)
+- [A generated overlay maps host-local model servers for the orchestrator](0716-generated-overlay-for-host-local-model-servers.md)
 
 ## Deployment
 
@@ -203,8 +197,7 @@ Numbers `0800` to `0899`.
 - [llama.cpp servers are an alternative to the bundled servers](0804-llamacpp-profile.md)
 - [The deploy and smoke scripts stay beside the dashboard](0805-scripts-beside-the-dashboard.md)
 - [Crawl4AI is an upstream image called over HTTP](0806-crawl4ai-upstream-image.md)
-- [The chunking service has a memory limit](0807-chunker-memory-limit.md)
-- [The orchestrator and the chunking service run under an init process](0808-init-process.md)
+- [The orchestrator runs under an init process](0808-init-process.md)
 - [First-party images run as a non-root user](0809-non-root-images.md)
 - [llama.cpp servers use a context of 8192 and CLS pooling](0810-llamacpp-server-values.md)
 - [SearXNG reads its configuration from a mounted folder](0811-searxng-configuration-mount.md)
@@ -213,6 +206,7 @@ Numbers `0800` to `0899`.
 - [The README starts the llama.cpp stack built from source](0814-readme-starts-the-llamacpp-stack-from-source.md)
 - [A deployment updates SearXNG itself](0815-a-deployment-updates-searxng-itself.md)
 - [The stack uses the name servers of its host](0816-the-stack-uses-the-name-servers-of-its-host.md)
+- [The orchestrator has an explicit memory limit](0817-orchestrator-has-a-memory-limit.md)
 
 ## Engineering
 

@@ -7,7 +7,7 @@ How to change this repository: the rules to read for each kind of change, when t
 
 - The conventions on this page.
 - The seams of the orchestrator pipeline: `orchestrator/interfaces.py`, `orchestrator/pipeline_seams.py`, `orchestrator/types.py`, `orchestrator/fakes.py` and the empty package files `orchestrator/__init__.py` and `orchestrator/clients/__init__.py`.
-- The orchestrator suite `orchestrator/tests`. [Chunking](../chunking/README.md) and [Configurator](../configurator/README.md) own the suites of their packages.
+- The orchestrator suite `orchestrator/tests`, including in-process chunking tests and golden files. [Configurator](../configurator/README.md) owns `thorondor_cli/tests`.
 - The checks and the workflows `.github/workflows/release-guard.yml` and `.github/workflows/sonar.yml`: [Quality checks](quality-checks.md) says what each check verifies and where it runs.
 - The [endurance check](../../agents/verify.md#endurance-check) of a running deployment: `scripts/endurance.py`.
 - The weekly [update proposals](quality-checks.md#update-proposals): `scripts/propose_updates.py` and `.github/workflows/propose-updates.yml`. [Deployment](../deployment/README.md) owns `.github/workflows/publish-images.yml`.
@@ -21,7 +21,7 @@ The row "Any change" applies to every change, together with the row of its kind.
 | Your change | Rules to read | Done when |
 |---|---|---|
 | Any change | [Scope of a change](#scope-of-a-change), [Commits and pull requests](#commits-and-pull-requests), [Documentation governance](../../DOCUMENTATION_GOVERNANCE.md) | The documents the [review triggers](../../DOCUMENTATION_GOVERNANCE.md#review-triggers) name are updated and the [Gate 1 commands](../../agents/verify.md#gate-1-deterministic-checks-reference) exit `0` |
-| Python code of a service: `orchestrator/`, `semantic-chunking-service/chunking/`, `ssrf-proxy/` | The capability that owns the path in the [implementation map](../implementation.md), [Python code](#python-code), [Pipeline seams](#pipeline-seams) | A test fails without the change and passes with it, and the [live check](../../agents/verify.md#fast-per-ticket--per-bug-live-checks) of the behavior gives its expected signal |
+| Python code of a service: `orchestrator/`, `ssrf-proxy/` | The capability that owns the path in the [implementation map](../implementation.md), [Python code](#python-code), [Pipeline seams](#pipeline-seams) | A test fails without the change and passes with it, and the [live check](../../agents/verify.md#fast-per-ticket--per-bug-live-checks) of the behavior gives its expected signal |
 | Code of the configurator: `thorondor_cli/` | [Configurator](../configurator/README.md), [Python code](#python-code) | `python -m pytest thorondor_cli/tests -q` and `python -m ruff check thorondor_cli` exit `0` |
 | A schema or contract of a REST route or an MCP tool | [Agent interface](../agent-interface/README.md), [Contracts](#contracts) | The contract tests of [Contracts](#contracts) pass, with the golden schema updated in the same change when the search response changes |
 | A test, a fixture or a fake | [Tests](#tests) | The test fails when the behavior it names is broken, and the suite passes without a network |
@@ -46,9 +46,9 @@ The row "Any change" applies to every change, together with the row of its kind.
 ### Python code
 
 - Python 3.13, four-space indentation, `snake_case` functions and modules, `PascalCase` classes, and type annotations on functions and data.
-- The request and response bodies of the REST routes, the MCP tools and the chunking service are Pydantic models in `orchestrator/models.py` and `semantic-chunking-service/chunking/models.py`; `thorondor_contracts.py` holds the types that the orchestrator and `thorondor-mcp` share. A value that passes between pipeline stages is a dataclass in `orchestrator/types.py`.
+- The request and response bodies of the REST routes and the MCP tools are Pydantic models in `orchestrator/models.py`; `thorondor_contracts.py` holds the types that the orchestrator and `thorondor-mcp` share. A value that passes between pipeline stages is a dataclass in `orchestrator/types.py`.
 - `thorondor_cli/` imports nothing from `orchestrator/`; only its tests do. Code that both need is in `thorondor_contracts.py` or `thorondor_mcp.py`.
-- Write no explanatory comment: names, types and tests carry the intent, and explanations go in the documentation. The comments in `semantic-chunking-service/`, in some scripts and in some YAML files are not a model for new code. Decision 0904 in [Architectural decisions](#architectural-decisions) has the reason.
+- Write no explanatory comment: names, types and tests carry the intent, and explanations go in the documentation. The comments in some scripts and in some YAML files are not a model for new code. Decision 0904 in [Architectural decisions](#architectural-decisions) has the reason.
 - `thorondor_cli/` passes Ruff ([Ruff](quality-checks.md#ruff)). The other Python folders do not pass its rules, so do not reformat them as part of another change.
 
 ### Pipeline seams
@@ -66,8 +66,7 @@ Run `python -m pytest` from the repository root: some tests open files by a path
 
 | Suite | Covers |
 |---|---|
-| `orchestrator/tests` | The orchestrator, `ssrf-proxy/proxy.py`, `scripts/check_compose_egress.py` and the MCP conformance profile |
-| `semantic-chunking-service/tests` | The chunking service and its golden files |
+| `orchestrator/tests` | The orchestrator (including in-process chunking and its golden files), `ssrf-proxy/proxy.py`, `scripts/check_compose_egress.py` and the MCP conformance profile |
 | `thorondor_cli/tests` | The command, the dashboard, `thorondor-mcp`, `scripts/check_requirement_locks.py`, `scripts/propose_updates.py`, `scripts/endurance.py` against a fake MCP command, and two parts that are skipped where no `sh` exists: the job `publish` of `propose-updates`, and `scripts/update-searxng.sh` against a fake Docker command |
 
 - Put a test in the suite of the code it covers, and name it after the condition and the outcome.
@@ -84,8 +83,8 @@ Keep these degraded cases covered:
 | Discovery fails | `test_discovery_unavailable_raises_dependency_error` and `test_engine_failure_without_results_is_provider_unavailable` in `orchestrator/tests/test_pipeline.py` |
 | Every source rests | `test_search_while_every_source_rests_says_that_no_provider_is_available` in `orchestrator/tests/test_discovery_stage.py` |
 | Some pages fail to load | `test_partial_failures_do_not_sink_batch` in `orchestrator/tests/test_crawl4ai_client.py`, `test_partial_crawl_and_dedup_counts_are_reported` in `orchestrator/tests/test_pipeline.py` |
-| The chunking service fails for some pages | `test_search_keeps_the_page_beside_a_slow_a_refused_and_a_malformed_one` in `orchestrator/tests/test_chunk_stage.py` |
-| The embedding server fails | `test_embedding_failure_surfaces_fallback_marker` in `semantic-chunking-service/tests/test_app.py`, `test_embedding_failure_falls_back_to_token_chunking` in `semantic-chunking-service/tests/test_cluster_semantic.py` |
+| Chunking fails for some pages | `test_search_keeps_the_page_beside_a_slow_a_refused_and_a_malformed_one` in `orchestrator/tests/test_chunk_stage.py`, `test_per_page_failure_skips_only_that_page` in `orchestrator/tests/test_chunking_service.py` |
+| The embedding server fails | `test_failed_embedding_batch_degrades_only_its_page_and_preserves_exact_spans` in `orchestrator/tests/test_chunking_service.py`, `test_embedding_failure_falls_back_to_token_chunking_with_exact_spans` in `orchestrator/tests/test_cluster_semantic.py` |
 | The reranker fails | `test_reranker_down_degrades_not_fails` and `test_partial_reranker_batch_failure_reports_stats_and_keeps_results` in `orchestrator/tests/test_pipeline.py` |
 | A required setting is missing or blank | `test_missing_required_var_raises` and `test_blank_required_var_raises` in `orchestrator/tests/test_settings.py` |
 | REST and MCP answer the same | `test_rest_mcp_parity_over_fake_dependency_cases` in `orchestrator/tests/test_mcp.py`, `test_proxy_tool_descriptors_match_orchestrator` in `thorondor_cli/tests/test_mcp_proxy.py` |
@@ -101,21 +100,20 @@ Keep these degraded cases covered:
 
 | File | Holds | Installed by |
 |---|---|---|
-| `requirements.txt` in `orchestrator/` and `semantic-chunking-service/` | The direct dependencies of the service at exact versions | Development environments on Windows |
-| `requirements-dev.txt` in both folders | The direct test dependencies, without versions | Development environments on Windows |
-| `requirements.lock` in both folders | The complete runtime set for Linux at exact versions | The service's `Dockerfile` |
-| `requirements-dev.lock` in both folders | The runtime set and the test tools | The `test` and `mcp-conformance` jobs, the `validate` job of `publish-images`, and the SonarQube workflow |
+| `orchestrator/requirements.txt` | The direct dependencies of the orchestrator at exact versions | Development environments on Windows |
+| `orchestrator/requirements-dev.txt` | The direct test dependencies, without versions | Development environments on Windows |
+| `orchestrator/requirements.lock` | The complete runtime set for Linux at exact versions | `orchestrator/Dockerfile` |
+| `orchestrator/requirements-dev.lock` | The runtime set and the test tools | The `test` and `mcp-conformance` jobs, the `validate` job of `publish-images`, and the SonarQube workflow |
 | `pyproject.toml` | The dependencies of the `thorondor` package and its `dev` extra, which adds `pytest`, `respx` and `ruff` | `pip install -e .` and `uv tool install` |
 | `uv.lock` | The resolved set of the `thorondor` package | No script and no workflow |
 
 `python scripts/propose_updates.py update --proposal <file>` raises every version in these files at once, and the image digests with them ([update proposals](quality-checks.md#update-proposals)). It needs `httpx`, `packaging` and `uv` in its environment.
 
-To change one dependency of a service:
+To change one dependency of the orchestrator:
 
-1. Edit the version in `requirements.txt`, or the name in `requirements-dev.txt`.
-2. Resolve the complete set again for Python 3.13 on Linux and write it to `requirements.lock` and `requirements-dev.lock`, with `uv pip compile` and the options in `COMPILE_OPTIONS` of `scripts/propose_updates.py`. Keep the runtime packages at the same version in both files. After a change to `pyproject.toml`, run `uv lock`.
-3. Keep a package that both services use at one version: the `test` job installs both development locks into one environment.
-4. Run `python scripts/check_requirement_locks.py`. It accepts only the forms that [Lock check](quality-checks.md#lock-check) lists.
+1. Edit the version in `orchestrator/requirements.txt`, or the name in `orchestrator/requirements-dev.txt`.
+2. Resolve the complete set again for Python 3.13 on Linux and write it to `orchestrator/requirements.lock` and `orchestrator/requirements-dev.lock`, with `uv pip compile` and the options in `COMPILE_OPTIONS` of `scripts/propose_updates.py`. Keep the runtime packages at the same version in both files. After a change to `pyproject.toml`, run `uv lock`.
+3. Run `python scripts/check_requirement_locks.py`. It accepts only the forms that [Lock check](quality-checks.md#lock-check) lists.
 
 `ssrf-proxy/proxy.py` uses only the standard library and has no requirement files. Decision 0902 in [Architectural decisions](#architectural-decisions) has the reason for the locks.
 

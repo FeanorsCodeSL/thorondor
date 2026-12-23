@@ -91,11 +91,18 @@ def test_dashboard_renders_brand_and_components_for_configured_project(tmp_path)
             assert "mode: bundled-models" in paths
             assert "searxng" in components
             assert "crawl4ai" in components
-            assert "chunker" in components
+            assert "chunker" not in components
             assert "embedding" in components
             assert "reranker" in components
             assert "llm planner" not in components
             assert "configured" in components
+            table = app.screen.query_one("#components", DataTable)
+            assert [str(table.get_row_at(idx)[0]) for idx in range(table.row_count)] == [
+                "searxng",
+                "crawl4ai",
+                "embedding",
+                "reranker",
+            ]
 
     asyncio.run(run())
 

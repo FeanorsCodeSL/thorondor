@@ -45,6 +45,7 @@ COPY --chown=appuser:appuser --chmod=0555 \
     orchestrator/url_identity.py \
     orchestrator/url_safety.py \
     ./orchestrator/
+COPY --chown=appuser:appuser --chmod=0555 orchestrator/chunking/*.py ./orchestrator/chunking/
 COPY --chown=appuser:appuser --chmod=0555 orchestrator/clients/*.py ./orchestrator/clients/
 COPY --chown=appuser:appuser --chmod=0444 thorondor_contracts.py ./thorondor_contracts.py
 COPY --chown=root:root --chmod=0444 thorondor_mcp.py ./thorondor_mcp.py

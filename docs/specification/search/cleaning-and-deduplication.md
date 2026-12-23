@@ -13,7 +13,7 @@ How a fetched page becomes the cleaned Markdown that a search cites, and when tw
 4. `extract_document_metadata` reads the [citation metadata](citation-metadata.md) from the HTML.
 5. `content_dedup` in `orchestrator/content_dedup.py` keeps the first of the pages whose whole cleaned Markdown is equal after every run of whitespace becomes one space. The pages are in the order of [URL selection](url-selection.md).
 6. Each remaining page gets a `source_id`, counted from 1.
-7. `ChunkerClient` in `orchestrator/clients/chunker_client.py` sends each page to `POST /chunk` with `source_type` `ORCHESTRATOR_MARKDOWN`, at most `CHUNK_CONCURRENCY` at a time for the whole process. It cuts a text of more than 200,000 characters, the limit of the service, at the last paragraph break in the second half of that limit, without one at the last white space, and without that at the limit. So a short introduction before one very long block, such as a table, is not all that is kept. [Chunking](../chunking/README.md) owns the split, and [Degraded modes](degraded-modes.md#chunking-service) says what a page without chunks does.
+7. `InProcessSemanticChunker` in `orchestrator/chunking/service.py` splits each page in-process with `preserve_offsets=True`, at most `CHUNK_CONCURRENCY` pages at a time for the whole process. It cuts a text of more than 200,000 characters at the last paragraph break in the second half of that limit, without one at the last white space, and without that at the limit. So a short introduction before one very long block, such as a table, is not all that is kept. [Chunking](../chunking/README.md) owns the split, and [Degraded modes](degraded-modes.md#chunking) says what a page without chunks does.
 
 The cleaned Markdown is final here: the comparison of duplicates, evidence offsets, `document_id` and `evidence_id` refer to all of it, also when the text that is sent was cut ([Evidence identity](evidence-identity.md)).
 
@@ -47,7 +47,7 @@ trafilatura looks for the main part of a page by class and ID, and can take a sm
 | `stats.markdown_blocks_dropped` | Non-empty lines of the original Markdown that the cleaned Markdown does not hold |
 | `stats.markdown_cleaner_version` | `trafilatura@` and the installed version |
 | `stats.pages_after_dedup`, `stats.pages_deduped` | Pages kept, and pages dropped as duplicates |
-| `stats.pages_shortened` | Pages whose text was cut before it was sent to the chunking service |
+| `stats.pages_shortened` | Pages whose text was shortened to 200,000 characters before in-process chunking |
 
 ## Limits
 

@@ -19,7 +19,7 @@ from packaging.version import InvalidVersion, Version
 
 Run = Callable[[Sequence[str], Path], str]
 
-SERVICES = ("orchestrator", "semantic-chunking-service")
+SERVICES = ("orchestrator",)
 RUNTIME_REQUIREMENTS = "requirements.txt"
 DEVELOPMENT_REQUIREMENTS = "requirements-dev.txt"
 REQUIREMENT_FILES = tuple(

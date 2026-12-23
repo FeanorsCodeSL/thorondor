@@ -54,7 +54,6 @@ select = ["E", "F", "I", "UP", "B", "ASYNC"]
 
 [tool.pytest.ini_options]
 testpaths = [
-    "semantic-chunking-service/tests",
     "orchestrator/tests",
     "thorondor_cli/tests",
 ]

@@ -78,7 +78,6 @@ if ($productionBuildHits.Count -gt 0) {
 $productionEnvText = Get-Content (Join-Path $Root ".env.production.example") -Raw
 $requiredFirstPartyImages = @{
     "THORONDOR_ORCHESTRATOR_IMAGE" = "ghcr.io/feanorscodesl/thorondor-orchestrator"
-    "THORONDOR_CHUNKER_IMAGE" = "ghcr.io/feanorscodesl/thorondor-chunker"
     "THORONDOR_EGRESS_PROXY_IMAGE" = "ghcr.io/feanorscodesl/thorondor-egress-proxy"
 }
 foreach ($entry in $requiredFirstPartyImages.GetEnumerator()) {
@@ -96,7 +95,7 @@ foreach ($imageVar in @("THORONDOR_SEARXNG_IMAGE", "THORONDOR_CRAWL4AI_IMAGE")) 
     }
 }
 
-foreach ($dockerfile in @("orchestrator/Dockerfile", "semantic-chunking-service/Dockerfile", "ssrf-proxy/Dockerfile")) {
+foreach ($dockerfile in @("orchestrator/Dockerfile", "ssrf-proxy/Dockerfile")) {
     $path = Join-Path $Root $dockerfile
     if ((Get-Content $path -Raw) -notmatch "(?m)^USER\s+") {
         Write-Error "${dockerfile}: first-party images must run as a non-root user."

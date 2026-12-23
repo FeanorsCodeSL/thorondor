@@ -1,54 +1,55 @@
 # Strategy versions and golden files
 [Chunking](README.md) · [System specification](../README.md)
 
-What a strategy version pins, when a change needs a new one, and how the golden files that guard `cluster-semantic@1` are read and regenerated. Read it before any change that can move a chunk boundary.
+What a strategy version pins, startup validation, and how the golden files that guard `cluster-semantic@2` and offline historical `cluster-semantic@1` parity are read and regenerated. Read it before any change that can move a chunk boundary.
 
 ## Strategy versions
 
-`_STRATEGIES` in `semantic-chunking-service/chunking/strategies.py` registers each version with three sizes, in [tokens](semantic-grouping.md#limits):
+`_STRATEGIES` in `orchestrator/chunking/strategies.py` registers the sole production strategy version with its sizes (in [tokens](semantic-grouping.md#limits)), separators and token counter:
 
-| Version | `max_chunk_tokens` | `min_chunk_tokens` | `initial_segment_tokens` |
-|---|---|---|---|
-| `cluster-semantic@1` | 400 | 50 | 50 |
+| Version | `max_chunk_tokens` | `min_chunk_tokens` | `initial_segment_tokens` | Token counter | Separators |
+|---|---|---|---|---|---|
+| `cluster-semantic@2` | 400 | 50 | 50 | `count_tokens` (`orchestrator/text_tokens.py`) | `DEFAULT_SEPARATORS` (includes CJK `。`, `！`, `？`, `；`, `、`, `，`) |
 
-- A request selects a version with `strategy_version`. Without one, `CHUNKER_DEFAULT_STRATEGY_VERSION` applies.
-- The default is not checked at startup. With a name that is not registered, `/health` is `ok` and every request that gives no version returns `400`.
-- The response and the `metadata` of every chunk carry the version, so a consumer that stores chunks can see that they come from another version.
-- A version selects sizes only. The splitter, the token counter and the algorithm are the same for all versions, so a version that changes one of them also needs code that selects it.
+- `CHUNKER_DEFAULT_STRATEGY_VERSION` selects the strategy loaded by `orchestrator/pipeline_seams.py`.
+- `orchestrator/settings.py` validates `CHUNKER_DEFAULT_STRATEGY_VERSION` against `registered_strategies()` at startup and refuses unknown names as well as retired `cluster-semantic@1`.
+- `LEGACY_CLUSTER_SEMANTIC_V1` retains the whitespace token counter (`count_whitespace_tokens`) and `LEGACY_SEPARATORS` strictly for offline historical parity tests in `orchestrator/tests/test_chunking_parity.py`.
 
 ## When a version is needed
 
-A change that moves the boundaries of a registered version normally becomes a new version, and the old one stays as it is. Such changes are a size, the token counter, the separators, the reward, the size limits and the grouping of a fallback.
+A change that moves the boundaries of a registered strategy becomes a new version. Such changes include sizes, token counting, separators, reward calculation, size limits and fallback grouping.
 
 ## Golden files
 
-The files in `semantic-chunking-service/tests/golden/` hold the reviewed chunks of two fixed texts. The vectors come from a stub, so the result does not depend on an embedding model.
+The files in `orchestrator/tests/golden/` hold reviewed chunks for fixed texts using deterministic stub vectors:
 
-| File | Text and vectors | What it pins | Read by, in `semantic-chunking-service/tests/test_parity.py` |
+| File | Text and vectors | What it pins | Read by, in `orchestrator/tests/test_chunking_parity.py` |
 |---|---|---|---|
-| `cluster_semantic@1.json` | Two blocks of one repeated sentence, vectors from a hash of the segment | Boundaries that the sizes decide | `test_golden_parity` |
-| `cluster_semantic@1-mixed-topics.json` | Four sentences that alternate between two topics, one vector per topic | Boundaries that the similarities decide, which differ from the groups by size | `test_mixed_interleaved_topics_golden_parity_differs_from_greedy_max_cap` |
+| `cluster_semantic@2.json` | Two blocks of repeated English sentences, hash-derived vectors | Latin boundaries decided by size under `cluster-semantic@2` | `test_cluster_semantic_v2_golden_parity` |
+| `cluster_semantic@2-mixed-topics.json` | Four alternating sentences across two topics, topic vectors | Boundaries decided by similarity differing from greedy max cap | `test_cluster_semantic_v2_mixed_topics_golden_parity_differs_from_greedy_max_cap` |
+| `cluster_semantic@2-cjk.json` | Four unspaced Chinese sentences across two topics with `。` and `，`, topic vectors | CJK punctuation splitting, Unicode token counts and exact verbatim offsets | `test_cluster_semantic_v2_cjk_golden_parity_and_verbatim_spans` |
+| `cluster_semantic@1.json`, `cluster_semantic@1-mixed-topics.json` | Historical `@1` Latin fixtures | Offline regression parity against `LEGACY_CLUSTER_SEMANTIC_V1` | `test_historical_cluster_semantic_v1_offline_parity` |
 
-Both cases call `ClusterSemanticChunker` with their own sizes. The sizes of the registry are pinned by `test_cluster_semantic_at_1_params_are_pinned` in `semantic-chunking-service/tests/test_cluster_semantic.py`.
+`test_cluster_semantic_at_2_is_sole_production_strategy_and_params_are_pinned` in `orchestrator/tests/test_cluster_semantic.py` pins the production registry and parameter sizes.
 
 ## Regenerate the golden files
 
-Regenerate them only to accept a change of the boundaries on purpose. A failing parity test alone is no reason to do it.
+Regenerate `cluster_semantic@2*.json` only to accept an intentional boundary change. A failing parity test alone is no reason to run the generator.
 
-1. Set the two variables that `semantic-chunking-service/chunking/settings.py` requires at import; the script does not set them. Then run the script from the repository root, in an environment with the packages of `semantic-chunking-service/requirements.txt`:
+1. Run the script from the repository root:
 
    ```powershell
-   $env:CHUNKER_MAX_SEGMENTS_DP = '10000'; $env:REWARD_CACHE_MAX_SIZE = '100000'
    python scripts/gen_cluster_semantic_golden.py
    ```
 
-2. Review `git diff semantic-chunking-service/tests/golden`. The script overwrites both files. Without a change of the algorithm the diff is empty.
-3. Run `python -m pytest semantic-chunking-service/tests/test_parity.py -q`.
+2. Review `git diff orchestrator/tests/golden`. Without a change to chunking behavior the diff is empty.
+3. Run `python -m pytest orchestrator/tests/test_chunking_parity.py -q`.
 
-The script and `semantic-chunking-service/tests/test_parity.py` each hold their own copy of the two texts, the sizes and the topic vectors. Change them together.
+`scripts/gen_cluster_semantic_golden.py` and `orchestrator/tests/test_chunking_parity.py` share the same texts, sizes and stub vectors; update them together.
 
 ## Decision
 
 - [A strategy version pins chunk boundaries](../../adr/0409-a-strategy-version-pins-chunk-boundaries.md)
-- [A chunk holds at most 400 words](../../adr/0410-a-chunk-holds-at-most-400-words.md)
-- [The minimum chunk size and the segment size are 50 words](../../adr/0411-minimum-and-segment-size-are-50-words.md)
+- [A chunk holds at most 400 tokens](../../adr/0410-a-chunk-holds-at-most-400-words.md)
+- [The minimum chunk size and the segment size are 50 tokens](../../adr/0411-minimum-and-segment-size-are-50-words.md)
+- [Tokens count Unicode words and CJK characters](../../adr/0426-tokens-count-unicode-words-and-cjk-characters.md)

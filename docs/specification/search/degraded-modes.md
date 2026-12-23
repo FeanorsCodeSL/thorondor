@@ -3,7 +3,7 @@
 
 What a search returns when a dependency fails, slows down or gives nothing usable. Read this page before you change an error path, a stage deadline or a reason code.
 
-A failure is **total** when the call fails, and **partial** when the response is successful and `stats` shows the loss. Of the dependencies, only SearXNG and the chunking service can fail a call. `SearchDependencyUnavailable` carries the `dependency` and the `reason`; [Agent interface](../agent-interface/README.md) owns its status code and body.
+A failure is **total** when the call fails, and **partial** when the response is successful and `stats` shows the loss. Of the dependencies, only SearXNG and chunking can fail a call. `SearchDependencyUnavailable` carries the `dependency` and the `reason`; [Agent interface](../agent-interface/README.md) owns its status code and body.
 
 The tests are in `orchestrator/tests/test_pipeline.py` unless a row names another file.
 
@@ -40,17 +40,17 @@ The tests are in `orchestrator/tests/test_pipeline.py` unless a row names anothe
 
 [Page fetch](../page-fetch/README.md) owns the outcome codes and the deadline of this stage.
 
-## Chunking service
+## Chunking
 
 | Failure | Effect | Proving test |
 |---|---|---|
-| The request of a page has no connection, breaks off, is refused with any status other than `200` or gets a malformed answer, and another page has chunks | Partial: the page gives no passages; `stats.pages_unchunked` counts it | `test_page_with_a_broken_answer_costs_only_itself` in `orchestrator/tests/test_chunker_client.py`; `test_search_keeps_the_page_beside_a_slow_a_refused_and_a_malformed_one` in `orchestrator/tests/test_chunk_stage.py` |
-| The stage passes `CHUNK_TIMEOUT_S`, and a page has chunks | Partial: the pages that were split in time stay; `stats.pages_unchunked` counts the others | `test_deadline_keeps_the_pages_that_were_split_in_time` in `orchestrator/tests/test_chunker_client.py`; `test_search_answers_with_the_pages_that_were_split_before_the_deadline` in `orchestrator/tests/test_chunk_stage.py` |
-| No page has chunks, and the stage passes `CHUNK_TIMEOUT_S` | Total: `chunker`, `chunker_timeout`, also when other pages were refused before | `test_chunk_stage_timeout_is_attributed_and_cancels_work`; `test_search_fails_with_the_reason_when_no_page_was_split` in `orchestrator/tests/test_chunk_stage.py` |
-| No page has chunks, and a request failed before the deadline | Total: `chunker`, `chunker_unavailable` | `test_chunker_unavailable_raises_dependency_error`; `test_call_fails_when_every_page_has_a_broken_answer` and `test_all_pages_rejected_by_chunker_is_an_explicit_dependency_failure` in `orchestrator/tests/test_chunker_client.py` |
-| Every page is answered with `200` and no chunks | Empty: `stats.reason` `no_chunks_after_dedup`; `stats.pages_unchunked` counts every page | `test_pages_answered_without_chunks_are_an_empty_success` in `orchestrator/tests/test_chunker_client.py` |
-| A cleaned page has more than 200,000 characters | Partial: its text is [cut](cleaning-and-deduplication.md#flow) before it is sent; `stats.pages_shortened` counts it | `test_longer_text_is_cut_at_the_last_paragraph_break` in `orchestrator/tests/test_chunker_client.py`; `test_rest_answer_counts_shortened_and_unchunked_pages` in `orchestrator/tests/test_chunk_stage.py` |
-| The embedding server is down, or takes longer than `EMBEDDING_TIMEOUT_S` for a page | Partial: `stats.embedding_degraded` is `true`, because the chunks were formed without embedding vectors; [Chunking](../chunking/README.md) owns the fallback | `test_partial_crawl_and_dedup_counts_are_reported` |
+| One page fails or produces malformed chunk results, and another page has chunks | Partial: the page gives no passages; `stats.pages_unchunked` counts it | `test_per_page_failure_skips_only_that_page` in `orchestrator/tests/test_chunking_service.py`; `test_search_keeps_the_page_beside_a_slow_a_refused_and_a_malformed_one` in `orchestrator/tests/test_chunk_stage.py` |
+| The stage passes `CHUNK_TIMEOUT_S`, and a page has chunks | Partial: the pages that were split in time stay; `stats.pages_unchunked` counts the others | `test_deadline_keeps_the_pages_that_were_split_in_time` in `orchestrator/tests/test_chunking_service.py`; `test_search_answers_with_the_pages_that_were_split_before_the_deadline` in `orchestrator/tests/test_chunk_stage.py` |
+| No page has chunks, and the stage passes `CHUNK_TIMEOUT_S` | Total: `chunker`, `chunker_timeout`, also when other pages failed before | `test_chunk_stage_timeout_is_attributed_and_cancels_work`; `test_search_fails_with_the_reason_when_no_page_was_split` in `orchestrator/tests/test_chunk_stage.py` |
+| No page has chunks, and a page failed before the deadline | Total: `chunker`, `chunker_unavailable` | `test_chunker_unavailable_raises_dependency_error`; `test_all_pages_failing_raises_chunker_unavailable` in `orchestrator/tests/test_chunking_service.py` |
+| Every page produces no chunks (for example whitespace-only text) | Empty: `stats.reason` `no_chunks_after_dedup`; `stats.pages_unchunked` counts every page | `test_whitespace_only_pages_return_empty_success` in `orchestrator/tests/test_chunking_service.py` |
+| A cleaned page has more than 200,000 characters | Partial: its text is [shortened](cleaning-and-deduplication.md#flow) before segmentation; `stats.pages_shortened` counts it | `test_longer_text_is_cut_at_the_last_paragraph_break` in `orchestrator/tests/test_chunking_service.py`; `test_rest_answer_counts_shortened_and_unchunked_pages` in `orchestrator/tests/test_chunk_stage.py` |
+| The embedding server is down, returns an error, or takes longer than `EMBEDDING_TIMEOUT_S` for a page | Partial: `stats.embedding_degraded` is `true`, because the chunks were formed without embedding vectors; [Chunking](../chunking/README.md) owns the fallback | `test_partial_crawl_and_dedup_counts_are_reported`; `test_failed_embedding_batch_degrades_only_its_page_and_preserves_exact_spans` and `test_embedding_timeout_degrades_only_timed_out_page` in `orchestrator/tests/test_chunking_service.py` |
 
 ## Reranker
 
@@ -85,7 +85,7 @@ The tests are in `orchestrator/tests/test_pipeline.py` unless a row names anothe
 - [Engine failures are not an empty result](../../adr/0105-engine-failures-are-not-an-empty-result.md)
 - [A search continues with the pages it can read](../../adr/0115-a-search-continues-with-the-pages-it-can-read.md)
 - [Discovery and chunking failures fail the call, reranking failures do not](../../adr/0122-discovery-and-chunking-fail-the-call-reranking-does-not.md)
-- [A page the chunker refuses is skipped](../../adr/0123-a-page-the-chunker-refuses-is-skipped.md)
+- [A page the chunker fails on is skipped](../../adr/0123-a-page-the-chunker-refuses-is-skipped.md)
 - [Search does not retry a failed stage](../../adr/0124-search-does-not-retry-a-failed-stage.md)
 - [An empty search is a successful response with a reason](../../adr/0131-an-empty-search-is-a-successful-response-with-a-reason.md)
 - [A search keeps the pages it split in time](../../adr/0140-a-search-keeps-the-pages-it-split-in-time.md)

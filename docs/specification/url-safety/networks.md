@@ -9,12 +9,12 @@ Which networks each container joins, in every Compose file. This page owns the n
 
 | Network | `internal: true` | Members |
 |---|---|---|
-| `internal` | Yes | `orchestrator`, `chunker`, `searxng`, `egress-proxy`, `embedding`, `reranker` |
+| `internal` | Yes | `orchestrator`, `searxng`, `egress-proxy`, `embedding`, `reranker` |
 | `egress` | No | `orchestrator`, `searxng`, `egress-proxy`, `embedding`, `reranker` |
 | `crawl-control` | Yes | `orchestrator`, `crawl4ai` |
 | `crawl-egress` | No | `crawl4ai` |
 
-`embedding` and `reranker` exist only with the profile `bundled-models` or `llamacpp-models`. The generated overlay `docker-compose.host-endpoints.yml` adds `chunker` to `egress`, so that it can reach an embedding endpoint outside the stack; the [Configurator](../configurator/README.md) owns when it is written.
+`embedding` and `reranker` exist only with the profile `bundled-models` or `llamacpp-models`. The generated overlay `docker-compose.host-endpoints.yml` maps `host.docker.internal` to `host-gateway` on `orchestrator` without changing networks; the [Configurator](../configurator/README.md) owns when it is written.
 
 ## Production slice
 
@@ -22,11 +22,11 @@ Which networks each container joins, in every Compose file. This page owns the n
 
 | Network | `internal: true` | Members |
 |---|---|---|
-| `thorondor-internal` | Yes | `thorondor`, `thorondor-chunker`, `searxng`, `thorondor-egress-proxy` |
+| `thorondor-internal` | Yes | `thorondor`, `searxng`, `thorondor-egress-proxy` |
 | `thorondor-egress` | No | `searxng`, `thorondor-egress-proxy` |
 | `thorondor-crawl-control` | Yes | `thorondor`, `crawl4ai` |
 | `thorondor-crawl-egress` | No | `crawl4ai` |
-| `app-network`, external, with the name in `THORONDOR_APP_NETWORK` | Set by its owner | `thorondor`, `thorondor-chunker` |
+| `app-network`, external, with the name in `THORONDOR_APP_NETWORK` | Set by its owner | `thorondor` |
 
 ## The crawler
 
@@ -38,7 +38,7 @@ The [Compose egress check](compose-egress-check.md) verifies these rules. A Comp
 
 ## Provider egress
 
-SearXNG joins the egress network because it queries the search engines itself. In the local stacks the orchestrator and the model servers join it as well. In the production slice the orchestrator and the chunker reach the model services over the external network.
+SearXNG joins the egress network because it queries the search engines itself. In the local stacks the orchestrator and the model servers join it as well. In the production slice the orchestrator reaches the model services over the external network.
 
 ## Published ports
 

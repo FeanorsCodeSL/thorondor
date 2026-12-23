@@ -7,7 +7,7 @@ from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, replace
 
 from .assembly import truncate_to_char_count
-from .clients.chunker_client import ChunkerUnavailable
+from .chunking.service import ChunkerUnavailable
 from .clients.reranker_client import RerankerUnavailable
 from .content_dedup import content_dedup
 from .discovery_stage import SearchDependencyUnavailable, discover

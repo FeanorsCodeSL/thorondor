@@ -128,8 +128,8 @@ A search without evidence is a success: `200` with empty `passages` and `citatio
 | `markdown_blocks_dropped` | integer | Markdown blocks that the cleaner dropped |
 | `markdown_cleaner_version` | string, or `null` | Name and version of the cleaner |
 | `pages_shortened` | integer | Pages of which only the beginning was split into chunks, because the cleaned text has more than 200,000 characters |
-| `pages_unchunked` | integer | Pages without chunks: the chunking service was too slow, refused the page, or gave a malformed or empty answer |
-| `chunks_produced` | integer | Chunks that the chunking service returned |
+| `pages_unchunked` | integer | Pages without chunks: chunking was too slow, failed on the page, or produced no chunks |
+| `chunks_produced` | integer | Chunks that the chunker produced |
 | `chunks_prefiltered` | integer | Chunks dropped before reranking |
 | `chunks_sent_to_reranker` | integer | Chunks kept for reranking |
 | `prefilter_strategy` | string, or `null` | Name and version of the prefilter |

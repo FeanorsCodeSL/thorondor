@@ -7,12 +7,12 @@ Every environment variable: its name, default, reader, validation and what a bla
 
 1. Compose reads the env files. `--env-file` names them, a later file overrides an earlier one, and without the option Compose reads `.env`. A variable set in the shell that runs Compose overrides them all.
 2. Compose replaces `${NAME}` in the Compose files. A service receives only the variables its `environment` block lists, so a new variable needs a line there.
-3. The process reads its variables when it starts: the orchestrator in `load_settings` (`orchestrator/settings.py`), the chunking service in `semantic-chunking-service/chunking/settings.py`, the proxy in `ssrf-proxy/proxy.py`. A rejected value stops the process with an error, and `restart: unless-stopped` starts it again until the value is corrected.
+3. The process reads its variables when it starts: the orchestrator in `load_settings` (`orchestrator/settings.py`) and the proxy in `ssrf-proxy/proxy.py`. A rejected value stops the process with an error, and `restart: unless-stopped` starts it again until the value is corrected.
 
 ## Rules
 
 - Every key of `.env.example` stays present, with an optional one left blank. No Compose file uses a fallback such as `${NAME:-value}`; the release guard rejects one.
-- Compose itself stops only for a missing key it reads as `${NAME?}`: `DOMAIN_BLOCKLIST`, `DOMAIN_ALLOWLIST`, `SEARXNG_API_KEY`, `CRAWL4AI_API_KEY`, `CHUNKER_API_KEY`, `RERANKER_API_KEY` and `EMBEDDING_API_KEY`. For any other missing key Compose prints a warning and passes a blank value. That value stops Compose only where the table of [Compose-only keys](#read-by-compose-only) says so, so a `docker compose config` that exits `0` does not prove that the configuration is complete.
+- Compose itself stops for a missing key it reads as `${NAME?}` (`DOMAIN_BLOCKLIST`, `DOMAIN_ALLOWLIST`, `SEARXNG_API_KEY`, `CRAWL4AI_API_KEY`, `RERANKER_API_KEY` and `EMBEDDING_API_KEY`) and for a missing or blank `${NAME:?}` (`ORCHESTRATOR_MEM_LIMIT`). For any other missing key Compose prints a warning and passes a blank value. That value stops Compose only where the table of [Compose-only keys](#read-by-compose-only) says so, so a `docker compose config` that exits `0` does not prove that the configuration is complete.
 - In a `Blank` column, `error` means that the process stops with `RuntimeError`. A value outside its validation stops the process too, every float setting of the orchestrator must be finite (`NaN`, `inf` and `-inf` raise `RuntimeError`), and a number that does not parse raises `ValueError`.
 - `bool` accepts `1`, `true`, `yes`, `on`, `0`, `false`, `no` and `off` in any letter case. `list` is comma-separated.
 - The dashboard edits a copy of the same templates; the [configurator](../configurator/README.md) describes which fields it shows. `thorondor_cli/templates/` holds copies that the release guard compares with the three templates.
@@ -28,10 +28,24 @@ The process reads these variables from its environment; the defaults are those o
 | `LOG_LEVEL` | `INFO` | Level of the JSON log on standard output | A Python logging level name | error |
 | `SEARXNG_URL` | `http://searxng:8080` | Base URL the search client calls | none | error |
 | `CRAWL4AI_URL` | `http://crawl4ai:11235` | Base URL the crawl client calls | none | error |
-| `CHUNKER_URL` | `http://chunker:8000` | Base URL the chunk client calls | none | error |
 | `SEARXNG_API_KEY` | blank | Bearer token sent to `SEARXNG_URL`; the bundled SearXNG does not check it | none | No `Authorization` header |
 | `CRAWL4AI_API_KEY` | blank | Bearer token sent to `CRAWL4AI_URL`; Compose also gives it to the `crawl4ai` service as `CRAWL4AI_API_TOKEN` | none | No `Authorization` header; [generated](secrets.md) by the deploy scripts |
-| `CHUNKER_API_KEY` | blank | Bearer token sent to `CHUNKER_URL`; the bundled chunking service does not check it | none | No `Authorization` header |
+
+### Chunking and embedding
+
+[Chunking](../chunking/README.md) describes in-process semantic chunking, and [Model servers](model-servers.md) describes the embedding contract.
+
+| Variable | Default | Purpose | Validation | Blank |
+|---|---|---|---|---|
+| `CHUNKER_DEFAULT_STRATEGY_VERSION` | `cluster-semantic@2` | Production chunking strategy version resolved at startup | Registered strategy in `orchestrator/chunking/strategies.py` (`cluster-semantic@2`) | error |
+| `CHUNKER_MAX_SEGMENTS_DP` | `10000` | Largest segment count for the pairwise similarity matrix | int, at least 1 | error |
+| `REWARD_CACHE_MAX_SIZE` | `100000` | Entries of the per-run DP reward LRU cache | int, at least 1 | error |
+| `EMBEDDING_ENDPOINT` | `http://embedding:80` | Base URL of the embedding server ([URL rule](model-servers.md#endpoint-contracts)) | none | error |
+| `EMBEDDING_MODEL` | `BAAI/bge-m3` | Model name in the embedding request; the `bundled-models` profile also loads this Hugging Face model | none | error |
+| `EMBEDDING_API_KEY` | blank | Bearer token sent to the embedding server | none | No `Authorization` header |
+| `EMBEDDING_BATCH_SIZE` | `64` | Texts in one embedding request | int, at least 1 | error |
+| `EMBEDDING_CONCURRENCY` | `16` | Embedding requests at once, in the whole process; the [llama.cpp template](#llamacpp-template) sets `1` | int, at least 1 | error |
+| `EMBEDDING_TIMEOUT_S` | `30` | Time for all embedding requests of one text; keep it below `CHUNK_TIMEOUT_S`, so that the [fallback](../chunking/fallbacks.md) arrives in time | finite float, above 0 | error |
 
 ### Reranker
 
@@ -169,23 +183,6 @@ The orchestrator reads the `URL_SAFETY_*` lists and the `egress-proxy` service t
 | `PROXY_SIX_TO_FOUR_NETWORKS` | `2002::/16` | As `URL_SAFETY_SIX_TO_FOUR_NETWORKS`, for the proxy | IPv6 networks |
 | `PROXY_IPV4_COMPAT_NETWORKS` | `::/96` | As `URL_SAFETY_IPV4_COMPAT_NETWORKS`, for the proxy | IPv6 networks |
 
-## Chunking service
-
-Compose passes these variables to the `chunker` service. [Chunking](../chunking/README.md) describes the behavior.
-
-| Variable | Default | Purpose | Validation | Blank |
-|---|---|---|---|---|
-| `CHUNKER_LOG_LEVEL` | `INFO` | Log level; the service reads it as `LOG_LEVEL` | A Python logging level name | error |
-| `CHUNKER_DEFAULT_STRATEGY_VERSION` | `cluster-semantic@1` | Strategy of a request that names none; an unknown value fails each request, not the start | none | error |
-| `CHUNKER_MAX_SEGMENTS_DP` | `10000` | Largest segment count for the similarity matrix | int | error |
-| `REWARD_CACHE_MAX_SIZE` | `100000` | Entries of the reward cache | int | error |
-| `EMBEDDING_ENDPOINT` | `http://embedding:80` | Base URL of the embedding server ([URL rule](model-servers.md#endpoint-contracts)) | none | error |
-| `EMBEDDING_MODEL` | `BAAI/bge-m3` | Model name in the embedding request; the `bundled-models` profile also loads this Hugging Face model | none | error |
-| `EMBEDDING_API_KEY` | blank | Bearer token sent to the embedding server | none | No `Authorization` header |
-| `EMBEDDING_BATCH_SIZE` | `64` | Texts in one embedding request | int, at least 1 | error |
-| `EMBEDDING_CONCURRENCY` | `16` | Embedding requests at once, in the whole process; the [llama.cpp template](#llamacpp-template) sets `1` | int, at least 1 | error |
-| `EMBEDDING_TIMEOUT_S` | `30` | Time for all embedding requests of one text; keep it below `CHUNK_TIMEOUT_S`, so that the [fallback](../chunking/fallbacks.md) arrives in time | float, above 0 | error |
-
 ## Egress proxy
 
 | Variable | Default | Purpose | Validation | Blank |
@@ -213,12 +210,11 @@ No process receives these variables. "Base" is `docker-compose.yml`, "production
 |---|---|---|---|---|
 | `ORCHESTRATOR_HOST` | `127.0.0.1` | Base, managed | Host address on which port `8080` of the orchestrator is published; `deploy.ps1`, `smoke.ps1` and the dashboard also connect to it | Always set it: `deploy.ps1` and `smoke.ps1` stop on a blank value |
 | `ORCHESTRATOR_PORT` | `8080` | Base, managed | Host port of the orchestrator | Always set it: `deploy.ps1` and `smoke.ps1` stop on a blank value |
-| `CHUNKER_MEM_LIMIT` | `768m` | All | [Memory limit](compose-stacks.md#container-limits) of the chunking service | Compose stops |
+| `ORCHESTRATOR_MEM_LIMIT` | `1536m` | All | [Memory limit](compose-stacks.md#container-limits) of `orchestrator` / `thorondor` (`${ORCHESTRATOR_MEM_LIMIT:?}`) | Compose stops |
 | `CRAWL4AI_MEM_LIMIT` | `3g` | All | [Memory limit](compose-stacks.md#container-limits) of Crawl4AI | Compose stops |
 | `EMBEDDING_MODEL_REVISION` | `5617a9f61b028005a4858fdac845db406aefb181` | Base, managed | Hugging Face revision that the bundled `embedding` service loads | The server receives an empty `--revision` |
 | `RERANKER_MODEL_REVISION` | `953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e` | Base, managed | Hugging Face revision that the bundled `reranker` service loads | The server receives an empty `--revision` |
 | `THORONDOR_ORCHESTRATOR_IMAGE` | `ghcr.io/feanorscodesl/thorondor-orchestrator:0.1.0` | Production, managed | Orchestrator image | Compose stops |
-| `THORONDOR_CHUNKER_IMAGE` | `ghcr.io/feanorscodesl/thorondor-chunker:0.1.0` | Production, managed | Chunking service image | Compose stops |
 | `THORONDOR_EGRESS_PROXY_IMAGE` | `ghcr.io/feanorscodesl/thorondor-egress-proxy:0.1.0` | Production, managed | Egress proxy image | Compose stops |
 | `THORONDOR_TEI_IMAGE` | [pinned digest](upstream-components.md) of `ghcr.io/huggingface/text-embeddings-inference` | Managed | Image of both bundled model servers | Compose stops when the profile is on |
 | `THORONDOR_SEARXNG_IMAGE` | [pinned digest](upstream-components.md) of `searxng/searxng` | All | SearXNG image; [the SearXNG update](upgrades.md#let-searxng-update-itself) changes it in the env file of a deployment | Compose stops |
@@ -234,7 +230,6 @@ No process receives these variables. "Base" is `docker-compose.yml`, "production
 | Variable | `.env.production.example` | `.env.example` |
 |---|---|---|
 | `THORONDOR_ORCHESTRATOR_IMAGE` | `ghcr.io/feanorscodesl/thorondor-orchestrator:0.1.0` | the same |
-| `THORONDOR_CHUNKER_IMAGE` | `ghcr.io/feanorscodesl/thorondor-chunker:0.1.0` | the same |
 | `THORONDOR_EGRESS_PROXY_IMAGE` | `ghcr.io/feanorscodesl/thorondor-egress-proxy:0.1.0` | the same |
 | `THORONDOR_TEI_IMAGE` | [pinned digest](upstream-components.md) of `ghcr.io/huggingface/text-embeddings-inference` | the same |
 | `THORONDOR_SEARXNG_IMAGE` | [pinned digest](upstream-components.md) of `searxng/searxng` | the same |
@@ -246,23 +241,22 @@ No process receives these variables. "Base" is `docker-compose.yml`, "production
 | `RERANKER_ENDPOINT` | `http://reranker:8000` | `http://reranker:80` |
 | `RERANKER_MODEL` | `bge-reranker-v2-m3` | `BAAI/bge-reranker-v2-m3` |
 | `RERANKER_PATH` | `/rerank` | the same |
-| `CHUNKER_URL` | `http://thorondor-chunker:8000` | `http://chunker:8000` |
 | `CRAWL4AI_ALLOW_INTERNAL_URLS` | `false` | the same |
 | `CRAWLER_USER_AGENT` | `ThorondorBot/1.0 (+https://github.com/FeanorsCodeSL/thorondor)` | the same |
 | `CRAWLER_ROBOTS_USER_AGENT` | `ThorondorBot` | the same |
 
 ## llama.cpp template
 
-`docker-compose.llamacpp.yml` reads the keys of `.env.llamacpp.example`, except `EMBEDDING_CONCURRENCY`, which the base file passes to the chunking service; the [deploy scripts](deploy-scripts.md) also read the two `*_MODEL` keys. The overlay sets `EMBEDDING_ENDPOINT`, `RERANKER_ENDPOINT` and `RERANKER_PATH` itself, so their values in `.env` have no effect with it.
+`docker-compose.llamacpp.yml` reads the keys of `.env.llamacpp.example`, except `EMBEDDING_CONCURRENCY`, which the base file passes to the orchestrator; the [deploy scripts](deploy-scripts.md) also read the two `*_MODEL` keys. The overlay sets `EMBEDDING_ENDPOINT`, `EMBEDDING_MODEL`, `RERANKER_ENDPOINT`, `RERANKER_MODEL` and `RERANKER_PATH` on `orchestrator`, so their values in `.env` have no effect with it.
 
 | Variable | Default | Purpose | Blank |
 |---|---|---|---|
 | `LLAMACPP_IMAGE` | [pinned digest](upstream-components.md) of the server image `ghcr.io/ggml-org/llama.cpp` | Image of both model servers | Compose stops |
 | `LLAMACPP_EMBEDDING_MODEL` | `/models/bge-m3.gguf` | Container path of the embedding file; `/models` is the host folder `models/` | The deploy script stops |
-| `LLAMACPP_EMBEDDING_ALIAS` | `bge-m3` | Value the chunking service receives as `EMBEDDING_MODEL` | The chunking service stops |
+| `LLAMACPP_EMBEDDING_ALIAS` | `bge-m3` | Value the orchestrator receives as `EMBEDDING_MODEL` | The orchestrator stops |
 | `LLAMACPP_EMBEDDING_POOLING` | `cls` | `--pooling` of the embedding server | No check in this repository |
 | `LLAMACPP_EMBEDDING_CONTEXT` | `8192` | `-c` of the embedding server | No check in this repository |
-| `EMBEDDING_CONCURRENCY` | `1` | Replaces the value of `.env`, because this file is loaded after it | The chunking service stops |
+| `EMBEDDING_CONCURRENCY` | `1` | Replaces the value of `.env`, because this file is loaded after it | The orchestrator stops |
 | `LLAMACPP_RERANKER_MODEL` | `/models/bge-reranker-v2-m3.gguf` | Container path of the reranker file | The deploy script stops |
 | `LLAMACPP_RERANKER_ALIAS` | `bge-reranker-v2-m3` | Value the orchestrator receives as `RERANKER_MODEL` | The orchestrator stops |
 | `LLAMACPP_RERANKER_CONTEXT` | `8192` | `-c` of the reranker | No check in this repository |

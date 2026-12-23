@@ -6,7 +6,7 @@ from typing import Any
 from lxml.html import document_fromstring
 
 from .assembly import ResultAssemblerImpl
-from .clients.chunker_client import ChunkerUnavailable
+from .chunking.service import ChunkerUnavailable
 from .clients.reranker_client import RerankerUnavailable
 from .clients.searxng_client import DiscoveryUnavailable
 from .markdown_cleaner import MarkdownCleanerImpl
@@ -18,6 +18,7 @@ from .resource_policy import ResourcePolicy, RuntimeAdmission
 from .robots_policy import RobotsCache
 from .selection import SelectionPolicyImpl
 from .source_schedule import Reservation, Source
+from .text_tokens import count_tokens
 from .types import (
     AssembledCitation,
     AssembledPassage,
@@ -263,7 +264,7 @@ def _chunk_page(page: Page, position: int) -> Chunk:
     identity = build_document_identity(page.final_url or page.url, page.markdown)
     return Chunk(
         text=page.markdown,
-        token_count=len(page.markdown.split()),
+        token_count=count_tokens(page.markdown),
         source_url=identity.final_url,
         title=page.title,
         position=position,

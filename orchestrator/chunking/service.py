@@ -1,14 +1,14 @@
-"""Semantic chunking service client."""
-from bisect import bisect_left
 import asyncio
-import re
+from bisect import bisect_left
 from dataclasses import dataclass
+import math
+import re
+from typing import Protocol
 
-import httpx
-
-from ..observability import request_id_headers
-from ..types import Chunk, ChunkOutcome, JsonValue, Page
+from ..types import Chunk, ChunkOutcome, Page
 from ..url_identity import build_document_identity, evidence_id_for
+from .base import ChunkResult
+from .embedding_client import EmbeddingClient
 
 _HEADING = re.compile(r"^[ \t]{0,3}#{1,6}[ \t]+(.+)(?:\r?\n|$)")
 _FENCE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})")
@@ -21,20 +21,27 @@ _UP_TO_LAST_PARAGRAPH_BREAK_OF_SECOND_HALF = re.compile(
 _UP_TO_LAST_WHITE_SPACE = re.compile(r".*\S(?=\s)", re.DOTALL)
 
 
-@dataclass(frozen=True)
-class _ChunkContext:
-    final_url: str
-    document_id: str
-    cleaned_markdown_sha256: str
-    chunk_strategy: str | None
-    embedding_degraded: bool
-    section_headings: list[tuple[int, str]]
-
-
 class ChunkerUnavailable(Exception):
     def __init__(self, reason: str) -> None:
         super().__init__(reason)
         self.reason = reason
+
+
+class TextChunker(Protocol):
+    async def split_text_with_metadata(
+        self,
+        text: str,
+        *,
+        preserve_offsets: bool = False,
+    ) -> list[ChunkResult]: ...
+
+
+@dataclass(frozen=True)
+class _PageChunkContext:
+    final_url: str
+    document_id: str
+    cleaned_markdown_sha256: str
+    section_headings: list[tuple[int, str]]
 
 
 def _rejection_reason(failures: list[BaseException]) -> str:
@@ -52,17 +59,16 @@ def _text_within_limit(document: str) -> str:
     return whole_part.group() if whole_part else beginning
 
 
-def _exact_span(item: dict[str, JsonValue], document: str) -> tuple[int, int] | None:
-    start = item.get("start_index")
-    end = item.get("end_index")
-    text = item.get("text")
-    if item.get("verbatim") is not True:
+def _exact_span(result: ChunkResult, document: str) -> tuple[int, int] | None:
+    if result.verbatim is not True:
         return None
-    if type(start) is not int or type(end) is not int or not isinstance(text, str):
+    start = result.start_index
+    end = result.end_index
+    if type(start) is not int or type(end) is not int or not isinstance(result.text, str):
         return None
     if start < 0 or end <= start or end > len(document):
         return None
-    return (start, end) if document[start:end] == text else None
+    return (start, end) if document[start:end] == result.text else None
 
 
 def _fence_state(
@@ -77,7 +83,7 @@ def _fence_state(
         return (marker[0], len(marker)), True
     if match is not None:
         marker = match.group(1)
-        remainder = line[match.end():].strip()
+        remainder = line[match.end() :].strip()
         if marker[0] == fence[0] and len(marker) >= fence[1] and not remainder:
             return None, True
     return fence, True
@@ -93,8 +99,8 @@ def _heading(line: str) -> str | None:
 
 
 def _section_headings(document: str) -> list[tuple[int, str]]:
-    headings = []
-    fence = None
+    headings: list[tuple[int, str]] = []
+    fence: tuple[str, int] | None = None
     offset = 0
     for line in document.splitlines(keepends=True):
         fence, inside_fence = _fence_state(line, fence)
@@ -116,42 +122,34 @@ def _nearest_section_heading(
     return headings[index][1]
 
 
-class ChunkerClient:
+class InProcessSemanticChunker:
     def __init__(
         self,
-        base_url: str,
-        client: httpx.AsyncClient | None = None,
-        api_key: str | None = None,
-        concurrency: int = 4,
-        timeout_s: float = 45.0,
+        chunker: TextChunker,
+        concurrency: int,
+        timeout_s: float,
+        embedder: EmbeddingClient | None = None,
     ) -> None:
-        if concurrency < 1:
+        if isinstance(concurrency, bool) or concurrency < 1:
             raise ValueError("concurrency must be >= 1")
-        if timeout_s <= 0:
-            raise ValueError("timeout_s must be > 0")
-        self.base_url = base_url.rstrip("/")
-        self.api_key = api_key
+        if isinstance(timeout_s, bool) or not math.isfinite(timeout_s) or timeout_s <= 0:
+            raise ValueError("timeout_s must be a finite number > 0")
+        self._chunker = chunker
+        self._embedder = embedder
         self.timeout_s = timeout_s
         self._semaphore = asyncio.Semaphore(concurrency)
-        self._client = client or httpx.AsyncClient(
-            timeout=None,
-            limits=httpx.Limits(
-                max_connections=concurrency,
-                max_keepalive_connections=concurrency,
-            ),
-        )
-        self._owns_client = client is None
 
     async def aclose(self) -> None:
-        if self._owns_client:
-            await self._client.aclose()
+        close_chunker = getattr(self._chunker, "aclose", None)
+        if close_chunker is not None:
+            await close_chunker()
+        if self._embedder is not None:
+            await self._embedder.aclose()
 
     async def chunk(self, pages: list[Page]) -> ChunkOutcome:
         if not pages:
             return ChunkOutcome([])
-        headers = {"Authorization": f"Bearer {self.api_key}"} if self.api_key else None
-        headers = request_id_headers(headers)
-        requests = [asyncio.create_task(self._chunk_page(page, headers)) for page in pages]
+        requests = [asyncio.create_task(self._chunk_page(page)) for page in pages]
         try:
             _answered, late = await asyncio.wait(requests, timeout=self.timeout_s)
         finally:
@@ -169,52 +167,40 @@ class ChunkerClient:
             pages_shortened=sum(len(page.markdown) > MAX_CHUNK_TEXT_CHARS for page in pages),
         )
 
-    async def _chunk_page(
-        self,
-        page: Page,
-        headers: dict[str, str] | None,
-    ) -> list[Chunk]:
+    async def _chunk_page(self, page: Page) -> list[Chunk]:
         final_url = page.final_url or page.url
         document_identity = build_document_identity(final_url, page.markdown)
+        text = _text_within_limit(page.markdown)
         async with self._semaphore:
-            response = await self._client.post(
-                f"{self.base_url}/chunk",
-                headers=headers,
-                json={
-                    "text": _text_within_limit(page.markdown),
-                    "source_type": "ORCHESTRATOR_MARKDOWN",
-                    "metadata": {
-                        "source_url": final_url,
-                        "title": page.title,
-                        "source_id": page.source_id,
-                        "document_id": document_identity.document_id,
-                        "cleaned_markdown_sha256": document_identity.cleaned_markdown_sha256,
-                    },
-                },
+            results = await self._chunker.split_text_with_metadata(
+                text,
+                preserve_offsets=True,
             )
-        if response.status_code != 200:
-            raise ChunkerUnavailable(f"status {response.status_code}")
-        payload = response.json()
-        if not isinstance(payload, dict) or not isinstance(payload.get("chunks", []), list):
-            raise ChunkerUnavailable("malformed_response")
-        context = _ChunkContext(
+        context = _PageChunkContext(
             final_url=final_url,
             document_id=document_identity.document_id,
             cleaned_markdown_sha256=document_identity.cleaned_markdown_sha256,
-            chunk_strategy=payload.get("chunk_strategy") or payload.get("strategy_version"),
-            embedding_degraded=bool(payload.get("embedding_degraded", False)),
             section_headings=_section_headings(page.markdown),
         )
-        return [self._chunk_from_item(page, item, context) for item in payload.get("chunks", [])]
+        return [
+            self._chunk_from_result(page, result, position, context)
+            for position, result in enumerate(results)
+        ]
 
     @staticmethod
-    def _chunk_from_item(page: Page, item: object, context: _ChunkContext) -> Chunk:
-        if not isinstance(item, dict) or not isinstance(item.get("text"), str):
+    def _chunk_from_result(
+        page: Page,
+        result: object,
+        position: int,
+        context: _PageChunkContext,
+    ) -> Chunk:
+        if (
+            not isinstance(result, ChunkResult)
+            or not isinstance(result.text, str)
+            or type(result.token_count) is not int
+        ):
             raise ChunkerUnavailable("malformed_response")
-        metadata = item.get("metadata", {})
-        if not isinstance(metadata, dict):
-            metadata = {}
-        span = _exact_span(item, page.markdown)
+        span = _exact_span(result, page.markdown)
         start_index, end_index = span if span is not None else (None, None)
         evidence_id = None
         section_heading = None
@@ -227,16 +213,14 @@ class ChunkerClient:
             )
             section_heading = _nearest_section_heading(context.section_headings, start_index)
         return Chunk(
-            text=item["text"],
-            token_count=int(item["token_count"]),
+            text=result.text,
+            token_count=result.token_count,
             source_url=context.final_url,
             title=page.title,
-            position=int(item.get("position", 0)),
+            position=position,
             source_id=page.source_id,
-            chunk_strategy=metadata.get("chunk_strategy", context.chunk_strategy),
-            embedding_degraded=bool(
-                metadata.get("embedding_degraded", context.embedding_degraded)
-            ),
+            chunk_strategy=result.chunk_strategy,
+            embedding_degraded=bool(result.embedding_degraded),
             start_index=start_index,
             end_index=end_index,
             verbatim=span is not None,

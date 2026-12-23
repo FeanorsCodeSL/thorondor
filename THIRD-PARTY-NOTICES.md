@@ -8,7 +8,7 @@ The tables name no versions; the text above each one says which files hold them.
 
 ## Images
 
-The image references are in `docker-compose.yml`, `.env.example`, `.env.llamacpp.example`, `.env.production.example` and the three Dockerfiles. [Upstream components](docs/specification/deployment/upstream-components.md) lists each pinned image with its version, its platforms and the license of that version.
+The image references are in `docker-compose.yml`, `.env.example`, `.env.llamacpp.example`, `.env.production.example` and the two Dockerfiles. [Upstream components](docs/specification/deployment/upstream-components.md) lists each pinned image with its version, its platforms and the license of that version.
 
 | Component | License | Origin |
 |---|---|---|
@@ -36,26 +36,26 @@ The [license of the pinned version](https://github.com/unclecode/crawl4ai/blob/v
 
 ## Python packages
 
-These are the direct dependencies at run time. The versions are in `orchestrator/requirements.txt`, `semantic-chunking-service/requirements.txt` and `pyproject.toml`. The lock files beside the requirements hold every indirect dependency of the services, and `uv.lock` those of the `thorondor` package.
+These are the direct dependencies at run time. The versions are in `orchestrator/requirements.txt` and `pyproject.toml`. The lock files beside the requirements hold every indirect dependency of the orchestrator, and `uv.lock` those of the `thorondor` package.
 
 | Package | License | Used by |
 |---|---|---|
-| FastAPI | [MIT](https://github.com/fastapi/fastapi/blob/master/LICENSE) | Orchestrator, chunking service |
-| Uvicorn | [BSD-3-Clause](https://github.com/Kludex/uvicorn/blob/main/LICENSE.md) | Orchestrator, chunking service |
-| httpx | [BSD-3-Clause](https://github.com/encode/httpx/blob/master/LICENSE.md) | Orchestrator, chunking service, `thorondor` package |
-| Pydantic | [MIT](https://github.com/pydantic/pydantic/blob/main/LICENSE) | Orchestrator, chunking service, `thorondor` package |
+| FastAPI | [MIT](https://github.com/fastapi/fastapi/blob/master/LICENSE) | Orchestrator |
+| Uvicorn | [BSD-3-Clause](https://github.com/Kludex/uvicorn/blob/main/LICENSE.md) | Orchestrator |
+| httpx | [BSD-3-Clause](https://github.com/encode/httpx/blob/master/LICENSE.md) | Orchestrator, `thorondor` package |
+| Pydantic | [MIT](https://github.com/pydantic/pydantic/blob/main/LICENSE) | Orchestrator, `thorondor` package |
 | MCP Python SDK | [MIT](https://github.com/modelcontextprotocol/python-sdk/blob/main/LICENSE) | Orchestrator, `thorondor` package |
 | idna | [BSD-3-Clause](https://github.com/kjd/idna/blob/master/LICENSE.md) | Orchestrator |
 | Trafilatura | [Apache-2.0](https://github.com/adbar/trafilatura/blob/master/LICENSE) | Orchestrator |
 | lxml | [BSD-3-Clause, with the notices of bundled code](https://github.com/lxml/lxml/blob/master/LICENSES.txt) | Orchestrator |
-| NumPy | [BSD-3-Clause, with the notices of bundled code](https://github.com/numpy/numpy/blob/main/LICENSE.txt) | Chunking service |
+| NumPy | [BSD-3-Clause, with the notices of bundled code](https://github.com/numpy/numpy/blob/main/LICENSE.txt) | Orchestrator |
 | Textual | [MIT](https://github.com/Textualize/textual/blob/main/LICENSE) | `thorondor` package |
 | Rich | [MIT](https://github.com/Textualize/rich/blob/main/LICENSE) | `thorondor` package |
 
 ## Origin of the chunking code
 
-- **`ClusterSemanticChunker`**, in `semantic-chunking-service/chunking/cluster_semantic.py`, is a first-party implementation of an algorithm that Chroma Research published in "Evaluating Chunking Strategies for Retrieval" (July 2024, https://research.trychroma.com/evaluating-chunking): a search for the best chunk boundaries with dynamic programming over a matrix of cosine similarities. The algorithm is credited to that publication. No source was copied from Chroma, whose published code has the Apache-2.0 license.
-- **`RecursiveCharacterTextSplitter`**, in `semantic-chunking-service/chunking/recursive_splitter.py`, is a first-party splitter inspired by the one of LangChain and uses the same hierarchy of separators. It contains no source of LangChain, which has the [MIT license](https://github.com/langchain-ai/langchain/blob/master/LICENSE).
+- **`ClusterSemanticChunker`**, in `orchestrator/chunking/cluster_semantic.py`, is a first-party implementation of an algorithm that Chroma Research published in "Evaluating Chunking Strategies for Retrieval" (July 2024, https://research.trychroma.com/evaluating-chunking): a search for the best chunk boundaries with dynamic programming over a matrix of cosine similarities. The algorithm is credited to that publication. No source was copied from Chroma, whose published code has the Apache-2.0 license.
+- **`RecursiveCharacterTextSplitter`**, in `orchestrator/chunking/recursive_splitter.py`, is a first-party splitter inspired by the one of LangChain and uses the same hierarchy of separators. It contains no source of LangChain, which has the [MIT license](https://github.com/langchain-ai/langchain/blob/master/LICENSE).
 
 ## Models
 

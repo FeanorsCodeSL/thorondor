@@ -20,7 +20,6 @@ Source path → owning capability. `KB-MAP` fails when a path that a `source_are
 | `orchestrator/evidence_metadata.py` | [Search](search/README.md) |
 | `orchestrator/clients/searxng_client.py` | [Search](search/README.md) |
 | `orchestrator/clients/browser_discovery.py` | [Search](search/README.md) |
-| `orchestrator/clients/chunker_client.py` | [Search](search/README.md) |
 | `orchestrator/clients/reranker_client.py` | [Search](search/README.md) |
 | `searxng` | [Search](search/README.md) |
 | `orchestrator/fetch_pipeline.py` | [Page fetch](page-fetch/README.md) |
@@ -31,9 +30,13 @@ Source path → owning capability. `KB-MAP` fails when a path that a `source_are
 | `orchestrator/robots_policy.py` | [Site crawl](site-crawl/README.md) |
 | `orchestrator/sitemap_policy.py` | [Site crawl](site-crawl/README.md) |
 | `orchestrator/politeness.py` | [Site crawl](site-crawl/README.md) |
-| `semantic-chunking-service/chunking` | [Chunking](chunking/README.md) |
-| `semantic-chunking-service/tests` | [Chunking](chunking/README.md) |
-| `semantic-chunking-service/Dockerfile` | [Chunking](chunking/README.md) |
+| `orchestrator/chunking/__init__.py` | [Chunking](chunking/README.md) |
+| `orchestrator/chunking/base.py` | [Chunking](chunking/README.md) |
+| `orchestrator/chunking/cluster_semantic.py` | [Chunking](chunking/README.md) |
+| `orchestrator/chunking/embedding_client.py` | [Chunking](chunking/README.md) |
+| `orchestrator/chunking/recursive_splitter.py` | [Chunking](chunking/README.md) |
+| `orchestrator/chunking/service.py` | [Chunking](chunking/README.md) |
+| `orchestrator/chunking/strategies.py` | [Chunking](chunking/README.md) |
 | `scripts/gen_cluster_semantic_golden.py` | [Chunking](chunking/README.md) |
 | `orchestrator/url_safety.py` | [URL safety](url-safety/README.md) |
 | `orchestrator/url_identity.py` | [URL safety](url-safety/README.md) |

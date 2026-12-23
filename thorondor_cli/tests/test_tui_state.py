@@ -75,11 +75,32 @@ def test_build_env_values_preserves_existing_crawl4ai_api_key():
     assert values["CRAWL4AI_API_KEY"] == "keep-crawl-key"
 
 
-def test_compose_overlays_only_for_external_embedding():
+def test_compose_overlays_only_for_host_local_byo_endpoints():
     assert compose_overlays(ConfigAnswers(mode="bundled-models")) == []
     assert compose_overlays(ConfigAnswers(mode="llamacpp")) == []
+    assert (
+        compose_overlays(
+            ConfigAnswers(
+                mode="byo",
+                embedding_endpoint="http://example.com:8082",
+                reranker_endpoint="http://example.com:8081",
+            )
+        )
+        == []
+    )
     assert compose_overlays(
-        ConfigAnswers(mode="byo", embedding_endpoint="http://example.com:8082")
+        ConfigAnswers(
+            mode="byo",
+            embedding_endpoint="http://localhost:8082",
+            reranker_endpoint="http://example.com:8081",
+        )
+    ) == [HOST_ENDPOINTS_OVERLAY]
+    assert compose_overlays(
+        ConfigAnswers(
+            mode="byo",
+            embedding_endpoint="http://example.com:8082",
+            reranker_endpoint="http://127.0.0.1:8081",
+        )
     ) == [HOST_ENDPOINTS_OVERLAY]
 
 
@@ -98,10 +119,29 @@ def test_persist_byo_writes_complete_env_and_host_overlay(tmp_path):
     values = read_env(root / ".env")
     assert set(seed_from_example()) <= set(values)
     assert draft.overlay_needed is True
+    assert draft.host_rewritten is True
     overlay = (root / HOST_ENDPOINTS_OVERLAY).read_text(encoding="utf-8")
-    assert "chunker:" in overlay
-    assert "egress" in overlay
+    assert "orchestrator:" in overlay
     assert "host.docker.internal:host-gateway" in overlay
+    assert "chunker:" not in overlay
+    assert "egress" not in overlay
+
+
+def test_persist_remote_byo_omits_host_overlay(tmp_path):
+    root = make_project(tmp_path)
+    draft = persist_env_changes(
+        root,
+        ConfigAnswers(
+            mode="byo",
+            embedding_endpoint="http://embed.example:8082",
+            embedding_model="bge",
+            reranker_endpoint="http://rerank.example:8081",
+            reranker_model="rank",
+        ),
+    )
+    assert draft.overlay_needed is False
+    assert draft.host_rewritten is False
+    assert not (root / HOST_ENDPOINTS_OVERLAY).exists()
 
 
 def test_llamacpp_missing_gguf_does_not_write_half_valid_env(tmp_path):

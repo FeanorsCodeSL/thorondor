@@ -23,7 +23,7 @@ The package also contains the command `thorondor-mcp`, which [Agent interface](.
 - A [save](settings-files.md#flow) keeps the existing values, adds the missing keys and fills the two generated secrets when they are blank.
 - The [mode](model-modes.md) is read from the endpoints in `.env` and selects the Compose profile and files.
 - The [download](model-download.md) verifies the checksum of a model file before the file reaches its final name, and never replaces an existing file.
-- For a person's own embedding server, a save writes the [host overlay](endpoints-and-host-overlay.md#host-overlay), and `localhost` becomes `host.docker.internal`.
+- For a person's own host-local model server, a save writes the [host overlay](endpoints-and-host-overlay.md#host-overlay), and `localhost` becomes `host.docker.internal`.
 - A [deployment](stack-deployment.md#flow) runs `config`, `build` and `up -d`, waits for `/health` and sends one live search.
 - [Wiring](agent-client-wiring.md) adds or replaces one entry in the file of each selected client and keeps a backup copy.
 
@@ -75,7 +75,7 @@ Run the tests with `python -m pytest thorondor_cli/tests -q`, with `THORONDOR_HO
 | A saved `.env` holds every key of the template | `pytest thorondor_cli/tests/test_tui_state.py` | `test_persist_byo_writes_complete_env_and_host_overlay` in `thorondor_cli/tests/test_tui_state.py` |
 | A save keeps an existing secret and the other keys of the file | `pytest thorondor_cli/tests/test_envfile.py` | `test_write_env_preserves_existing_secret_and_quotes_values` in `thorondor_cli/tests/test_envfile.py` |
 | Mode `llamacpp` writes no `.env` while a model file is missing | `pytest thorondor_cli/tests/test_tui_state.py` | `test_llamacpp_missing_gguf_does_not_write_half_valid_env` in `thorondor_cli/tests/test_tui_state.py` |
-| The chunker gets the overlay only for an external embedding server | `pytest thorondor_cli/tests/test_tui_state.py` | `test_compose_overlays_only_for_external_embedding` in `thorondor_cli/tests/test_tui_state.py` |
+| The orchestrator gets the host overlay only for host-local BYO endpoints | `pytest thorondor_cli/tests/test_tui_state.py` | `test_compose_overlays_only_for_host_local_byo_endpoints` in `thorondor_cli/tests/test_tui_state.py` |
 | A downloaded file with a wrong checksum is not installed | `pytest thorondor_cli/tests/test_models.py` | `test_download_model_rejects_checksum_mismatch_without_installing_file` in `thorondor_cli/tests/test_models.py` |
 | An existing model file is never overwritten | `pytest thorondor_cli/tests/test_models.py` | `test_download_model_rejects_existing_checksum_mismatch_without_overwriting` in `thorondor_cli/tests/test_models.py` |
 | A result of the connection test does not contain the API key | `pytest thorondor_cli/tests/test_probe.py` | `test_embedding_probe_maps_success_and_auth_error` in `thorondor_cli/tests/test_probe.py` |
@@ -143,7 +143,7 @@ Every entry point runs with the rights of the local user account. The code asks 
 
 - [A managed project runs published images](../../adr/0700-managed-project-runs-published-images.md)
 - [The command writes only the files a managed project lacks](../../adr/0701-write-only-absent-project-files.md)
-- [A generated overlay gives the chunker egress only for an external embedding server](../../adr/0702-generated-overlay-for-external-embedding-servers.md)
+- [A generated overlay maps host-local model servers for the orchestrator](../../adr/0716-generated-overlay-for-host-local-model-servers.md)
 - [The mode is read from the endpoints](../../adr/0703-read-the-mode-from-the-endpoints.md)
 - [A save merges, completes and restricts the environment files](../../adr/0704-merge-complete-and-restrict-environment-files.md)
 - [The dashboard keeps no unsaved state](../../adr/0705-dashboard-keeps-no-unsaved-state.md)
