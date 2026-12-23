@@ -40,13 +40,13 @@ A call to `tools/call` names the tool in `params.name` and holds the arguments i
 ## Results
 
 - `structuredContent` holds the body: the response model on success, or the flat error of [Errors and status codes](errors-and-status-codes.md).
-- `content` holds one text item with the same body as JSON, in which every character outside ASCII is escaped.
+- `content` holds one text item with the same body as compact UTF-8 JSON without ASCII escaping (`ensure_ascii=False`).
 - `isError` is `true` exactly when the body has the key `error`. A page that failed, or a search without evidence, is not an error.
 - `_meta["io.modelcontextprotocol/serverInfo"]` holds the name `thorondor` and `THORONDOR_VERSION`.
 
 ## Limits
 
-- The complete result, both copies of the body included, must fit in `MAX_RESPONSE_BODY_BYTES`. A result that is too large becomes the error `response_body_too_large`; it is never cut. A body that REST returns can therefore be too large for MCP.
+- The complete `CallToolResult`, both copies of the body and the server identity included, is measured as compact UTF-8 JSON (`model_dump_json(by_alias=True, exclude_none=True).encode("utf-8")`) in `thorondor_mcp.py` and must fit in `MAX_RESPONSE_BODY_BYTES`. A result that is too large becomes the error `response_body_too_large`; it is never cut. A body that REST returns can therefore be too large for MCP.
 - A limit smaller than the smallest result that carries the server identity fails every call with JSON-RPC error `-32603`, before the tool runs.
 - An unknown tool name is JSON-RPC error `-32602` with the name in `data`.
 - An error that the tool does not expect is JSON-RPC error `-32603` with the message `Internal error`, without details.

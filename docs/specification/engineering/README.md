@@ -130,11 +130,10 @@ The configurator deploys from copies inside its package. Change the source and t
 | `searxng/settings.yml`, `searxng/limiter.toml` | The same names in `thorondor_cli/assets/searxng/` | The files are identical |
 | `docker-compose.yml` | `thorondor_cli/assets/docker-compose.yml` | Nothing. The guard checks only that the copy has no `build:` key and passes the [egress check](quality-checks.md#egress-check) |
 
-The two base Compose files differ in three ways:
+The two base Compose files differ in two ways:
 
 - The copy takes every image from a `THORONDOR_*_IMAGE` variable, where the source builds the first-party images, takes only SearXNG from its variable and pins the others.
 - The copy mounts the SearXNG configuration read-only from the folder that `THORONDOR_SEARXNG_CONFIG_DIR` names.
-- The source passes `MCP_ALLOWED_HOSTS` and `MCP_ALLOWED_ORIGINS` to the orchestrator, and the copy does not.
 
 Compare the two files by hand after a change to either: `git diff --no-index docker-compose.yml thorondor_cli/assets/docker-compose.yml`.
 

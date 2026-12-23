@@ -1,6 +1,7 @@
 import asyncio
 import hashlib
 import json
+import time
 import tomllib
 from pathlib import Path
 
@@ -223,26 +224,49 @@ def test_mcp_result_limit_covers_complete_result_object():
     assert len(oversized.model_dump_json(by_alias=True, exclude_none=True).encode()) <= 4096
 
 
-def test_mcp_result_limit_counts_transport_ascii_escaping_for_unicode():
-    limit = 4096
-    last_accepted = None
-    first_rejected = None
-    for length in range(1, 3000):
-        result = bounded_call_tool_result({"payload": "é" * length}, limit)
-        if result.structured_content == {"payload": "é" * length}:
-            last_accepted = result
-        else:
-            first_rejected = result
-            break
+def test_mcp_result_emits_literal_utf8_for_cjk_and_accented_text():
+    payload = {"query": "東京 café", "note": "日本語テスト"}
+    result = bounded_call_tool_result(payload, 4096)
 
-    assert last_accepted is not None
-    assert first_rejected is not None
-    serialized = json.dumps(
-        last_accepted.model_dump(mode="json", by_alias=True, exclude_none=True),
-        separators=(",", ":"),
+    assert result.is_error is False
+    assert "東京 café" in result.content[0].text
+    assert "日本語テスト" in result.content[0].text
+    assert "\\u6771" not in result.content[0].text
+    assert "\\u00e9" not in result.content[0].text
+    assert json.loads(result.content[0].text) == payload
+    dumped = result.model_dump_json(by_alias=True, exclude_none=True)
+    assert "東京 café" in dumped
+    assert "\\u6771" not in dumped
+
+
+def test_mcp_result_limit_enforces_exact_utf8_byte_budget_and_allows_dense_non_ascii():
+    payload = {"payload": "東京" * 300}
+    baseline = bounded_call_tool_result(payload, 65536)
+    exact_utf8_bytes = len(
+        baseline.model_dump_json(by_alias=True, exclude_none=True).encode("utf-8")
     )
-    assert len(serialized.encode("utf-8")) <= limit
-    assert first_rejected.structured_content["error"] == "response_body_too_large"
+    ascii_escaped_bytes = len(
+        json.dumps(
+            baseline.model_dump(mode="json", by_alias=True, exclude_none=True),
+            ensure_ascii=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+    )
+    assert ascii_escaped_bytes > exact_utf8_bytes
+
+    accepted = bounded_call_tool_result(payload, exact_utf8_bytes)
+    rejected = bounded_call_tool_result(payload, exact_utf8_bytes - 1)
+
+    assert accepted.is_error is False
+    assert accepted.structured_content == payload
+    assert "東京" in accepted.content[0].text
+    assert "\\u6771" not in accepted.content[0].text
+    assert rejected.is_error is True
+    assert rejected.structured_content == {
+        "error": "response_body_too_large",
+        "status_code": 500,
+        "max_bytes": exact_utf8_bytes - 1,
+    }
 
 
 def test_unexpected_tool_defect_is_sanitized_as_internal_protocol_error():
@@ -300,34 +324,59 @@ def test_web_fetch_returns_typed_outcomes():
     assert out["results"][0]["trust"] == "untrusted"
 
 
-def test_in_process_mcp_enforces_request_and_response_byte_limits():
+def test_in_process_mcp_enforces_request_and_response_byte_limits(monkeypatch):
+    monkeypatch.setattr(time, "perf_counter", lambda: 0.0)
     request_policy = ResourcePolicy(
         max_request_body_bytes=64,
     )
     mcpmod.set_deps(fakes.deps(resource_policy=request_policy))
 
-    request_error = anyio.run(
-        mcpmod.web_fetch,
-        ["https://a.test/" + ("x" * 100)],
+    request_result = anyio.run(
+        mcpmod.mcp.call_tool,
+        "web_fetch",
+        {"urls": ["https://a.test/" + ("x" * 100)]},
     )
 
-    assert request_error == {
+    assert request_result.is_error is True
+    assert request_result.structured_content == {
         "error": "request_body_too_large",
         "status_code": 413,
         "max_bytes": 64,
     }
 
-    response_policy = ResourcePolicy(
-        max_response_body_bytes=128,
-        max_content_bytes=128,
+    mcpmod.set_deps(fakes.deps())
+    full_result = anyio.run(mcpmod.mcp.call_tool, "web_search", {"query": "東京 café"})
+    exact_bytes = len(
+        full_result.model_dump_json(by_alias=True, exclude_none=True).encode("utf-8")
     )
-    mcpmod.set_deps(fakes.deps(resource_policy=response_policy))
 
-    response_error = anyio.run(mcpmod.web_search, "x")
+    mcpmod.set_deps(
+        fakes.deps(
+            resource_policy=ResourcePolicy(
+                max_response_body_bytes=exact_bytes,
+                max_content_bytes=min(exact_bytes, 262144),
+            )
+        )
+    )
+    accepted = anyio.run(mcpmod.mcp.call_tool, "web_search", {"query": "東京 café"})
+    assert accepted.is_error is False
+    assert "東京 café" in accepted.content[0].text
+    assert "\\u6771" not in accepted.content[0].text
 
-    assert response_error == {
+    mcpmod.set_deps(
+        fakes.deps(
+            resource_policy=ResourcePolicy(
+                max_response_body_bytes=exact_bytes - 1,
+                max_content_bytes=min(exact_bytes - 1, 262144),
+            )
+        )
+    )
+    rejected = anyio.run(mcpmod.mcp.call_tool, "web_search", {"query": "東京 café"})
+    assert rejected.is_error is True
+    assert rejected.structured_content == {
         "error": "response_body_too_large",
         "status_code": 500,
+        "max_bytes": exact_bytes - 1,
     }
 
 
@@ -403,6 +452,92 @@ def test_streamable_http_initialize_tools_list_and_call_at_public_mcp(monkeypatc
                 assert (await client.post("/mcp", json={})).status_code == 421
 
     anyio.run(exercise)
+
+
+def test_mcp_lifespan_enforces_allowlists_cleanly_across_repeated_lifespans(monkeypatch):
+    list_tools_body = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/list",
+        "params": {
+            "_meta": {
+                "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                "io.modelcontextprotocol/clientCapabilities": {},
+                "io.modelcontextprotocol/clientInfo": {"name": "test", "version": "1"},
+            }
+        },
+    }
+    headers = {
+        "Accept": "application/json, text/event-stream",
+        "Content-Type": "application/json",
+        "MCP-Protocol-Version": "2026-07-28",
+        "Mcp-Method": "tools/list",
+    }
+
+    for allowed_host, allowed_origin, blocked_host in (
+        ("alpha.test:*", "http://alpha.test:*", "beta.test:8080"),
+        ("beta.test:*", "http://beta.test:*", "alpha.test:8080"),
+    ):
+        active_host = allowed_host.replace(":*", ":8080")
+        active_origin = allowed_origin.replace(":*", ":8080")
+        runtime_deps = fakes.deps(
+            mcp_allowed_hosts=(allowed_host,),
+            mcp_allowed_origins=(allowed_origin,),
+        )
+        monkeypatch.setattr(appmod, "deps", runtime_deps)
+        monkeypatch.setattr(mcpmod, "deps_override", runtime_deps)
+
+        with TestClient(appmod.app) as client:
+            ok = client.post(
+                "/mcp",
+                json=list_tools_body,
+                headers={**headers, "Host": active_host, "Origin": active_origin},
+            )
+            bad_host = client.post(
+                "/mcp",
+                json=list_tools_body,
+                headers={**headers, "Host": blocked_host, "Origin": active_origin},
+            )
+            bad_origin = client.post(
+                "/mcp",
+                json=list_tools_body,
+                headers={**headers, "Host": active_host, "Origin": "http://evil.test:8080"},
+            )
+
+        assert ok.status_code == 200
+        assert bad_host.status_code == 421
+        assert bad_origin.status_code == 403
+
+
+def test_mcp_endpoint_returns_503_when_lifespan_is_inactive(monkeypatch):
+    monkeypatch.setattr(appmod, "deps", fakes.deps())
+    monkeypatch.setattr(appmod, "_mcp_http_app", None)
+
+    response = TestClient(appmod.app).post("/mcp", json={})
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == {"reason": "mcp_not_ready"}
+
+
+@pytest.mark.parametrize("missing_key", ["MCP_ALLOWED_HOSTS", "MCP_ALLOWED_ORIGINS"])
+@pytest.mark.parametrize("mode", ["unset", "blank"])
+def test_app_lifespan_fails_fast_on_missing_or_blank_mcp_allowlist(
+    monkeypatch, missing_key, mode
+):
+    from orchestrator.tests.test_settings import set_required_env
+
+    set_required_env(monkeypatch)
+    if mode == "unset":
+        monkeypatch.delenv(missing_key, raising=False)
+    else:
+        monkeypatch.setenv(missing_key, "   ")
+    monkeypatch.setattr(appmod, "deps", None)
+    monkeypatch.setattr(appmod, "settings", None)
+
+    assert TestClient(appmod.app).get("/health").json() == {"status": "ok"}
+    with pytest.raises(RuntimeError, match=missing_key):
+        with TestClient(appmod.app):
+            pass
 
 
 def _without_times(answer):

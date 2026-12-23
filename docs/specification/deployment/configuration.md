@@ -145,12 +145,12 @@ The cleaner always uses `trafilatura`.
 
 ### MCP transport
 
-`orchestrator/mcp_server.py` reads both variables itself. An absent key acts like a blank one. [Agent interface](../agent-interface/README.md) describes the check. The managed Compose file of the dashboard does not pass them.
+`orchestrator/settings.py` reads both variables in `load_settings()` and passes them via `PipelineDeps` to `build_mcp_http_app` when `orchestrator/app.py` starts its lifespan. Every Compose stack, including `thorondor_cli/assets/docker-compose.yml`, forwards both variables. [Agent interface](../agent-interface/README.md) describes the check.
 
 | Variable | Default | Purpose | Validation | Blank |
 |---|---|---|---|---|
-| `MCP_ALLOWED_HOSTS` | `127.0.0.1:*,localhost:*,[::1]:*,thorondor:*,orchestrator:*` | `Host` values `/mcp` accepts | list | The same list, from `orchestrator/mcp_server.py` |
-| `MCP_ALLOWED_ORIGINS` | `http://127.0.0.1:*,http://localhost:*,http://[::1]:*,http://thorondor:*,http://orchestrator:*` | `Origin` values `/mcp` accepts | list | The same list, from `orchestrator/mcp_server.py` |
+| `MCP_ALLOWED_HOSTS` | `127.0.0.1:*,localhost:*,[::1]:*,thorondor:*,orchestrator:*` | `Host` values `/mcp` accepts | non-empty comma-separated list; trims each item, preserves case and port patterns, rejects empty entries | error |
+| `MCP_ALLOWED_ORIGINS` | `http://127.0.0.1:*,http://localhost:*,http://[::1]:*,http://thorondor:*,http://orchestrator:*` | `Origin` values `/mcp` accepts | non-empty comma-separated list; trims each item, preserves case and scheme/port patterns, rejects empty entries | error |
 
 ## Address policy
 

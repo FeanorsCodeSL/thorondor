@@ -156,7 +156,7 @@ def _call_tool_result(payload: dict[str, Any], is_error: bool) -> CallToolResult
         content=[
             TextContent(
                 type="text",
-                text=json.dumps(payload, ensure_ascii=True, separators=(",", ":")),
+                text=json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
             )
         ],
         structured_content=payload,
@@ -166,5 +166,4 @@ def _call_tool_result(payload: dict[str, Any], is_error: bool) -> CallToolResult
 
 
 def _serialized_size(result: CallToolResult) -> int:
-    body = result.model_dump(mode="json", by_alias=True, exclude_none=True)
-    return len(json.dumps(body, separators=(",", ":")).encode("utf-8"))
+    return len(result.model_dump_json(by_alias=True, exclude_none=True).encode("utf-8"))

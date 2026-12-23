@@ -236,4 +236,6 @@ def build_deps_from_settings(settings: Settings) -> PipelineDeps:
         max_sitemap_bytes=settings.max_sitemap_bytes,
         max_sitemap_entries=settings.max_sitemap_entries,
         max_sitemap_documents=settings.max_sitemap_documents,
+        mcp_allowed_hosts=settings.mcp_allowed_hosts,
+        mcp_allowed_origins=settings.mcp_allowed_origins,
     )

@@ -123,6 +123,8 @@ REQUIRED = [
     "URL_SAFETY_NAT64_NETWORKS",
     "URL_SAFETY_SIX_TO_FOUR_NETWORKS",
     "URL_SAFETY_IPV4_COMPAT_NETWORKS",
+    "MCP_ALLOWED_HOSTS",
+    "MCP_ALLOWED_ORIGINS",
 ]
 
 
@@ -205,6 +207,11 @@ def set_required_env(monkeypatch):
         "URL_SAFETY_NAT64_NETWORKS": "64:ff9b::/96",
         "URL_SAFETY_SIX_TO_FOUR_NETWORKS": "2002::/16",
         "URL_SAFETY_IPV4_COMPAT_NETWORKS": "::/96",
+        "MCP_ALLOWED_HOSTS": "127.0.0.1:*,localhost:*,[::1]:*,thorondor:*,orchestrator:*",
+        "MCP_ALLOWED_ORIGINS": (
+            "http://127.0.0.1:*,http://localhost:*,http://[::1]:*,"
+            "http://thorondor:*,http://orchestrator:*"
+        ),
     }
     for key, value in values.items():
         monkeypatch.setenv(key, value)
@@ -378,11 +385,51 @@ def test_shipped_environment_keeps_the_time_limits_that_the_relay_assumes(
 
 @pytest.mark.parametrize(
     "name",
-    ["MAX_URLS", "RERANKER_PATH", "RERANKER_STAGE_TIMEOUT_S", "ALLOWLIST_ONLY"],
+    [
+        "MAX_URLS",
+        "RERANKER_PATH",
+        "RERANKER_STAGE_TIMEOUT_S",
+        "ALLOWLIST_ONLY",
+        "MCP_ALLOWED_HOSTS",
+        "MCP_ALLOWED_ORIGINS",
+    ],
 )
 def test_blank_required_var_raises(monkeypatch, name):
     set_required_env(monkeypatch)
     monkeypatch.setenv(name, "  ")
+
+    with pytest.raises(RuntimeError, match=name):
+        load_settings()
+
+
+def test_mcp_allowlists_preserve_case_and_patterns_and_wire_into_deps(monkeypatch):
+    set_required_env(monkeypatch)
+    monkeypatch.setenv("MCP_ALLOWED_HOSTS", " LocalHost:* , 127.0.0.1:8080 , [::1]:* ")
+    monkeypatch.setenv(
+        "MCP_ALLOWED_ORIGINS",
+        " http://LocalHost:* , https://App.Example:8443 ",
+    )
+
+    settings = load_settings()
+    deps = build_deps_from_settings(settings)
+
+    try:
+        assert settings.mcp_allowed_hosts == ("LocalHost:*", "127.0.0.1:8080", "[::1]:*")
+        assert settings.mcp_allowed_origins == (
+            "http://LocalHost:*",
+            "https://App.Example:8443",
+        )
+        assert deps.mcp_allowed_hosts == settings.mcp_allowed_hosts
+        assert deps.mcp_allowed_origins == settings.mcp_allowed_origins
+    finally:
+        anyio.run(deps.aclose)
+
+
+@pytest.mark.parametrize("name", ["MCP_ALLOWED_HOSTS", "MCP_ALLOWED_ORIGINS"])
+@pytest.mark.parametrize("value", [",", " , ", "localhost:*, ,127.0.0.1:*", "localhost:*,"])
+def test_mcp_allowlists_reject_blank_csv_entries(monkeypatch, name, value):
+    set_required_env(monkeypatch)
+    monkeypatch.setenv(name, value)
 
     with pytest.raises(RuntimeError, match=name):
         load_settings()
@@ -485,6 +532,8 @@ def test_compose_manifests_forward_resource_policy(path):
         "MAX_SITEMAP_BYTES",
         "MAX_SITEMAP_ENTRIES",
         "MAX_SITEMAP_DOCUMENTS",
+        "MCP_ALLOWED_HOSTS",
+        "MCP_ALLOWED_ORIGINS",
     ):
         assert f'{name}: "${{{name}}}"' in manifest
 

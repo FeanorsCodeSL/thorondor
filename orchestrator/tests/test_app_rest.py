@@ -515,7 +515,7 @@ def test_caller_cancellation_stops_underlying_operation():
 
     async def exercise():
         task = asyncio.create_task(
-            appmod._run_http_operation(ConnectedRequest(), operation(), appmod.SearchResponse)
+            appmod._run_http_operation(ConnectedRequest(), operation())
         )
         await started.wait()
         task.cancel()
@@ -547,7 +547,6 @@ def test_client_disconnect_stops_underlying_operation():
             await appmod._run_http_operation(
                 DisconnectedRequest(),
                 operation(),
-                appmod.SearchResponse,
             )
         assert exc_info.value.status_code == 499
         assert exc_info.value.detail == {"reason": "client_disconnected"}
@@ -573,14 +572,125 @@ def test_response_body_limit_returns_closed_error(monkeypatch):
     assert response.json()["detail"] == {"reason": "response_body_too_large"}
 
 
+def test_response_body_limit_accepts_exact_utf8_bytes_and_rejects_one_byte_over(monkeypatch):
+    monkeypatch.setattr(time, "perf_counter", lambda: 0.0)
+    monkeypatch.setattr(appmod, "deps", fakes.deps())
+    client = TestClient(appmod.app)
+    baseline = client.post("/v1/search", json={"query": "東京 café"})
+    assert baseline.status_code == 200
+    exact_bytes = len(baseline.content)
+
+    monkeypatch.setattr(
+        appmod,
+        "deps",
+        fakes.deps(
+            resource_policy=appmod.ResourcePolicy(
+                max_response_body_bytes=exact_bytes,
+                max_content_bytes=min(exact_bytes, 262144),
+            )
+        ),
+    )
+    accepted = client.post("/v1/search", json={"query": "東京 café"})
+    assert accepted.status_code == 200
+    assert accepted.content == baseline.content
+
+    monkeypatch.setattr(
+        appmod,
+        "deps",
+        fakes.deps(
+            resource_policy=appmod.ResourcePolicy(
+                max_response_body_bytes=exact_bytes - 1,
+                max_content_bytes=min(exact_bytes - 1, 262144),
+            )
+        ),
+    )
+    rejected = client.post("/v1/search", json={"query": "東京 café"})
+    assert rejected.status_code == 500
+    assert rejected.json()["detail"] == {"reason": "response_body_too_large"}
+
+
+@pytest.mark.parametrize(
+    ("path", "payload", "response_cls", "utf8_marker"),
+    [
+        ("/v1/search", {"query": "東京 café"}, appmod.SearchResponse, "東京 café"),
+        ("/search", {"query": "東京 café"}, appmod.SearchResponse, "東京 café"),
+        ("/v1/fetch", {"urls": ["https://a.test/東京"]}, appmod.FetchResponse, "東京"),
+        (
+            "/v1/map",
+            {"url": "https://a.test/東京", "sitemap": "skip", "max_pages": 1},
+            appmod.MapResponse,
+            "東京",
+        ),
+        (
+            "/v1/crawl",
+            {"url": "https://a.test/東京", "sitemap": "skip", "max_pages": 1},
+            appmod.CrawlResponse,
+            "東京",
+        ),
+    ],
+)
+def test_rest_post_routes_serialize_response_once_and_emit_utf8(
+    monkeypatch, path, payload, response_cls, utf8_marker
+):
+    monkeypatch.setattr(appmod, "deps", fakes.deps())
+    dump_json_calls = 0
+    validate_calls = 0
+    original_dump_json = response_cls.model_dump_json
+    original_validate = response_cls.model_validate.__func__
+
+    def counting_dump_json(self, *args, **kwargs):
+        nonlocal dump_json_calls
+        dump_json_calls += 1
+        return original_dump_json(self, *args, **kwargs)
+
+    @classmethod
+    def counting_validate(cls, *args, **kwargs):
+        nonlocal validate_calls
+        validate_calls += 1
+        return original_validate(cls, *args, **kwargs)
+
+    monkeypatch.setattr(response_cls, "model_dump_json", counting_dump_json)
+    monkeypatch.setattr(response_cls, "model_validate", counting_validate)
+
+    response = TestClient(appmod.app).post(path, json=payload)
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/json"
+    assert dump_json_calls == 1
+    assert validate_calls == 0
+    assert utf8_marker.encode("utf-8") in response.content
+    assert "\\u6771" not in response.text
+
+
 def test_openapi_documents_shared_transport_errors_and_fetch_contract(monkeypatch):
     monkeypatch.setattr(appmod, "deps", fakes.deps())
 
     schema = TestClient(appmod.app).get("/openapi.json").json()
 
-    assert "/v1/fetch" in schema["paths"]
-    assert "/v1/map" in schema["paths"]
-    assert "/v1/crawl" in schema["paths"]
-    for path in ("/v1/search", "/v1/fetch", "/v1/map", "/v1/crawl"):
+    expected_models = {
+        "/v1/search": "SearchResponse",
+        "/search": "SearchResponse",
+        "/v1/fetch": "FetchResponse",
+        "/v1/map": "MapResponse",
+        "/v1/crawl": "CrawlResponse",
+    }
+    for path, model_name in expected_models.items():
+        assert path in schema["paths"]
         responses = schema["paths"][path]["post"]["responses"]
         assert {"413", "429", "500", "504"}.issubset(responses)
+        assert (
+            responses["200"]["content"]["application/json"]["schema"]["$ref"]
+            == f"#/components/schemas/{model_name}"
+        )
+
+
+def test_health_works_without_environment_variables(monkeypatch):
+    for key in ("SEARXNG_URL", "MCP_ALLOWED_HOSTS", "MCP_ALLOWED_ORIGINS"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setattr(appmod, "deps", None)
+    monkeypatch.setattr(appmod, "settings", None)
+
+    response = TestClient(appmod.app).get("/health")
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}

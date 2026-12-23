@@ -120,6 +120,8 @@ class PipelineDeps:
     max_sitemap_bytes: int
     max_sitemap_entries: int
     max_sitemap_documents: int
+    mcp_allowed_hosts: tuple[str, ...]
+    mcp_allowed_origins: tuple[str, ...]
 
     async def aclose(self) -> None:
         for component in (

@@ -1,7 +1,10 @@
 """Native stdio MCP proxy for a running Thorondor HTTP stack."""
 
+import asyncio
 import json
 import os
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Literal
 
 import httpx
@@ -32,9 +35,44 @@ ROUTE_DEADLINES = {
     "crawl": ("SITE_CRAWL_ROUTE_DEADLINE_S", DEFAULT_SITE_CRAWL_ROUTE_DEADLINE_S),
 }
 
+_http_client: httpx.AsyncClient | None = None
+_http_client_loop: asyncio.AbstractEventLoop | None = None
+
+
+def _get_http_client() -> httpx.AsyncClient:
+    global _http_client, _http_client_loop
+    loop = asyncio.get_running_loop()
+    if (
+        _http_client is None
+        or getattr(_http_client, "is_closed", False)
+        or _http_client_loop is not loop
+    ):
+        _http_client = httpx.AsyncClient()
+        _http_client_loop = loop
+    return _http_client
+
+
+async def close_http_client() -> None:
+    global _http_client, _http_client_loop
+    client = _http_client
+    _http_client = None
+    _http_client_loop = None
+    if client is not None and not getattr(client, "is_closed", False):
+        await client.aclose()
+
+
+@asynccontextmanager
+async def _proxy_lifespan(_server: MCPServer) -> AsyncIterator[None]:
+    try:
+        yield
+    finally:
+        await close_http_client()
+
+
 mcp = MCPServer(
     "thorondor",
     version=THORONDOR_VERSION,
+    lifespan=_proxy_lifespan,
     cache_hints={method: CacheHint() for method in CACHEABLE_METHODS},
 )
 mcp.middleware.append(unknown_tool_middleware(mcp.list_tools))
@@ -95,27 +133,28 @@ def _error_response(
 async def _post(route: str, payload: dict) -> dict:
     max_response_body_bytes = _max_response_body_bytes()
     timeout_s = _answer_timeout_s(route)
+    client = _get_http_client()
     try:
-        async with httpx.AsyncClient(timeout=timeout_s) as client:
-            async with client.stream(
-                "POST",
-                f"{_base_url()}/v1/{route}",
-                json=payload,
-                headers=_headers(),
-            ) as response:
-                body = bytearray()
-                async for chunk in response.aiter_bytes():
-                    if len(body) + len(chunk) > max_response_body_bytes:
-                        return {"error": "response_body_too_large", "status_code": 502}
-                    body.extend(chunk)
-                body_bytes = bytes(body)
-                if response.is_error:
-                    return _error_response(
-                        response.status_code,
-                        response.headers,
-                        body_bytes,
-                    )
-                return json.loads(body_bytes)
+        async with client.stream(
+            "POST",
+            f"{_base_url()}/v1/{route}",
+            json=payload,
+            headers=_headers(),
+            timeout=timeout_s,
+        ) as response:
+            body = bytearray()
+            async for chunk in response.aiter_bytes():
+                if len(body) + len(chunk) > max_response_body_bytes:
+                    return {"error": "response_body_too_large", "status_code": 502}
+                body.extend(chunk)
+            body_bytes = bytes(body)
+            if response.is_error:
+                return _error_response(
+                    response.status_code,
+                    response.headers,
+                    body_bytes,
+                )
+            return json.loads(body_bytes)
     except httpx.TimeoutException:
         return {"error": "deadline_cancelled", "status_code": 504, "route": route}
     except httpx.HTTPError as exc:

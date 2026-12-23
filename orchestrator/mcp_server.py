@@ -1,13 +1,13 @@
 """MCP web_search tool for Thorondor."""
 import json
-import os
 from collections.abc import Mapping
 from typing import Literal
 
 from mcp.server.caching import CACHEABLE_METHODS, CacheHint
 from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
-from pydantic import BaseModel, ValidationError
+from pydantic import ValidationError
+from starlette.applications import Starlette
 from thorondor_contracts import (
     CRAWL_TOOL_DESCRIPTION,
     FETCH_TOOL_DESCRIPTION,
@@ -37,29 +37,6 @@ from .resource_policy import CapacityUnavailable, RouteDeadlineExceeded
 from .site_pipeline import run_crawl, run_map
 
 PathPatterns = list[str]
-
-DEFAULT_MCP_ALLOWED_HOSTS = (
-    "127.0.0.1:*",
-    "localhost:*",
-    "[::1]:*",
-    "thorondor:*",
-    "orchestrator:*",
-)
-DEFAULT_MCP_ALLOWED_ORIGINS = (
-    "http://127.0.0.1:*",
-    "http://localhost:*",
-    "http://[::1]:*",
-    "http://thorondor:*",
-    "http://orchestrator:*",
-)
-
-
-def _csv_env(name: str, default: tuple[str, ...]) -> list[str]:
-    raw = os.environ.get(name)
-    if raw is None or not raw.strip():
-        return list(default)
-    return [part.strip() for part in raw.split(",") if part.strip()]
-
 
 mcp = MCPServer(
     "thorondor",
@@ -114,15 +91,6 @@ def _request_limit_error(
     }
 
 
-def _bounded_response(response: BaseModel, deps: PipelineDeps) -> dict[str, object]:
-    if (
-        len(response.model_dump_json().encode("utf-8"))
-        > deps.resource_policy.max_response_body_bytes
-    ):
-        return {"error": "response_body_too_large", "status_code": 500}
-    return response.model_dump(mode="json")
-
-
 async def web_search(
     query: str,
     search_profile: Literal["quick", "research", "deep"] | None = None,
@@ -174,7 +142,7 @@ async def web_search(
         }
     except (CapacityUnavailable, RouteDeadlineExceeded) as exc:
         return _operation_error(exc)
-    return _bounded_response(response, deps)
+    return response.model_dump(mode="json")
 
 
 async def web_fetch(
@@ -216,7 +184,7 @@ async def web_fetch(
         response = await run_fetch(request, deps)
     except (CapacityUnavailable, RouteDeadlineExceeded) as exc:
         return _operation_error(exc)
-    return _bounded_response(response, deps)
+    return response.model_dump(mode="json")
 
 
 async def web_map(
@@ -260,7 +228,7 @@ async def web_map(
         response = await run_map(request, deps)
     except (CapacityUnavailable, RouteDeadlineExceeded) as exc:
         return _operation_error(exc)
-    return _bounded_response(response, deps)
+    return response.model_dump(mode="json")
 
 
 async def web_crawl(
@@ -306,7 +274,7 @@ async def web_crawl(
         response = await run_crawl(request, deps)
     except (CapacityUnavailable, RouteDeadlineExceeded) as exc:
         return _operation_error(exc)
-    return _bounded_response(response, deps)
+    return response.model_dump(mode="json")
 
 
 def _max_mcp_response_bytes() -> int:
@@ -328,15 +296,19 @@ for _tool_name, _tool_fn, _tool_description in (
     )
 
 
-mcp_http_app = mcp.streamable_http_app(
-    streamable_http_path="/",
-    stateless_http=True,
-    transport_security=TransportSecuritySettings(
-        enable_dns_rebinding_protection=True,
-        allowed_hosts=_csv_env("MCP_ALLOWED_HOSTS", DEFAULT_MCP_ALLOWED_HOSTS),
-        allowed_origins=_csv_env("MCP_ALLOWED_ORIGINS", DEFAULT_MCP_ALLOWED_ORIGINS),
-    ),
-)
+def build_mcp_http_app(
+    allowed_hosts: tuple[str, ...],
+    allowed_origins: tuple[str, ...],
+) -> Starlette:
+    return mcp.streamable_http_app(
+        streamable_http_path="/",
+        stateless_http=True,
+        transport_security=TransportSecuritySettings(
+            enable_dns_rebinding_protection=True,
+            allowed_hosts=list(allowed_hosts),
+            allowed_origins=list(allowed_origins),
+        ),
+    )
 
 
 def main() -> None:
