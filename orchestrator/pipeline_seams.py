@@ -150,6 +150,7 @@ def _reranker(settings: Settings) -> RerankerClient:
         api_key=settings.reranker_api_key,
         batch_size=settings.reranker_batch_size,
         timeout_s=settings.reranker_timeout_s,
+        stage_timeout_s=settings.reranker_stage_timeout_s,
     )
 
 
@@ -174,7 +175,7 @@ def _resource_policy(settings: Settings) -> ResourcePolicy:
         site_crawl_route_deadline_s=settings.site_crawl_route_deadline_s,
         discovery_stage_deadline_s=settings.discovery_timeout_s,
         chunk_stage_deadline_s=settings.chunk_timeout_s,
-        rerank_stage_deadline_s=settings.reranker_timeout_s,
+        rerank_stage_deadline_s=settings.reranker_stage_timeout_s,
         max_inflight_searches=settings.max_inflight_searches,
         max_inflight_fetches=settings.max_inflight_fetches,
         max_inflight_maps=settings.max_inflight_maps,

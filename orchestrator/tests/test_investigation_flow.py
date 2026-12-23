@@ -131,6 +131,7 @@ def test_investigation_flow_broadens_cleans_prefilters_batches_and_shapes_result
         client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
         batch_size=5,
         timeout_s=30.0,
+        stage_timeout_s=45.0,
     )
 
     resp = anyio.run(

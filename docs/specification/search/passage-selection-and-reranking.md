@@ -8,7 +8,7 @@ Which chunks of the read pages survive, and in which order. Read this page befor
 ## Flow
 
 1. **Pre-filter.** `CandidatePrefilterImpl` in `orchestrator/prefilter.py` lets every chunk through when there are at most 50. Above 50 it scores each chunk with words only, keeps the best chunk of each page, and fills the rest by score. `stats.chunks_prefiltered` counts the dropped chunks and `stats.chunks_sent_to_reranker` the kept ones.
-2. **Reranker.** `RerankerClient` in `orchestrator/clients/reranker_client.py` posts `query`, `documents` and `model` to `{RERANKER_ENDPOINT}{RERANKER_PATH}`, one batch of `RERANKER_BATCH_SIZE` chunks after another. `RERANKER_TIMEOUT_S` limits all batches together.
+2. **Reranker.** `RerankerClient` in `orchestrator/clients/reranker_client.py` posts `query`, `documents` and `model` to `{RERANKER_ENDPOINT}{RERANKER_PATH}`, one batch of `RERANKER_BATCH_SIZE` chunks after another. `RERANKER_STAGE_TIMEOUT_S` is the authoritative monotonic deadline for all batches together, and `RERANKER_TIMEOUT_S` caps each batch request; each batch runs under the shorter of `RERANKER_TIMEOUT_S` and the remaining stage time, and no further batch starts once the stage deadline expires. `orchestrator/pipeline.py` leaves the stage deadline to `RerankerClient` (`enforces_stage_deadline = True`) and applies an outer timeout only for custom reranker implementations without that attribute.
 3. **Relevance floor.** `_apply_relevance_floor` keeps the chunks whose score is greater than `RELEVANCE_SCORE_FLOOR`. `stats.passages_dropped_below_threshold` counts the rest, and `stats.relevance_threshold_policy` shows the rule, for example `score>0.0`.
 4. **Evidence-quality gate.** With `EVIDENCE_QUALITY_ENABLED` `true`, `filter_evidence_quality` in `orchestrator/evidence_quality.py` drops boilerplate.
 5. The survivors go to [response assembly](response-assembly.md), ordered by score.
@@ -19,10 +19,11 @@ The score is the share of the query's terms in the chunk's text, plus `0.35` tim
 
 ## Reranker answers
 
-- The client reads the list `results` or `data`. An item names its chunk with `index`, or by its place in the list, and its score with `score`, `relevance_score` or `rank_score`.
-- An index outside the batch or a repeated index is ignored.
-- A batch that fails or gives no usable score is counted in `stats.reranker_batches_failed`, and the other batches still count.
-- A chunk without a score gets the lowest score received minus `1.0`, and `stats.reranker_floor_filled` is `true`. The relevance floor applies to it as to any other chunk.
+- The client reads the list `results` or `data`. An item names its chunk with an integer `index`, or by its place in the list, and its score with `score`, `relevance_score` or `rank_score`.
+- Every item must carry a finite non-boolean numeric score (`int` or `float`, excluding `bool`, `null`, strings, `NaN`, `Infinity` and `-Infinity`). Score validation runs on every item before any out-of-range or repeated index is skipped; any item with a missing or invalid score rejects the entire batch.
+- An index outside the batch or a repeated index on an otherwise valid item is ignored.
+- A batch that times out, fails or gives no usable score is counted in `stats.reranker_batches_failed` and writes a `reranker_batch_failed` warning ([Logging and request IDs](../agent-interface/logging-and-request-ids.md#event-reranker_batch_failed)). Batches that finish before `RERANKER_STAGE_TIMEOUT_S` stay, and external caller cancellation propagates immediately without waiting.
+- A chunk without a score gets the lowest received score minus `1.0`, and `stats.reranker_floor_filled` is `true`. The relevance floor applies to it as to any other chunk.
 
 `score_components` of a passage names where its score comes from:
 

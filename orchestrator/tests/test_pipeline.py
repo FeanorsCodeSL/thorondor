@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 from types import SimpleNamespace
 
 import anyio
@@ -20,6 +21,7 @@ from orchestrator.models import (
     SearchRequest,
     SearchStats,
 )
+from orchestrator.observability import JsonFormatter
 from orchestrator.pipeline import SearchDependencyUnavailable, run_search
 from orchestrator.prefilter import CandidatePrefilterImpl
 from orchestrator.resource_policy import ResourcePolicy
@@ -824,6 +826,7 @@ def test_partial_reranker_batch_failure_reports_stats_and_keeps_results():
         client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
         batch_size=2,
         timeout_s=30.0,
+        stage_timeout_s=45.0,
     )
 
     resp = anyio.run(
@@ -843,6 +846,176 @@ def test_partial_reranker_batch_failure_reports_stats_and_keeps_results():
     assert resp.stats.reranker_batches_failed == 1
     assert resp.stats.reranker_floor_filled is True
     assert resp.stats.chunks_reranked == 2
+
+
+def test_reranker_stage_timeout_preserves_completed_batch_scores_through_run_search(caplog):
+    secret_query = "secret query that must never appear in reranker logs"
+    caplog.set_level(logging.WARNING, logger="orchestrator.clients.reranker_client")
+    calls = 0
+
+    async def handler(_req):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            await asyncio.sleep(6)
+            return httpx.Response(
+                200,
+                json={
+                    "results": [
+                        {"index": 0, "score": 2.0},
+                        {"index": 1, "score": 1.5},
+                    ]
+                },
+            )
+        await asyncio.Event().wait()
+
+    reranker = RerankerClient(
+        "http://reranker:80",
+        "m",
+        path="/rerank",
+        client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+        batch_size=2,
+        timeout_s=30.0,
+        stage_timeout_s=15.0,
+    )
+    deps = fakes.deps(
+        discovery=_StaticDiscovery(["https://a.test/article"]),
+        chunker=_ManyChunker(),
+        candidate_prefilter=CandidatePrefilterImpl(max_candidates=6),
+        reranker=reranker,
+        resource_policy=ResourcePolicy(rerank_stage_deadline_s=5.0),
+    )
+
+    resp, ended_at = run_in_virtual_time(
+        run_search,
+        SearchRequest(query=secret_query, max_urls=1),
+        deps,
+    )
+
+    assert ended_at == 15.0
+    assert calls == 2
+    assert resp.stats.reranked is True
+    assert resp.stats.reranker_batches == 2
+    assert resp.stats.reranker_batches_failed == 1
+    assert resp.stats.reranker_floor_filled is True
+    assert resp.stats.chunks_reranked == 2
+    assert len(resp.passages) == 6
+    assert [passage.score for passage in resp.passages[:2]] == [2.0, 1.5]
+    assert [
+        passage.score_components[0].name for passage in resp.passages[:2]
+    ] == ["reranker", "reranker"]
+    assert all(passage.score == 0.5 for passage in resp.passages[2:])
+    assert all(passage.score < 1.5 for passage in resp.passages[2:])
+    assert all(
+        passage.score_components[0].name == "reranker_floor"
+        for passage in resp.passages[2:]
+    )
+    records = [
+        record
+        for record in caplog.records
+        if getattr(record, "event", None) == "reranker_batch_failed"
+    ]
+    assert len(records) == 1
+    formatted = json.loads(JsonFormatter().format(records[0]))
+    assert formatted["event"] == "reranker_batch_failed"
+    assert formatted["batch_index"] == 1
+    assert formatted["reason"] == "timeout"
+    assert secret_query not in json.dumps(formatted)
+
+
+def test_reranker_first_batch_timeout_degrades_to_position_fallback_with_exact_counts(caplog):
+    caplog.set_level(logging.WARNING, logger="orchestrator.clients.reranker_client")
+    calls = 0
+
+    async def handler(_req):
+        nonlocal calls
+        calls += 1
+        await asyncio.Event().wait()
+
+    reranker = RerankerClient(
+        "http://reranker:80",
+        "m",
+        path="/rerank",
+        client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+        batch_size=2,
+        timeout_s=10.0,
+        stage_timeout_s=10.0,
+    )
+    deps = fakes.deps(
+        discovery=_StaticDiscovery(["https://a.test/article"]),
+        chunker=_ManyChunker(),
+        candidate_prefilter=CandidatePrefilterImpl(max_candidates=4),
+        reranker=reranker,
+    )
+
+    resp, ended_at = run_in_virtual_time(
+        run_search,
+        SearchRequest(query="x", max_urls=1),
+        deps,
+    )
+
+    assert ended_at == 10.0
+    assert calls == 1
+    assert resp.passages
+    assert resp.stats.reranked is False
+    assert resp.stats.reranker_batches == 1
+    assert resp.stats.reranker_batches_failed == 1
+    assert resp.stats.reranker_floor_filled is False
+    assert resp.stats.chunks_reranked == 0
+    assert all(
+        passage.score_components[0].name == "position_fallback"
+        for passage in resp.passages
+    )
+    records = [
+        record
+        for record in caplog.records
+        if getattr(record, "event", None) == "reranker_batch_failed"
+    ]
+    assert len(records) == 1
+    formatted = json.loads(JsonFormatter().format(records[0]))
+    assert formatted["batch_index"] == 0
+    assert formatted["reason"] == "timeout"
+
+
+def test_reranker_caller_cancellation_propagates_through_run_search():
+    started = asyncio.Event()
+    cancelled = asyncio.Event()
+
+    async def handler(_req):
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            cancelled.set()
+
+    reranker = RerankerClient(
+        "http://reranker:80",
+        "m",
+        path="/rerank",
+        client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+        batch_size=2,
+        timeout_s=30.0,
+        stage_timeout_s=45.0,
+    )
+    deps = fakes.deps(
+        discovery=_StaticDiscovery(["https://a.test/article"]),
+        chunker=_ManyChunker(),
+        candidate_prefilter=CandidatePrefilterImpl(max_candidates=4),
+        reranker=reranker,
+    )
+
+    async def exercise():
+        task = asyncio.create_task(run_search(SearchRequest(query="x", max_urls=1), deps))
+        await started.wait()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    _result, ended_at = run_in_virtual_time(exercise)
+
+    assert ended_at == 0.0
+    assert cancelled.is_set()
+    assert deps.admission.active_searches == 0
 
 
 def test_relevance_floor_returns_fewer_passages_instead_of_padding_weak_chunks():

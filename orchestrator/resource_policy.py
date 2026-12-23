@@ -1,4 +1,5 @@
 import asyncio
+import math
 from collections.abc import AsyncIterator
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass
@@ -87,10 +88,11 @@ class ResourcePolicy:
             "rerank_stage_deadline_s",
         )
         for name in deadline_fields:
-            if getattr(self, name) <= 0:
-                raise ValueError(f"{name} must be > 0")
-        if self.admission_wait_s < 0:
-            raise ValueError("admission_wait_s must be >= 0")
+            value = getattr(self, name)
+            if not math.isfinite(value) or value <= 0:
+                raise ValueError(f"{name} must be a finite number > 0")
+        if not math.isfinite(self.admission_wait_s) or self.admission_wait_s < 0:
+            raise ValueError("admission_wait_s must be a finite number >= 0")
         if self.max_content_bytes > self.max_response_body_bytes:
             raise ValueError("max_content_bytes must not exceed max_response_body_bytes")
 

@@ -22,7 +22,7 @@ This page owns the limits that hold for a whole request: body size, response siz
 | `crawl` | `MAX_INFLIGHT_CRAWLS` | `SITE_CRAWL_ROUTE_DEADLINE_S` |
 
 - The slots belong to the process and are shared by REST, `/mcp` and every [stdio session](stdio-routes.md). A full route does not block another route, and `/health` needs no slot.
-- Inside a search, the stages have their own deadlines: `DISCOVERY_TIMEOUT_S`, `CRAWL_TIMEOUT_S`, `CHUNK_TIMEOUT_S` and `RERANKER_TIMEOUT_S`. The default `SEARCH_ROUTE_DEADLINE_S` covers their sum, so a late stage does not cost the whole search; [Configuration](../deployment/configuration.md#request-limits) says when to raise it. [Search](../search/README.md) owns what happens when a stage is late.
+- Inside a search, the stages have their own deadlines: `DISCOVERY_TIMEOUT_S`, `CRAWL_TIMEOUT_S`, `CHUNK_TIMEOUT_S` and `RERANKER_STAGE_TIMEOUT_S`. The default `SEARCH_ROUTE_DEADLINE_S` covers their sum, so a late stage does not cost the whole search; [Configuration](../deployment/configuration.md#request-limits) says when to raise it. [Search](../search/README.md) owns what happens when a stage is late.
 - A URL waits for a crawl slot until the deadline of its [page batch](../page-fetch/crawl4ai-client.md#limits), not for `ADMISSION_WAIT_S`.
 
 ## Cancellation
@@ -33,7 +33,7 @@ This page owns the limits that hold for a whole request: body size, response siz
 
 ## Validation at startup
 
-Every byte limit, slot count, `ADMISSION_RETRY_AFTER_S`, `MAX_INTERNAL_FANOUT` and `CHUNK_CONCURRENCY` is at least `1`. Every deadline is above `0`, `CRAWL_TIMEOUT_S` is at least `2`, and `ADMISSION_WAIT_S` is at least `0`. `MAX_CONTENT_BYTES` does not exceed `MAX_RESPONSE_BODY_BYTES`. `MAX_INTERNAL_FANOUT` is not below the configured URL, crawl, chunk and profile limits. Another value stops the process at startup.
+Every byte limit, slot count, `ADMISSION_RETRY_AFTER_S`, `MAX_INTERNAL_FANOUT` and `CHUNK_CONCURRENCY` is at least `1`. Every deadline is finite and above `0`, `CRAWL_TIMEOUT_S` is at least `2`, `RERANKER_STAGE_TIMEOUT_S` is at least `RERANKER_TIMEOUT_S`, and `ADMISSION_WAIT_S` is finite and at least `0`. `MAX_CONTENT_BYTES` does not exceed `MAX_RESPONSE_BODY_BYTES`. `MAX_INTERNAL_FANOUT` is not below the configured URL, crawl, chunk and profile limits. Another value stops the process at startup.
 
 ## Limits
 

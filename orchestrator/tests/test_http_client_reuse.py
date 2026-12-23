@@ -78,6 +78,7 @@ def test_stage_clients_reuse_one_async_client_per_instance(monkeypatch):
             path="/rerank",
             batch_size=32,
             timeout_s=30.0,
+            stage_timeout_s=45.0,
         )
 
         for _ in range(2):
