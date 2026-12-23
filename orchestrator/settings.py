@@ -66,6 +66,14 @@ def _tuple_env(name: str) -> tuple[str, ...]:
     return tuple(part.strip().lower() for part in os.environ[name].split(",") if part.strip())
 
 
+def _required_csv_env(name: str) -> tuple[str, ...]:
+    raw = _required(name)
+    parts = [part.strip() for part in raw.split(",")]
+    if any(not part for part in parts):
+        raise RuntimeError(f"{name} must not contain blank entries")
+    return tuple(parts)
+
+
 def _float_tuple_env(name: str) -> tuple[float, ...]:
     try:
         values = tuple(float(part) for part in _required(name).split(","))
@@ -182,6 +190,8 @@ class Settings:
     max_sitemap_documents: int
     search_profiles: dict[str, SearchProfileDefaults]
     url_safety_policy: UrlSafetyPolicy
+    mcp_allowed_hosts: tuple[str, ...]
+    mcp_allowed_origins: tuple[str, ...]
 
     def _validate_crawler_identity(self) -> None:
         if not 1 <= self.crawl_concurrency <= MAX_CRAWL_CONCURRENCY:
@@ -307,12 +317,21 @@ class Settings:
         ):
             raise RuntimeError("DISCOVERY_REST_S must contain only numbers > 0")
 
+    def _validate_mcp_transport(self) -> None:
+        for name, values in (
+            ("MCP_ALLOWED_HOSTS", self.mcp_allowed_hosts),
+            ("MCP_ALLOWED_ORIGINS", self.mcp_allowed_origins),
+        ):
+            if not values or any(not value.strip() for value in values):
+                raise RuntimeError(f"{name} must contain at least one non-empty value")
+
     def __post_init__(self) -> None:
         self._validate_crawler_identity()
         self._validate_service_limits()
         self._validate_resource_policy()
         self._validate_site_limits()
         self._validate_discovery()
+        self._validate_mcp_transport()
 
 
 def _load_search_profiles() -> dict[str, SearchProfileDefaults]:
@@ -403,4 +422,6 @@ def load_settings() -> Settings:
         max_sitemap_documents=_int_env("MAX_SITEMAP_DOCUMENTS"),
         search_profiles=_load_search_profiles(),
         url_safety_policy=_load_url_safety_policy(),
+        mcp_allowed_hosts=_required_csv_env("MCP_ALLOWED_HOSTS"),
+        mcp_allowed_origins=_required_csv_env("MCP_ALLOWED_ORIGINS"),
     )

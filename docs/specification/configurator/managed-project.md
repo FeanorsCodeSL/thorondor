@@ -55,7 +55,6 @@ A deployment of the project then waits until `GET /health` answers `200` with `s
 ## Limits
 
 - The folder that `THORONDOR_HOME` names may already hold other files. The command adds only missing packaged files, records only files it created in `.thorondor-managed`, and `thorondor uninstall` deletes only those manifest-recorded files while preserving pre-existing and unrelated files.
-- The packaged `docker-compose.yml` does not pass `MCP_ALLOWED_HOSTS` and `MCP_ALLOWED_ORIGINS` to the orchestrator. A value in the `.env` of a managed project has no effect, and the orchestrator applies its defaults.
 
 ## Decision
 

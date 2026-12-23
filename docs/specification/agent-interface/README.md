@@ -55,7 +55,7 @@ A change to a route or a tool updates the field table, the error table and the `
 | [Stdio routes](stdio-routes.md) | `thorondor_cli/mcp_proxy.py`, `orchestrator/mcp_server.py` | `thorondor_cli/tests/test_mcp_proxy.py`, `thorondor_cli/tests/test_mcp_proxy_wire.py`, `orchestrator/tests/test_mcp_stdio.py` |
 | [Request limits](request-limits.md) | `orchestrator/resource_policy.py`, `orchestrator/app.py` | `orchestrator/tests/test_resource_policy.py`, `orchestrator/tests/test_admission_wait.py`, `orchestrator/tests/test_app_rest.py` |
 | [Health](health.md) | `orchestrator/app.py`, `semantic-chunking-service/chunking/app.py` | `orchestrator/tests/test_app_rest.py` |
-| [Access](access.md) | `orchestrator/mcp_server.py`, `docker-compose.yml` | `orchestrator/tests/test_mcp.py` |
+| [Access](access.md) | `orchestrator/app.py`, `orchestrator/mcp_server.py`, `orchestrator/settings.py`, `docker-compose.yml`, `thorondor_cli/assets/docker-compose.yml` | `orchestrator/tests/test_mcp.py`, `orchestrator/tests/test_settings.py` |
 | [Untrusted content](untrusted-content.md) | `orchestrator/models.py` | `orchestrator/tests/test_models.py` |
 | [Logging and request IDs](logging-and-request-ids.md) | `orchestrator/observability.py`, `orchestrator/pipeline.py`, `orchestrator/discovery_stage.py` | `orchestrator/tests/test_observability.py`, `orchestrator/tests/test_app_rest.py`, `orchestrator/tests/test_discovery_stage.py` |
 | [MCP conformance](mcp-conformance.md) | `scripts/mcp_conformance_profile.py`, `tools/mcp-conformance/` | `orchestrator/tests/test_mcp_conformance_profile.py` |

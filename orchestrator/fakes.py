@@ -501,6 +501,20 @@ def deps(**overrides: Any) -> PipelineDeps:
         "max_sitemap_bytes": 262144,
         "max_sitemap_entries": 500,
         "max_sitemap_documents": 16,
+        "mcp_allowed_hosts": (
+            "127.0.0.1:*",
+            "localhost:*",
+            "[::1]:*",
+            "thorondor:*",
+            "orchestrator:*",
+        ),
+        "mcp_allowed_origins": (
+            "http://127.0.0.1:*",
+            "http://localhost:*",
+            "http://[::1]:*",
+            "http://thorondor:*",
+            "http://orchestrator:*",
+        ),
     }
     values.update(overrides)
     return PipelineDeps(**values)

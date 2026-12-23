@@ -9,10 +9,11 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from mcp_types import HEADER_MISMATCH
 from pydantic import BaseModel
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from . import resource_policy as resource_policy_module
 from .fetch_pipeline import run_fetch
-from .mcp_server import mcp, mcp_http_app
+from .mcp_server import build_mcp_http_app, mcp
 from .models import (
     CrawlRequest,
     CrawlResponse,
@@ -36,17 +37,37 @@ RuntimeAdmission = resource_policy_module.RuntimeAdmission
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-    get_deps()
+    global _mcp_http_app
+    runtime_deps = get_deps()
     try:
+        _mcp_http_app = build_mcp_http_app(
+            runtime_deps.mcp_allowed_hosts,
+            runtime_deps.mcp_allowed_origins,
+        )
         async with mcp.session_manager.run():
             yield
     finally:
+        _mcp_http_app = None
         await close_runtime_clients()
 
 
 app = FastAPI(title="thorondor", lifespan=lifespan, redirect_slashes=False)
 deps: PipelineDeps | None = None
 settings: Settings | None = None
+_mcp_http_app: ASGIApp | None = None
+
+
+async def _dispatch_mcp_http(scope: Scope, receive: Receive, send: Send) -> None:
+    if _mcp_http_app is None:
+        if scope["type"] != "http":
+            raise RuntimeError("MCP HTTP transport is not running")
+        response = JSONResponse(
+            status_code=503,
+            content={"detail": {"reason": "mcp_not_ready"}},
+        )
+        await response(scope, receive, send)
+        return
+    await _mcp_http_app(scope, receive, send)
 
 
 def _normalize_mcp_request(request: Request) -> bool:
@@ -197,11 +218,10 @@ async def _wait_for_disconnect(request: Request) -> None:
         await asyncio.sleep(0.05)
 
 
-async def _run_http_operation[ResponseT: BaseModel](
+async def _run_http_operation(
     request: Request,
-    operation: Coroutine[Any, Any, ResponseT],
-    response_type: type[ResponseT],
-) -> ResponseT:
+    operation: Coroutine[Any, Any, BaseModel],
+) -> Response:
     task = asyncio.create_task(operation)
     disconnect = asyncio.create_task(_wait_for_disconnect(request))
     try:
@@ -237,23 +257,23 @@ async def _run_http_operation[ResponseT: BaseModel](
         disconnect.cancel()
         with suppress(asyncio.CancelledError):
             await disconnect
+    encoded = response.model_dump_json().encode("utf-8")
     max_response_bytes = get_deps().resource_policy.max_response_body_bytes
-    if len(response.model_dump_json().encode("utf-8")) > max_response_bytes:
+    if len(encoded) > max_response_bytes:
         raise HTTPException(
             status_code=500,
             detail={"reason": "response_body_too_large"},
         )
-    return response_type.model_validate(response)
+    return Response(content=encoded, media_type="application/json")
 
 
-@app.post("/v1/search", responses=SEARCH_ERROR_RESPONSES)
-@app.post("/search", responses=SEARCH_ERROR_RESPONSES)
-async def search(req: SearchRequest, request: Request) -> SearchResponse:
+@app.post("/v1/search", response_model=SearchResponse, responses=SEARCH_ERROR_RESPONSES)
+@app.post("/search", response_model=SearchResponse, responses=SEARCH_ERROR_RESPONSES)
+async def search(req: SearchRequest, request: Request) -> Response:
     try:
         return await _run_http_operation(
             request,
             run_search(req, get_deps()),
-            SearchResponse,
         )
     except SearchDependencyUnavailable as exc:
         raise HTTPException(
@@ -262,30 +282,27 @@ async def search(req: SearchRequest, request: Request) -> SearchResponse:
         ) from exc
 
 
-@app.post("/v1/fetch", responses=TRANSPORT_ERROR_RESPONSES)
-async def fetch(req: FetchRequest, request: Request) -> FetchResponse:
+@app.post("/v1/fetch", response_model=FetchResponse, responses=TRANSPORT_ERROR_RESPONSES)
+async def fetch(req: FetchRequest, request: Request) -> Response:
     return await _run_http_operation(
         request,
         run_fetch(req, get_deps()),
-        FetchResponse,
     )
 
 
-@app.post("/v1/map", responses=TRANSPORT_ERROR_RESPONSES)
-async def map_site(req: MapRequest, request: Request) -> MapResponse:
+@app.post("/v1/map", response_model=MapResponse, responses=TRANSPORT_ERROR_RESPONSES)
+async def map_site(req: MapRequest, request: Request) -> Response:
     return await _run_http_operation(
         request,
         run_map(req, get_deps()),
-        MapResponse,
     )
 
 
-@app.post("/v1/crawl", responses=TRANSPORT_ERROR_RESPONSES)
-async def crawl_site(req: CrawlRequest, request: Request) -> CrawlResponse:
+@app.post("/v1/crawl", response_model=CrawlResponse, responses=TRANSPORT_ERROR_RESPONSES)
+async def crawl_site(req: CrawlRequest, request: Request) -> Response:
     return await _run_http_operation(
         request,
         run_crawl(req, get_deps()),
-        CrawlResponse,
     )
 
 
@@ -293,4 +310,4 @@ async def crawl_site(req: CrawlRequest, request: Request) -> CrawlResponse:
 async def health() -> dict[str, str]:
     return {"status": "ok"}
 
-app.mount("/mcp", mcp_http_app)
+app.mount("/mcp", _dispatch_mcp_http)
