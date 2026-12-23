@@ -146,7 +146,6 @@ class Settings:
     markdown_extractor_favor_recall: bool
     markdown_extractor_include_comments: bool
     markdown_extractor_include_tables: bool
-    markdown_extractor_deduplicate: bool
     max_subqueries: int
     max_request_body_bytes: int
     max_response_body_bytes: int
@@ -442,7 +441,6 @@ def load_settings() -> Settings:
         markdown_extractor_favor_recall=_bool_env("MARKDOWN_EXTRACTOR_FAVOR_RECALL"),
         markdown_extractor_include_comments=_bool_env("MARKDOWN_EXTRACTOR_INCLUDE_COMMENTS"),
         markdown_extractor_include_tables=_bool_env("MARKDOWN_EXTRACTOR_INCLUDE_TABLES"),
-        markdown_extractor_deduplicate=_bool_env("MARKDOWN_EXTRACTOR_DEDUPLICATE"),
         max_subqueries=_int_env("MAX_SUBQUERIES"),
         max_request_body_bytes=_int_env("MAX_REQUEST_BODY_BYTES"),
         max_response_body_bytes=_int_env("MAX_RESPONSE_BODY_BYTES"),

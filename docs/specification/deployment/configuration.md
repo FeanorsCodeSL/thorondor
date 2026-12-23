@@ -87,7 +87,6 @@ The process reads these variables from its environment; the defaults are those o
 | `MARKDOWN_EXTRACTOR_FAVOR_RECALL` | `true` | Trafilatura option `favor_recall` | bool | error |
 | `MARKDOWN_EXTRACTOR_INCLUDE_COMMENTS` | `false` | Trafilatura option `include_comments` | bool | error |
 | `MARKDOWN_EXTRACTOR_INCLUDE_TABLES` | `true` | Trafilatura option `include_tables` | bool | error |
-| `MARKDOWN_EXTRACTOR_DEDUPLICATE` | `true` | Trafilatura option `deduplicate` | bool | error |
 
 ### Crawling
 

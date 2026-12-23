@@ -14,7 +14,7 @@ from urllib.parse import urlsplit, urlunsplit
 from weakref import WeakValueDictionary
 
 CACHE_SCHEMA_VERSION = 1
-CACHE_IDENTITY_VERSION = "thorondor.page-cache.v1"
+CACHE_IDENTITY_VERSION = "thorondor.page-cache.v2"
 logger = logging.getLogger(__name__)
 _DELETE_EXPIRED_CACHE_SQL = "DELETE FROM page_cache WHERE retained_until <= ?"
 _DELETE_CACHE_KEY_SQL = "DELETE FROM page_cache WHERE cache_key = ?"

@@ -5,3 +5,4 @@ idna==3.22
 pydantic==2.14.4
 mcp==2.4.0
 trafilatura==2.4.0
+lxml==6.2.1

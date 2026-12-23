@@ -52,6 +52,7 @@ Numbers `0100` to `0199`.
 - [Off-topic answers are dropped](0143-off-topic-answers-are-dropped.md)
 - [Engines are reached through SearXNG, and one of them also through a browser](0144-engines-are-reached-through-searxng-and-one-also-through-a-browser.md)
 - [The caller names the topic](0145-the-caller-names-the-topic.md)
+- [A page is simplified before its text is extracted](0146-a-page-is-simplified-before-its-text-is-extracted.md)
 
 ## Page fetch
 

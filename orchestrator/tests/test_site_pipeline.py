@@ -929,6 +929,41 @@ def test_discovery_limit_stops_safety_work_for_new_candidates():
     assert links[2] not in safety_calls
 
 
+@pytest.mark.parametrize(
+    "listed",
+    ("http://example.com/docs/listed-{}", "https://example.com/blog/{}", "https://other.test/{}"),
+    ids=("other scheme", "other directory", "other site"),
+)
+def test_addresses_out_of_scope_do_not_take_the_place_of_pages(listed):
+    seed = "https://example.com/docs/start"
+    first, second = "https://example.com/docs/first", "https://example.com/docs/second"
+    entries = "".join(f"<url><loc>{listed.format(number)}</loc></url>" for number in range(40))
+
+    def links(inside, name):
+        outside = [{"href": f"https://elsewhere.test/{name}/{number}"} for number in range(40)]
+        return {"internal": [{"href": inside}], "external": outside}
+
+    deps, _extractor = _site_deps(
+        {
+            seed: _content(seed, body="# Start", links=links(first, "a")),
+            first: _content(first, body="# First", links=links(second, "b")),
+            second: _content(second, body="# Second"),
+            "https://example.com/sitemap.xml": _content(
+                "https://example.com/sitemap.xml", body=f"<urlset>{entries}</urlset>"
+            ),
+        }
+    )
+
+    response = anyio.run(
+        run_map, MapRequest(url=seed, max_pages=5, max_depth=3, max_discovered_urls=10), deps
+    )
+
+    assert [record.url for record in response.urls[:3]] == [seed, first, second]
+    assert [record.states[-1] for record in response.urls] == ["fetched"] * 3 + ["filtered"] * 7
+    assert response.stats.discovery_limit_omitted == 113
+    assert response.outcome == "limit_reached"
+
+
 def test_site_response_envelopes_omit_items_deterministically():
     seed = "https://example.com/docs/start"
     links = [f"/docs/{index}-" + "x" * 4000 for index in range(12)]

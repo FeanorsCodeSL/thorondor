@@ -47,6 +47,7 @@ These are the direct dependencies at run time. The versions are in `orchestrator
 | MCP Python SDK | [MIT](https://github.com/modelcontextprotocol/python-sdk/blob/main/LICENSE) | Orchestrator, `thorondor` package |
 | idna | [BSD-3-Clause](https://github.com/kjd/idna/blob/master/LICENSE.md) | Orchestrator |
 | Trafilatura | [Apache-2.0](https://github.com/adbar/trafilatura/blob/master/LICENSE) | Orchestrator |
+| lxml | [BSD-3-Clause, with the notices of bundled code](https://github.com/lxml/lxml/blob/master/LICENSES.txt) | Orchestrator |
 | NumPy | [BSD-3-Clause, with the notices of bundled code](https://github.com/numpy/numpy/blob/main/LICENSE.txt) | Chunking service |
 | Textual | [MIT](https://github.com/Textualize/textual/blob/main/LICENSE) | `thorondor` package |
 | Rich | [MIT](https://github.com/Textualize/rich/blob/main/LICENSE) | `thorondor` package |

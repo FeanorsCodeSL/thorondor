@@ -165,7 +165,6 @@ def _markdown_cleaner(settings: Settings) -> MarkdownCleanerImpl:
         favor_recall=settings.markdown_extractor_favor_recall,
         include_comments=settings.markdown_extractor_include_comments,
         include_tables=settings.markdown_extractor_include_tables,
-        deduplicate=settings.markdown_extractor_deduplicate,
     )
 
 

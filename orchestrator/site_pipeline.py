@@ -5,6 +5,7 @@ import time
 from collections import Counter, deque
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
+from functools import partial
 from inspect import isawaitable
 from typing import TYPE_CHECKING, cast
 from urllib.parse import urlsplit
@@ -131,6 +132,7 @@ class _SiteOperation:
         self.sitemap_documents = 0
         self.sitemap_entries = 0
         self.sitemap_truncated = 0
+        self.records_out_of_scope: list[Callable[[], FrontierRecord | None]] = []
         self.page_limit_reached = False
         self.url_records_omitted = 0
         self.results_omitted = 0
@@ -316,26 +318,21 @@ class _SiteOperation:
                 modified_at=modified_at,
                 priority=priority,
             )
+        record_unchecked = partial(
+            self.frontier.discover,
+            normalized,
+            source=source,
+            depth=depth,
+            safe=True,
+            robots_allowed=True,
+            modified_at=modified_at,
+            priority=priority,
+        )
         if self.frontier.policy.rejection_reason(normalized, depth) is not None:
-            return self.frontier.discover(
-                normalized,
-                source=source,
-                depth=depth,
-                safe=True,
-                robots_allowed=True,
-                modified_at=modified_at,
-                priority=priority,
-            )
+            self.records_out_of_scope.append(record_unchecked)
+            return None
         if self.frontier.is_known(normalized) or self.frontier.is_full:
-            return self.frontier.discover(
-                normalized,
-                source=source,
-                depth=depth,
-                safe=True,
-                robots_allowed=True,
-                modified_at=modified_at,
-                priority=priority,
-            )
+            return record_unchecked()
         safe = await self._is_safe(normalized)
         robots_allowed = False
         if safe:
@@ -717,6 +714,8 @@ class _SiteOperation:
             for link in seed.link_targets:
                 await self._admit(link, source="link", depth=1)
         await self._crawl_pages(seed_capabilities)
+        for record in self.records_out_of_scope:
+            record()
         return self._response(self._site_outcome())
 
     def _records(self) -> list[SiteUrlRecord]:

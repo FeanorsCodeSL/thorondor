@@ -628,7 +628,6 @@ def _text_cleaner() -> MarkdownCleanerImpl:
         favor_recall=True,
         include_comments=False,
         include_tables=True,
-        deduplicate=True,
     )
 
 

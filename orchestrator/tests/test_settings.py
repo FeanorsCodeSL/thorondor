@@ -81,7 +81,6 @@ REQUIRED = [
     "MARKDOWN_EXTRACTOR_FAVOR_RECALL",
     "MARKDOWN_EXTRACTOR_INCLUDE_COMMENTS",
     "MARKDOWN_EXTRACTOR_INCLUDE_TABLES",
-    "MARKDOWN_EXTRACTOR_DEDUPLICATE",
     "MAX_SUBQUERIES",
     "MAX_REQUEST_BODY_BYTES",
     "MAX_RESPONSE_BODY_BYTES",
@@ -190,7 +189,6 @@ def set_required_env(monkeypatch):
         "MARKDOWN_EXTRACTOR_FAVOR_RECALL": "true",
         "MARKDOWN_EXTRACTOR_INCLUDE_COMMENTS": "false",
         "MARKDOWN_EXTRACTOR_INCLUDE_TABLES": "true",
-        "MARKDOWN_EXTRACTOR_DEDUPLICATE": "true",
         "MAX_SUBQUERIES": "3",
         "MAX_REQUEST_BODY_BYTES": "32768",
         "MAX_RESPONSE_BODY_BYTES": "2097152",
@@ -311,7 +309,6 @@ def test_domain_blocklist_parses_explicit_configuration(monkeypatch):
     assert settings.markdown_extractor_favor_recall is True
     assert settings.markdown_extractor_include_comments is False
     assert settings.markdown_extractor_include_tables is True
-    assert settings.markdown_extractor_deduplicate is True
     assert settings.max_subqueries == 3
     assert settings.max_request_body_bytes == 32768
     assert settings.max_response_body_bytes == 2097152

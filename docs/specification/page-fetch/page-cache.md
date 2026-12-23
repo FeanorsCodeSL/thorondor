@@ -26,7 +26,7 @@ The [URL check](../url-safety/README.md) runs before every lookup, so a stored p
 
 ## Cache key
 
-`build_cache_key` hashes four things: the URL, the sorted capability list, `browser` or `http` for a request with or without `javascript`, and the name and version of the Markdown cleaner.
+`build_cache_key` hashes four things: the URL, the sorted capability list, `browser` or `http` for a request with or without `javascript`, and the name and version of the Markdown cleaner. `CACHE_IDENTITY_VERSION` in `orchestrator/page_cache.py` is hashed with them. It changes when the same page gives another text with the same cleaner, so that older stored pages are not used any more.
 
 The URL has a lower-case scheme and host, no fragment and no default port. The path, the query, its order and `www` are kept, so `www.example.com` and `example.com` are two pages. Two requests with different capabilities have separate stored pages and separate history. The chunker and the embedding model are not part of the key.
 

@@ -42,7 +42,7 @@ Three rules hold throughout:
 | The result page that the browser opens, and what is read from it | `orchestrator/clients/browser_discovery.py` |
 | When two URLs are the same, or which copy wins | `orchestrator/normalize.py`, `orchestrator/merge.py` |
 | Which URLs are read | `orchestrator/selection.py` |
-| The text that is cited | `orchestrator/markdown_cleaner.py` |
+| The text that is cited | `orchestrator/markdown_cleaner.py`, `orchestrator/page_html.py` |
 | When two pages are the same | `orchestrator/content_dedup.py` |
 | Citation metadata | `orchestrator/evidence_metadata.py` |
 | What the orchestrator accepts from the chunking service | `orchestrator/clients/chunker_client.py` |
@@ -62,7 +62,7 @@ The tests are in `orchestrator/tests/`. They replace every service with a fake f
 | [Discovery and engines](discovery-and-engines.md) | `orchestrator/discovery_stage.py`, `orchestrator/source_schedule.py`, `orchestrator/clients/searxng_client.py`, `orchestrator/merge.py`, `orchestrator/normalize.py`, `searxng/` | `test_discovery_stage.py`, `test_source_schedule.py`, `test_discovery_configuration.py`, `test_searxng_client.py`, `test_merge.py`, `test_upstream_contracts.py` |
 | [Browser backup](browser-backup.md) | `orchestrator/clients/browser_discovery.py`, `orchestrator/discovery_stage.py`, `orchestrator/source_schedule.py` | `test_browser_discovery.py`, `test_browser_backup.py`, `test_discovery_configuration.py` |
 | [URL selection](url-selection.md) | `orchestrator/selection.py` | `test_selection.py`, `test_pipeline.py` |
-| [Cleaning and deduplication](cleaning-and-deduplication.md) | `orchestrator/markdown_cleaner.py`, `orchestrator/content_dedup.py` | `test_markdown_cleaner.py`, `test_content_dedup.py` |
+| [Cleaning and deduplication](cleaning-and-deduplication.md) | `orchestrator/markdown_cleaner.py`, `orchestrator/page_html.py`, `orchestrator/content_dedup.py` | `test_page_text.py`, `test_markdown_cleaner.py`, `test_content_dedup.py` |
 | [Citation metadata](citation-metadata.md) | `orchestrator/evidence_metadata.py` | `test_evidence_metadata.py` |
 | [Passage selection and reranking](passage-selection-and-reranking.md) | `orchestrator/prefilter.py`, `orchestrator/clients/reranker_client.py`, `orchestrator/evidence_quality.py` | `test_prefilter.py`, `test_reranker_client.py`, `test_evidence_quality.py` |
 | [Response assembly](response-assembly.md) | `orchestrator/assembly.py`, `orchestrator/pipeline.py` | `test_assembly.py`, `test_pipeline.py` |
@@ -146,6 +146,7 @@ Search has no entry point of its own; [Agent interface](../agent-interface/READM
 - [Off-topic answers are dropped](../../adr/0143-off-topic-answers-are-dropped.md)
 - [Engines are reached through SearXNG, and one of them also through a browser](../../adr/0144-engines-are-reached-through-searxng-and-one-also-through-a-browser.md)
 - [The caller names the topic](../../adr/0145-the-caller-names-the-topic.md)
+- [A page is simplified before its text is extracted](../../adr/0146-a-page-is-simplified-before-its-text-is-extracted.md)
 
 ## Topics
 

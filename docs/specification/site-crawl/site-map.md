@@ -10,9 +10,10 @@ The traversal that a map and a crawl share, the URL records it returns and its o
 3. The [robots policy](robots-policy.md) of the effective origin is read, and the effective URL passes the same admission as every other URL. If it is not admitted, the operation ends as `robots_refused` or `no_admitted_urls`.
 4. Unless `sitemap` is `skip`, the [sitemaps](sitemaps.md) are read and their URLs admitted at depth 0.
 5. With `include_search`, one search for `site:<host>` asks the free general sources, as step 1 of [discovery](../search/discovery-and-engines.md#flow) does, within `DISCOVERY_TIMEOUT_S` and without the off-topic check. Its URLs are admitted at depth 0.
-6. Unless `sitemap` is `only`, the links of the seed page are admitted at depth 1: first all links that Crawl4AI reports as internal, then the external ones, so links to other sites do not use up `max_discovered_urls`.
+6. Unless `sitemap` is `only`, the links of the seed page are admitted at depth 1: first all links that Crawl4AI reports as internal, then the external ones.
 7. Admitted URLs are fetched one at a time, in the order in which they were admitted. Unless `sitemap` is `only`, the links of each fetched page are admitted in the same way one level deeper, up to `max_depth`.
 8. The traversal ends when the queue is empty or `max_pages` pages have been attempted.
+9. The URLs from steps 4 to 7 that the [crawl scope](crawl-scope.md) refuses, such as links to other sites, get their records now, in the order in which they were found. So they never take the place of a page of the site in `max_discovered_urls`.
 
 A map fetches pages for the same reason a crawl does, to find their links, and returns no page content.
 

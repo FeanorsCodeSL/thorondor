@@ -13,7 +13,7 @@ from orchestrator.tests.crawl4ai_stub import (
     page_answer,
     stubbed_extractor,
 )
-from orchestrator.types import FetchIdentity, FetchOptions
+from orchestrator.types import FetchIdentity, FetchOptions, Page
 
 URL = "https://a.test/guide"
 REQUESTED_PAGE = FetchOptions(identity=FetchIdentity.REQUESTED_PAGE)
@@ -62,7 +62,6 @@ def _cleaned_markdown(page):
         favor_recall=True,
         include_comments=False,
         include_tables=True,
-        deduplicate=True,
     )
     return cleaner.clean(page).page.markdown
 
@@ -109,6 +108,117 @@ def test_page_of_scripts_alone_is_an_empty_shell():
     )
 
     assert _fetched(answer).code == FetchOutcomeCode.EMPTY_SHELL
+
+
+RIVER = "<p>" + "The river authority counted every boat between spring and autumn. " * 12 + "</p>"
+
+
+def _markdown_of(body, crawled="Text of the crawler."):
+    page = Page(URL, "Locks", crawled, html=f"<html><body>{body}</body></html>")
+    return _cleaned_markdown(page)
+
+
+def test_a_page_keeps_its_text_however_often_it_is_read():
+    page = _fetched(_article_answer()).page
+
+    readings = {_cleaned_markdown(page) for _ in range(8)}
+
+    assert len(readings) == 1
+    assert LONG_PARAGRAPH in readings.pop()
+
+
+@pytest.mark.parametrize("following", ("", RIVER))
+def test_a_notice_for_browsers_without_scripts_is_no_text_of_the_page(following):
+    notice = "<noscript><h1>JavaScript is disabled</h1><p>Turn it on and reload.</p></noscript>"
+
+    assert "JavaScript" not in _markdown_of(f"{notice}{following}", crawled="")
+
+
+CODE = "async def main():\n    await asyncio.sleep(1)\n    print('world')"
+ROWS = CODE.split("\n")
+
+
+@pytest.mark.parametrize(
+    "block",
+    (
+        f'<figure class="code-block"><pre><code>{CODE}</code></pre></figure>',
+        f'<div class="code-toolbar"><pre>{CODE}</pre><div class="toolbar">Bash</div></div>',
+        f"<pre><nav><button>Copy</button></nav><button>Run</button><code>{CODE}</code></pre>",
+        "<pre><code>" + "".join(f"<div><span>{row}</span></div>" for row in ROWS) + "</code></pre>",
+        "<pre>"
+        + "".join(
+            f'<div><div aria-hidden="true">{number}</div><div>{row}</div></div>'
+            for number, row in enumerate(ROWS, 1)
+        )
+        + "</pre>",
+        "<pre>" + "<br>".join(ROWS) + "</pre>",
+        "<pre>" + "\n".join(f"<b>{row[:9]}</b><i>{row[9:]}</i>" for row in ROWS) + "</pre>",
+    ),
+    ids=("figure", "toolbar", "buttons", "rows", "numbered rows", "line breaks", "colors"),
+)
+def test_code_arrives_line_by_line_whatever_surrounds_it(block):
+    markdown = _markdown_of(f"<article>{RIVER}{block}{RIVER}</article>")
+
+    assert f"```\n{CODE}\n" in markdown
+    for control in ("Copy", "Run", "Bash", "1a"):
+        assert control not in markdown
+
+
+@pytest.mark.parametrize(
+    "block",
+    (
+        '<pre><code class="hljs language-python">x = 1\ny = 2</code></pre>',
+        '<pre data-language="python"><code>x = 1\ny = 2</code></pre>',
+    ),
+)
+def test_code_keeps_the_name_of_its_language(block):
+    assert "```python\nx = 1\ny = 2\n" in _markdown_of(f"<article>{RIVER}{block}{RIVER}</article>")
+
+
+def test_a_table_with_code_stays_a_table():
+    table = "<table><tr><th>Name</th><th>Command</th></tr><tr><td>Go</td><td><pre>run it</pre></td></tr></table>"
+
+    assert "| Go | `run it` |" in _markdown_of(f"<article>{RIVER}{table}{RIVER}</article>")
+
+
+def _paragraphs(subject, count):
+    return "".join(
+        f"<p>{subject} number {number} passed the lock in the morning, and the river authority "
+        "wrote its length, its cargo and its harbour into the book.</p>"
+        for number in range(count)
+    )
+
+
+def test_a_small_part_with_a_telling_name_does_not_replace_the_page():
+    chapters = [
+        f"<div id='chapter-{number}'><h2>Chapter {number}</h2>{_paragraphs(f'Boat {number}', 14)}</div>"
+        for number in range(9)
+    ]
+    named = f"<div id='content'><h2>Content</h2>{_paragraphs('Barge', 22)}</div>"
+
+    markdown = _markdown_of("".join([*chapters[:4], named, *chapters[4:]]))
+
+    for sentence in ("## Chapter 0", "Barge number 21 passed", "## Chapter 8", "Boat 8 number 13 passed"):
+        assert sentence in markdown
+
+
+def test_reader_comments_do_not_make_the_article_look_incomplete():
+    article = f"<article><h1>Locks</h1>{_paragraphs('Boat', 25)}</article>"
+    comments = f"<div class='comments'>{_paragraphs('Reader', 200)}</div>"
+
+    markdown = _markdown_of(f"{article}{comments}")
+
+    assert "Boat number 24 passed" in markdown
+    assert "Reader number" not in markdown
+
+
+def test_a_page_of_links_keeps_the_text_that_was_found_first():
+    links = "".join(f"<li><a href='/{n}'>Another story about river number {n}</a></li>" for n in range(90))
+
+    markdown = _markdown_of(f"<article><h1>Locks</h1>{RIVER}</article><div class='more'><ul>{links}</ul></div>")
+
+    assert "counted every boat" in markdown
+    assert "Another story" not in markdown
 
 
 def _link(url):

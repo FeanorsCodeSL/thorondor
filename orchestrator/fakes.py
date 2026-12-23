@@ -3,6 +3,8 @@ import asyncio
 from collections.abc import Sequence
 from typing import Any
 
+from lxml.html import document_fromstring
+
 from .assembly import ResultAssemblerImpl
 from .clients.chunker_client import ChunkerUnavailable
 from .clients.reranker_client import RerankerUnavailable
@@ -43,7 +45,7 @@ FAKE_RERANKER_VERSION = "fake-reranker@1"
 
 
 def _fake_extract(html: str, **_kwargs: object) -> str:
-    return html
+    return str(document_fromstring(html).text_content())
 
 
 async def _async_boundary() -> None:
@@ -499,7 +501,6 @@ def deps(**overrides: Any) -> PipelineDeps:
             favor_recall=True,
             include_comments=False,
             include_tables=True,
-            deduplicate=True,
         ),
         "chunker": FakeChunker(),
         "candidate_prefilter": CandidatePrefilterImpl(),
