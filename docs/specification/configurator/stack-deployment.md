@@ -9,9 +9,8 @@ Every step runs in the project folder and starts with the arguments of the [mode
 
 | Mode | Command |
 |---|---|
-| `bundled-models` | `docker compose --env-file .env -f docker-compose.yml --profile bundled-models` |
 | `llamacpp` | `docker compose --env-file .env --env-file .env.llamacpp -f docker-compose.yml -f docker-compose.llamacpp.yml --profile llamacpp-models` |
-| `byo` | `docker compose --env-file .env -f docker-compose.yml`, and `-f docker-compose.host-endpoints.yml` when the embedding server is outside the stack |
+| `byo` | `docker compose --env-file .env -f docker-compose.yml`, and `-f docker-compose.host-endpoints.yml` when an endpoint resolves to `host.docker.internal` |
 
 The `Validate` screen shows this command without running it.
 

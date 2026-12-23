@@ -1,14 +1,13 @@
 # URL safety
 [System specification](../README.md)
 
-Which addresses Thorondor may contact, how it identifies a URL, and which networks each container joins. Read this page before you change an address rule, a domain rule, a URL key, a Compose network or the egress proxy. Terms are in the [glossary](../../../GLOSSARY.md); the decisions that govern this capability are listed under `Architectural decisions`.
+Which addresses Thorondor may contact, how it identifies a URL, and which networks each container joins. Read this page before you change an address rule, a domain rule, a URL key or a Compose network. Terms are in the [glossary](../../../GLOSSARY.md); the decisions that govern this capability are listed under `Architectural decisions`.
 
 ## What it owns
 
 - The address policy and the domain lists that decide whether a URL is sent to the crawler, and the check of the final URL.
 - The roles of a URL and the deduplication key.
 - The networks of every Compose file, the isolation of the crawler and the script that checks it.
-- The egress proxy in `ssrf-proxy/`.
 
 ## How it behaves
 
@@ -17,21 +16,19 @@ Which addresses Thorondor may contact, how it identifies a URL, and which networ
 - When Crawl4AI reports a final URL that differs from the requested one, the orchestrator applies the same rules to it before it accepts the page as content ([Final-URL check](final-url-check.md)).
 - The same rules apply to the [machine-readable address](../page-fetch/crawl4ai-client.md#machine-readable-addresses) at which some pages are read. When they refuse it, the normal page is read.
 - A URL keeps separate values for what was requested, what was reached and what counts as the same page ([URL identity](url-identity.md)).
-- Crawl4AI shares one internal network with the orchestrator and has a second network of its own for target sites ([Networks](networks.md)). The release guard checks that isolation in the rendered Compose files ([Compose egress check](compose-egress-check.md)).
-- The egress proxy runs in every stack, and no service is configured to use it ([Egress proxy](egress-proxy.md)).
+- Crawl4AI shares one internal network with the orchestrator and has a second network of its own for target sites ([Networks](networks.md)). The release guard checks that isolation and the orchestrator's non-internal network attachment in the rendered Compose files ([Compose egress check](compose-egress-check.md)).
 
 ## Where to change it
 
 | Change | Start in |
 |---|---|
-| An address rule, or the way a host is resolved | `orchestrator/url_safety.py`, and the copy of the rule in `ssrf-proxy/proxy.py` |
+| An address rule, or the way a host is resolved | `orchestrator/url_safety.py` |
 | Where the check runs before a fetch | `build_deps_from_settings` in `orchestrator/pipeline_seams.py`, `orchestrator/fetch_pipeline.py`, `orchestrator/site_pipeline.py` |
 | A domain rule | `domain_lists` in `orchestrator/selection.py`, and `_operator_domain_allows` in `orchestrator/pipeline_seams.py` |
 | The final-URL check | `_has_unsafe_final_url` in `orchestrator/clients/crawl4ai_client.py` |
 | A URL key | `orchestrator/url_identity.py` |
-| A network or a network member | `docker-compose.yml`, `thorondor_cli/assets/docker-compose.yml` and `docker-compose.production.yml` together |
+| A network or a network member | `docker-compose.yml`, `thorondor_cli/assets/docker-compose.yml`, `docker-compose.llamacpp.yml` and `docker-compose.production.yml` together |
 | A rule of the Compose egress check | `scripts/check_compose_egress.py` |
-| The egress proxy | `ssrf-proxy/proxy.py` |
 | A default or the validation of a variable | [Deployment](../deployment/README.md) |
 
 ## Source and verification
@@ -42,9 +39,8 @@ Which addresses Thorondor may contact, how it identifies a URL, and which networ
 | [Domain lists](domain-lists.md) | `orchestrator/pipeline_seams.py`, `orchestrator/selection.py` | `orchestrator/tests/test_pipeline.py`, `orchestrator/tests/test_selection.py`, `orchestrator/tests/test_settings.py` |
 | [Final-URL check](final-url-check.md) | `orchestrator/clients/crawl4ai_client.py`, `orchestrator/site_pipeline.py`, `orchestrator/fetch_pipeline.py` | `orchestrator/tests/test_crawl4ai_client.py`, `orchestrator/tests/test_site_pipeline.py` |
 | [URL identity](url-identity.md) | `orchestrator/url_identity.py` | `orchestrator/tests/test_url_identity.py`, `orchestrator/tests/test_crawl_policy.py` |
-| [Networks](networks.md) | `docker-compose.yml`, `thorondor_cli/assets/docker-compose.yml`, `docker-compose.production.yml` | The release guard, and the Compose renders of the [Gate 1 commands](../../agents/verify.md#gate-1-deterministic-checks-reference) |
+| [Networks](networks.md) | `docker-compose.yml`, `thorondor_cli/assets/docker-compose.yml`, `docker-compose.llamacpp.yml`, `docker-compose.production.yml` | The release guard, and the Compose renders of the [Gate 1 commands](../../agents/verify.md#gate-1-deterministic-checks-reference) |
 | [Compose egress check](compose-egress-check.md) | `scripts/check_compose_egress.py` | `orchestrator/tests/test_compose_egress.py` |
-| [Egress proxy](egress-proxy.md) | `ssrf-proxy/proxy.py` | `orchestrator/tests/test_ssrf_proxy.py` |
 
 ## Outcomes to preserve
 
@@ -65,18 +61,16 @@ Which addresses Thorondor may contact, how it identifies a URL, and which networ
 | Only the orchestrator shares the crawler's control network | `bash scripts/check-release-guard.sh` | `test_requires_isolated_internal_control_network` in `orchestrator/tests/test_compose_egress.py` |
 | No other service joins the crawler's egress network | `bash scripts/check-release-guard.sh` | `test_requires_dedicated_egress_network` in `orchestrator/tests/test_compose_egress.py` |
 | The crawler's egress network has the highest gateway priority | `bash scripts/check-release-guard.sh` | `test_requires_egress_as_default_gateway` in `orchestrator/tests/test_compose_egress.py` |
+| The control peer joins at least one network not declared `internal: true` so DNS resolution can run | `bash scripts/check-release-guard.sh` | `test_requires_control_peer_to_join_non_internal_network` in `orchestrator/tests/test_compose_egress.py` |
 | `www` and apex hosts have different deduplication keys | Run the test | `test_www_and_apex_hosts_have_distinct_dedup_keys` in `orchestrator/tests/test_url_identity.py` |
-| The egress proxy refuses a host when one of its DNS answers is blocked | Run the test | `test_proxy_rejects_any_unsafe_dns_answer` in `orchestrator/tests/test_ssrf_proxy.py` |
 
 ## Surface
 
-The REST routes and MCP tools whose URLs this capability checks are listed in the [Agent interface](../agent-interface/README.md). The capability has these entry points of its own:
+The REST routes and MCP tools whose URLs this capability checks are listed in the [Agent interface](../agent-interface/README.md). The capability has this entry point of its own:
 
 | Entry point | Authorization | Side effects | Response |
 |---|---|---|---|
 | `python scripts/check_compose_egress.py`, with a rendered Compose configuration on standard input | Local command | None | Exit code `0`, or `1` with one error per line on standard error |
-| Egress proxy, `CONNECT <host>:<port>` on `PROXY_PORT` | None; no Compose file publishes the port | A DNS lookup and a TCP connection to the target; a warning in the log when the target is refused | `200 Connection Established`, `400`, `403`, or a closed connection |
-| Egress proxy, a plain HTTP request on `PROXY_PORT` | None; no Compose file publishes the port | A DNS lookup and a TCP connection to the target; a warning in the log when the target is refused | The response of the target, `400`, `403`, or a closed connection |
 
 ## Architectural decisions
 
@@ -97,7 +91,6 @@ The REST routes and MCP tools whose URLs this capability checks are listed in th
 - [Set the gateway priority on the crawler's egress network](../../adr/0514-set-the-gateway-priority-on-the-crawler-egress-network.md)
 - [Separate provider egress from crawler egress](../../adr/0515-separate-provider-egress-from-crawler-egress.md)
 - [Attach the orchestrator to the egress network](../../adr/0516-attach-the-orchestrator-to-the-egress-network.md)
-- [Keep the egress proxy in every stack](../../adr/0517-keep-the-egress-proxy-in-every-stack.md)
 - [Run Crawl4AI with the upstream hardening and probe its `/health`](../../adr/0518-run-crawl4ai-with-the-upstream-hardening.md)
 - [DNS lookups have an explicit timeout on a dedicated worker pool](../../adr/0519-dns-lookups-have-an-explicit-timeout.md)
 
@@ -109,4 +102,3 @@ The REST routes and MCP tools whose URLs this capability checks are listed in th
 - [URL identity](url-identity.md): the roles of a URL, the deduplication key and the capability that uses each key.
 - [Networks](networks.md): the networks of every Compose file and the isolation of the crawler.
 - [Compose egress check](compose-egress-check.md): the rules that the release guard applies to the crawler's networks and container.
-- [Egress proxy](egress-proxy.md): what the proxy in `ssrf-proxy/` does and where it runs.

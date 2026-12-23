@@ -1,6 +1,12 @@
+import copy
+from pathlib import Path
+
 import pytest
 
 from scripts.check_compose_egress import validate
+from scripts.check_compose_parity import load_compose_file, validate_files, validate_parity
+
+ROOT = Path(__file__).resolve().parents[2]
 
 
 def _config() -> dict:
@@ -12,7 +18,7 @@ def _config() -> dict:
             "provider-egress": {},
         },
         "services": {
-            "orchestrator": {"networks": ["internal", "crawl-control"]},
+            "orchestrator": {"networks": ["internal", "provider-egress", "crawl-control"]},
             "crawl4ai": {
                 "image": "unclecode/crawl4ai@sha256:abc123",
                 "networks": {
@@ -184,3 +190,121 @@ def test_requires_passive_local_searxng_healthcheck():
     ]
 
     assert _validate(config) == ["searxng healthcheck must probe only local /healthz"]
+
+
+def test_requires_control_peer_to_join_non_internal_network():
+    config = _config()
+    config["services"]["orchestrator"]["networks"] = ["internal", "crawl-control"]
+
+    assert _validate(config) == [
+        "orchestrator must join at least one network not declared internal for DNS resolution"
+    ]
+
+
+def test_accepts_production_control_peer_on_external_app_network():
+    config = _config()
+    config["networks"]["app-network"] = {"external": True}
+    config["services"]["thorondor"] = {
+        "networks": ["internal", "crawl-control", "app-network"],
+    }
+    del config["services"]["orchestrator"]
+
+    assert validate(config, "crawl4ai", "thorondor", ["searxng"]) == []
+
+
+def test_checkout_and_packaged_compose_files_have_structural_parity():
+    assert validate_files() == []
+
+
+def _parity_pair() -> tuple[dict, dict]:
+    return (
+        load_compose_file(ROOT / "docker-compose.yml"),
+        load_compose_file(ROOT / "thorondor_cli" / "assets" / "docker-compose.yml"),
+    )
+
+
+def test_compose_parity_rejects_environment_drift():
+    checkout, packaged = _parity_pair()
+    packaged["services"]["orchestrator"]["environment"]["LOG_LEVEL"] = "DEBUG"
+    del packaged["services"]["orchestrator"]["environment"]["DNS_LOOKUP_TIMEOUT_S"]
+
+    errors = validate_parity(checkout, packaged)
+
+    assert any("services.orchestrator.environment.LOG_LEVEL" in item for item in errors)
+    assert any("services.orchestrator.environment.DNS_LOOKUP_TIMEOUT_S" in item for item in errors)
+
+
+def test_compose_parity_rejects_network_drift():
+    checkout, packaged = _parity_pair()
+    packaged["services"]["crawl4ai"]["networks"]["crawl-egress"] = {"gw_priority": 2}
+    packaged["networks"]["internal"] = {"internal": False}
+
+    errors = validate_parity(checkout, packaged)
+
+    assert any("services.crawl4ai.networks.crawl-egress" in item for item in errors)
+    assert any("networks.internal" in item for item in errors)
+
+
+def test_compose_parity_rejects_volume_drift():
+    checkout, packaged = _parity_pair()
+    packaged["services"]["orchestrator"]["volumes"] = ["other-volume:/var/lib/thorondor"]
+    packaged["services"]["searxng"]["volumes"].append("/tmp:/extra:ro")
+
+    errors = validate_parity(checkout, packaged)
+
+    assert any("services.orchestrator.volumes" in item for item in errors)
+    assert any("services.searxng.volumes" in item for item in errors)
+
+
+def test_compose_parity_rejects_healthcheck_drift():
+    checkout, packaged = _parity_pair()
+    packaged["services"]["searxng"]["healthcheck"]["retries"] = 9
+
+    errors = validate_parity(checkout, packaged)
+
+    assert any("services.searxng.healthcheck.retries" in item for item in errors)
+
+
+def test_compose_parity_rejects_dependency_drift():
+    checkout, packaged = _parity_pair()
+    del packaged["services"]["orchestrator"]["depends_on"]["crawl4ai"]
+
+    errors = validate_parity(checkout, packaged)
+
+    assert any("services.orchestrator.depends_on.crawl4ai" in item for item in errors)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("user", "root"),
+        ("read_only", False),
+        ("cap_drop", []),
+        ("cap_add", ["NET_ADMIN"]),
+        ("privileged", True),
+        ("security_opt", []),
+        ("mem_limit", "4g"),
+        ("pids_limit", 1024),
+        ("tmpfs", ["/tmp"]),
+    ],
+)
+def test_compose_parity_rejects_privilege_and_hardening_drift(field, value):
+    checkout, packaged = _parity_pair()
+    packaged["services"]["crawl4ai"][field] = copy.deepcopy(value)
+
+    errors = validate_parity(checkout, packaged)
+
+    assert any(f"services.crawl4ai.{field}" in item for item in errors)
+
+
+def test_compose_parity_enforces_allowlist_rules():
+    checkout, packaged = _parity_pair()
+    packaged["services"]["orchestrator"]["build"] = {"context": ".", "dockerfile": "orchestrator/Dockerfile"}
+    checkout["services"]["crawl4ai"]["image"] = "unclecode/crawl4ai:0.9.6"
+    packaged["services"]["extra"] = {"image": "busybox@sha256:" + "0" * 64}
+
+    errors = validate_parity(checkout, packaged)
+
+    assert any("must not declare build" in item for item in errors)
+    assert any("digest-pinned" in item for item in errors)
+    assert any("services.extra" in item for item in errors)

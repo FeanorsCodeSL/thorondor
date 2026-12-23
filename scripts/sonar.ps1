@@ -73,7 +73,7 @@ if (-not $SkipTests) {
     }
 
     & $python -m coverage run `
-        --source=orchestrator,ssrf-proxy `
+        --source=orchestrator `
         -m pytest orchestrator\tests -v -p no:cacheprovider
     if ($LASTEXITCODE -ne 0) {
         exit $LASTEXITCODE

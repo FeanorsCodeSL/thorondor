@@ -45,7 +45,7 @@ jobs:
       - name: Check release guard
         run: bash scripts/check-release-guard.sh
       - name: Compile Python sources
-        run: python -m compileall orchestrator ssrf-proxy thorondor_cli -q
+        run: python -m compileall orchestrator thorondor_cli -q
       - name: Run offline tests
         run: python -m pytest orchestrator/tests thorondor_cli/tests -v
       - name: Validate production Compose config
@@ -66,9 +66,6 @@ jobs:
           - name: thorondor-orchestrator
             context: .
             dockerfile: orchestrator/Dockerfile
-          - name: thorondor-egress-proxy
-            context: ssrf-proxy
-            dockerfile: ssrf-proxy/Dockerfile
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: docker/setup-qemu-action@v4.4.0

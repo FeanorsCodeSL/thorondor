@@ -8,19 +8,18 @@ The tables name no versions; the text above each one says which files hold them.
 
 ## Images
 
-The image references are in `docker-compose.yml`, `.env.example`, `.env.llamacpp.example`, `.env.production.example` and the two Dockerfiles. [Upstream components](docs/specification/deployment/upstream-components.md) lists each pinned image with its version, its platforms and the license of that version.
+The image references are in `docker-compose.yml`, `.env.example`, `.env.llamacpp.example`, `.env.production.example` and `orchestrator/Dockerfile`. [Upstream components](docs/specification/deployment/upstream-components.md) lists each pinned image with its version, its platforms and the license of that version.
 
 | Component | License | Origin |
 |---|---|---|
 | SearXNG | AGPL-3.0-or-later | https://github.com/searxng/searxng |
 | Crawl4AI | Apache-2.0, with an attribution requirement | https://github.com/unclecode/crawl4ai |
-| Hugging Face Text Embeddings Inference | Apache-2.0 | https://github.com/huggingface/text-embeddings-inference |
 | llama.cpp server | MIT | https://github.com/ggml-org/llama.cpp |
 | Python base image | Python Software Foundation License, and the licenses of the operating system packages in the image | https://hub.docker.com/_/python |
 
 ### SearXNG
 
-SearXNG runs as an unmodified upstream image, configured through `searxng/settings.yml` and `searxng/limiter.toml`. This repository does not build, vendor, patch or distribute it.
+SearXNG runs as an unmodified upstream image, configured through `searxng/settings.yml`. This repository does not build, vendor, patch or distribute it.
 
 The [AGPL-3.0](https://www.gnu.org/licenses/agpl-3.0.html) requires that people who use a modified version over a network can get its complete source. Thorondor modifies nothing, so an operator has to keep the image unmodified. An operator who builds a modified SearXNG image has to follow the terms of the AGPL-3.0.
 
@@ -59,11 +58,9 @@ These are the direct dependencies at run time. The versions are in `orchestrator
 
 ## Models
 
-Model files are not part of this repository, and its license does not cover them. Whoever downloads a model is responsible for following its license. The revisions are in `.env.example` and `thorondor_cli/models.py`, which also holds the checksums of the two GGUF files, and [upstream components](docs/specification/deployment/upstream-components.md#models) lists them with their sizes.
+Model files are not part of this repository, and its license does not cover them. Whoever downloads a model is responsible for following its license. The revisions and checksums of the two GGUF files are in `thorondor_cli/models.py`, and [upstream components](docs/specification/deployment/upstream-components.md#models) lists them with their sizes.
 
 | Model | License | Used by |
 |---|---|---|
-| [`BAAI/bge-m3`](https://huggingface.co/BAAI/bge-m3) | MIT | Text Embeddings Inference |
-| [`BAAI/bge-reranker-v2-m3`](https://huggingface.co/BAAI/bge-reranker-v2-m3) | Apache-2.0 | Text Embeddings Inference |
 | [`gpustack/bge-m3-GGUF`](https://huggingface.co/gpustack/bge-m3-GGUF), made from `BAAI/bge-m3` | MIT | llama.cpp server |
 | [`gpustack/bge-reranker-v2-m3-GGUF`](https://huggingface.co/gpustack/bge-reranker-v2-m3-GGUF), made from `BAAI/bge-reranker-v2-m3` | Apache-2.0 | llama.cpp server |

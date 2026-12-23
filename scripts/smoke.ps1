@@ -1,7 +1,7 @@
 param(
-    [string[]]$ComposeFiles = @("docker-compose.yml"),
-    [string[]]$EnvFiles = @(".env"),
-    [string]$Profile = $(if ($env:PROFILE) { $env:PROFILE } else { "bundled-models" }),
+    [string[]]$ComposeFiles,
+    [string[]]$EnvFiles,
+    [string]$Profile,
     [string]$HealthUrl = $env:HEALTH_URL,
     [string]$SearchUrl = $env:SEARCH_URL,
     [switch]$Investigation
@@ -10,14 +10,46 @@ param(
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
 
-# The bundled embedding/reranker servers are GPU-oriented. CPU alternatives can
-# be substituted through .env for low-volume development.
-
 $Root = Resolve-Path (Join-Path $PSScriptRoot "..")
 Set-Location $Root
 
+if (-not $PSBoundParameters.ContainsKey("Profile")) {
+    if (Test-Path Env:PROFILE) {
+        $Profile = $env:PROFILE
+    }
+    else {
+        $Profile = "llamacpp-models"
+    }
+}
+
+if (-not $PSBoundParameters.ContainsKey("Investigation") -and $env:INVESTIGATION -eq "true") {
+    $Investigation = $true
+}
+
+if (-not $ComposeFiles -or $ComposeFiles.Count -eq 0) {
+    if ($Profile -eq "llamacpp-models") {
+        $ComposeFiles = @("docker-compose.yml", "docker-compose.llamacpp.yml")
+    }
+    else {
+        $ComposeFiles = @("docker-compose.yml")
+    }
+}
+
+if (-not $EnvFiles -or $EnvFiles.Count -eq 0) {
+    if ($Profile -eq "llamacpp-models") {
+        $EnvFiles = @(".env", ".env.llamacpp")
+    }
+    else {
+        $EnvFiles = @(".env")
+    }
+}
+
 if (($EnvFiles -contains ".env") -and -not (Test-Path ".env")) {
     Copy-Item ".env.example" ".env"
+}
+
+if (($EnvFiles -contains ".env.llamacpp") -and -not (Test-Path ".env.llamacpp")) {
+    Copy-Item ".env.llamacpp.example" ".env.llamacpp"
 }
 
 function Read-DotEnv {
@@ -68,15 +100,17 @@ function Join-OrchestratorUrl {
     return "http://${HostName}:${Port}${Path}"
 }
 
-$envValues = Read-DotEnv ".env"
-$orchestratorHost = Get-RequiredDotEnvValue -Values $envValues -Key "ORCHESTRATOR_HOST" -Path ".env"
-$orchestratorPort = Get-RequiredDotEnvValue -Values $envValues -Key "ORCHESTRATOR_PORT" -Path ".env"
+if ([string]::IsNullOrWhiteSpace($HealthUrl) -or [string]::IsNullOrWhiteSpace($SearchUrl)) {
+    $envValues = Read-DotEnv ".env"
+    $orchestratorHost = Get-RequiredDotEnvValue -Values $envValues -Key "ORCHESTRATOR_HOST" -Path ".env"
+    $orchestratorPort = Get-RequiredDotEnvValue -Values $envValues -Key "ORCHESTRATOR_PORT" -Path ".env"
 
-if ([string]::IsNullOrWhiteSpace($HealthUrl)) {
-    $HealthUrl = Join-OrchestratorUrl -HostName $orchestratorHost -Port $orchestratorPort -Path "/health"
-}
-if ([string]::IsNullOrWhiteSpace($SearchUrl)) {
-    $SearchUrl = Join-OrchestratorUrl -HostName $orchestratorHost -Port $orchestratorPort -Path "/search"
+    if ([string]::IsNullOrWhiteSpace($HealthUrl)) {
+        $HealthUrl = Join-OrchestratorUrl -HostName $orchestratorHost -Port $orchestratorPort -Path "/health"
+    }
+    if ([string]::IsNullOrWhiteSpace($SearchUrl)) {
+        $SearchUrl = Join-OrchestratorUrl -HostName $orchestratorHost -Port $orchestratorPort -Path "/v1/search"
+    }
 }
 
 function New-ComposeArgs {
@@ -104,7 +138,11 @@ function New-ComposeArgs {
 $ComposeArgs = New-ComposeArgs -Files $ComposeFiles -EnvFilePaths $EnvFiles -SelectedProfile $Profile
 
 & docker @ComposeArgs up -d
+if ($LASTEXITCODE -ne 0) {
+    throw "docker compose up -d failed with exit code $LASTEXITCODE."
+}
 
+$health = $null
 for ($attempt = 1; $attempt -le 90; $attempt++) {
     try {
         $health = Invoke-RestMethod -Uri $HealthUrl -Method Get
@@ -117,9 +155,14 @@ for ($attempt = 1; $attempt -le 90; $attempt++) {
     }
 
     if ($attempt -eq 90) {
-        Write-Error "Timed out waiting for service health at $HealthUrl"
+        & docker @ComposeArgs ps
+        throw "Timed out waiting for service health at $HealthUrl"
     }
     Start-Sleep -Seconds 2
+}
+
+if ($null -eq $health -or $health.status -ne "ok") {
+    throw "Health check failed at $HealthUrl"
 }
 
 function Invoke-SearchSmoke {
@@ -136,30 +179,32 @@ function Invoke-SearchSmoke {
     Write-Output "RESPONSE_JSON:"
     $response | ConvertTo-Json -Depth 30
 
-    if (-not $response.passages -or $response.passages.Count -eq 0) {
-        Write-Error "Expected non-empty passages"
+    $passages = @($response.passages)
+    if ($passages.Count -eq 0) {
+        throw "Expected non-empty passages"
     }
     if ($null -eq $response.citations) {
-        Write-Error "Expected citations array"
+        throw "Expected citations array"
     }
     if ($response.stats.reranked -ne $true) {
-        Write-Error "Expected stats.reranked=true"
+        throw "Expected stats.reranked=true"
     }
     if ($response.stats.tokens_returned -gt $Body.token_budget) {
-        Write-Error "Token budget exceeded"
+        throw "Token budget exceeded"
     }
-    $searchableText = (($response.passages | ForEach-Object { $_.text }) + ($response.citations | ForEach-Object { "$($_.title) $($_.url)" })) -join "`n"
+    $citations = @($response.citations)
+    $searchableText = (($passages | ForEach-Object { $_.text }) + ($citations | ForEach-Object { "$($_.title) $($_.url)" })) -join "`n"
     foreach ($needle in $ExpectedText) {
         if ($searchableText.IndexOf($needle, [System.StringComparison]::OrdinalIgnoreCase) -lt 0) {
-            Write-Error "Expected response to contain '$needle'"
+            throw "Expected response to contain '$needle'"
         }
     }
-    if ($RequirePrefilter -and $response.stats.chunks_produced -ge 50 -and
+    if ($RequirePrefilter -and $response.stats.chunks_produced -gt 50 -and
         $response.stats.chunks_sent_to_reranker -ge $response.stats.chunks_produced) {
-        Write-Error "Expected prefilter to reduce broad chunk set"
+        throw "Expected prefilter to reduce broad chunk set"
     }
-    if ($Investigation -and (-not $response.stats.url_diagnostics -or $response.stats.url_diagnostics.Count -eq 0)) {
-        Write-Error "Expected URL diagnostics in investigation mode"
+    if ($Investigation -and @($response.stats.url_diagnostics).Count -eq 0) {
+        throw "Expected URL diagnostics in investigation mode"
     }
 }
 

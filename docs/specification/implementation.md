@@ -40,7 +40,6 @@ Source path → owning capability. `KB-MAP` fails when a path that a `source_are
 | `scripts/gen_cluster_semantic_golden.py` | [Chunking](chunking/README.md) |
 | `orchestrator/url_safety.py` | [URL safety](url-safety/README.md) |
 | `orchestrator/url_identity.py` | [URL safety](url-safety/README.md) |
-| `ssrf-proxy` | [URL safety](url-safety/README.md) |
 | `scripts/check_compose_egress.py` | [URL safety](url-safety/README.md) |
 | `orchestrator/app.py` | [Agent interface](agent-interface/README.md) |
 | `orchestrator/mcp_server.py` | [Agent interface](agent-interface/README.md) |
@@ -100,6 +99,7 @@ Source path → owning capability. `KB-MAP` fails when a path that a `source_are
 | `orchestrator/tests` | [Engineering](engineering/README.md) |
 | `scripts/check-release-guard.sh` | [Engineering](engineering/README.md) |
 | `scripts/check-release-guard.ps1` | [Engineering](engineering/README.md) |
+| `scripts/check_compose_parity.py` | [Engineering](engineering/README.md) |
 | `scripts/check_requirement_locks.py` | [Engineering](engineering/README.md) |
 | `scripts/endurance.py` | [Engineering](engineering/README.md) |
 | `scripts/propose_updates.py` | [Engineering](engineering/README.md) |

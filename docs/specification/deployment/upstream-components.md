@@ -18,7 +18,6 @@ An image fact comes from `docker buildx imagetools inspect <image>@<digest>`, wh
 | `SEARXNG_SECRET` and `SEARXNG_BASE_URL` replace `server.secret_key` and `server.base_url` of `settings.yml` | [`searx/settings_defaults.py`](https://github.com/searxng/searxng/blob/3d7dbb6a3d56a70ee3126750a152168a9baca078/searx/settings_defaults.py) |
 | The default `search.formats` is `html` only; a format that is not listed gets `403` | [`searx/settings.yml`](https://github.com/searxng/searxng/blob/3d7dbb6a3d56a70ee3126750a152168a9baca078/searx/settings.yml), [`searx/webapp.py`](https://github.com/searxng/searxng/blob/3d7dbb6a3d56a70ee3126750a152168a9baca078/searx/webapp.py) |
 | `/healthz` returns the constant `OK` | `searx/webapp.py` |
-| The rate limits of `limiter.toml` need `server.limiter` and a Valkey server. `server.limiter` is `false` by default, and no stack of this repository sets it or starts Valkey | [`searx/limiter.py`](https://github.com/searxng/searxng/blob/3d7dbb6a3d56a70ee3126750a152168a9baca078/searx/limiter.py), `searx/settings.yml` |
 | `/search` asks the engines that `engines` names, also those that are `disabled`. It leaves out a name it does not know, and asks all engines of the default category when it knows none | [`searx/webadapter.py`](https://github.com/searxng/searxng/blob/3d7dbb6a3d56a70ee3126750a152168a9baca078/searx/webadapter.py) |
 | `/config` lists every configured engine with `name`, `enabled` and `time_range_support` | `searx/webapp.py` |
 | With `time_range`, an engine without `time_range_support` is skipped and not listed in `unresponsive_engines` | [`searx/search/processors/abstract.py`](https://github.com/searxng/searxng/blob/3d7dbb6a3d56a70ee3126750a152168a9baca078/searx/search/processors/abstract.py) |
@@ -50,18 +49,6 @@ An image fact comes from `docker buildx imagetools inspect <image>@<digest>`, wh
 | A request whose browser configuration names no `user_agent` gets `DEFAULT_USER_AGENT`, which names Chrome 158 on Linux. The browser of the image is Chromium 159.0.8154.6 | [`crawl4ai/user_agent_generator.py`](https://github.com/unclecode/crawl4ai/blob/v0.9.6/crawl4ai/user_agent_generator.py), `crawl4ai/async_configs.py` |
 | A page with a block pattern, almost no text or no content elements gets `success` `false` and an `error_message` that starts with `Blocked by anti-bot protection` | [`crawl4ai/antibot_detector.py`](https://github.com/unclecode/crawl4ai/blob/v0.9.6/crawl4ai/antibot_detector.py) |
 
-## Text Embeddings Inference
-
-`ghcr.io/huggingface/text-embeddings-inference@sha256:67706e8d2162821a8afa0daf33f4118bb0279e61e3650d3d296e5fe71775264c`
-
-| Fact | Source |
-|---|---|
-| Version `1.10.1`, commit `e5bae877d23aa17f2f5d44717efb0a7c72e7de44`, license Apache-2.0 | Image labels, [`LICENSE`](https://github.com/huggingface/text-embeddings-inference/blob/e5bae877d23aa17f2f5d44717efb0a7c72e7de44/LICENSE) |
-| Platform `linux/amd64` only; `NVIDIA_REQUIRE_CUDA` asks for CUDA 12.9 or later | Image index and environment |
-| Listens on port 80 and keeps models in `/data` | [`Dockerfile-cuda`](https://github.com/huggingface/text-embeddings-inference/blob/e5bae877d23aa17f2f5d44717efb0a7c72e7de44/Dockerfile-cuda) |
-| `/rerank` requires `query` and `texts`, and answers with a list of items with `index` and `score` | [`router/src/http/types.rs`](https://github.com/huggingface/text-embeddings-inference/blob/e5bae877d23aa17f2f5d44717efb0a7c72e7de44/router/src/http/types.rs) |
-| `/v1/embeddings` refuses more texts than `--max-client-batch-size`, 32 by default | [`router/src/http/server.rs`](https://github.com/huggingface/text-embeddings-inference/blob/e5bae877d23aa17f2f5d44717efb0a7c72e7de44/router/src/http/server.rs), [`router/src/main.rs`](https://github.com/huggingface/text-embeddings-inference/blob/e5bae877d23aa17f2f5d44717efb0a7c72e7de44/router/src/main.rs) |
-
 ## llama.cpp
 
 `ghcr.io/ggml-org/llama.cpp:server-v1.2.0@sha256:e3f7294ef852457f7eaebcd34bf021e26a5d3433d5f8f01183787debd3e109ca`
@@ -85,8 +72,6 @@ Each row is the pinned revision. The source is the model's page on Hugging Face 
 
 | Model | Revision | License | Weights file |
 |---|---|---|---|
-| [`BAAI/bge-m3`](https://huggingface.co/BAAI/bge-m3) | `5617a9f61b028005a4858fdac845db406aefb181` | MIT | `pytorch_model.bin`, 2.27 GB |
-| [`BAAI/bge-reranker-v2-m3`](https://huggingface.co/BAAI/bge-reranker-v2-m3) | `953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e` | Apache-2.0 | `model.safetensors`, 2.27 GB |
 | [`gpustack/bge-m3-GGUF`](https://huggingface.co/gpustack/bge-m3-GGUF) | `2d48f1737679ad900d5c26c5aad5410e9c70fdca` | MIT | `bge-m3-Q8_0.gguf`, 635 MB |
 | [`gpustack/bge-reranker-v2-m3-GGUF`](https://huggingface.co/gpustack/bge-reranker-v2-m3-GGUF) | `3093af03b1a635e67b084b1d8c03c5f5e020fd05` | Apache-2.0 | `bge-reranker-v2-m3-Q8_0.gguf`, 636 MB |
 

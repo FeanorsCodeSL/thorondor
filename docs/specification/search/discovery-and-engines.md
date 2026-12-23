@@ -10,9 +10,8 @@ SearXNG runs as an unmodified upstream image under the AGPL-3.0 license. Thorond
 | File | Sets |
 |---|---|
 | `searxng/settings.yml` | The engines, the result formats, the language, the contact address, the listen address and port `8080` |
-| `searxng/limiter.toml` | The proxies and address ranges for SearXNG's own limiter; `searxng/settings.yml` sets no `server.limiter` |
 
-`thorondor_cli/assets/searxng/` holds a copy of both files for managed projects. Both release guards fail when a copy differs.
+`thorondor_cli/assets/searxng/settings.yml` holds a copy of `searxng/settings.yml` for managed projects. Both release guards fail when the copy differs.
 
 - `use_default_settings.engines.keep_only` lists the [sources](#sources), `keenable` and `bing`, and leaves out every other engine. An engine that is `disabled` in the stock settings stays so: SearXNG asks it when a request names it.
 - `wikipedia` runs the engine `mediawiki` with `search_type: text`, a full-text search. `language_support: true` belongs to it: SearXNG does not start without that value, because it knows languages for the name `wikipedia`.
@@ -128,7 +127,6 @@ An answer about a single word of the question matches, so it is not off topic.
 - [SearXNG serves its results as JSON](../../adr/0101-searxng-serves-json.md)
 - [API-backed engines are the operator's choice](../../adr/0103-api-backed-engines-are-the-operators-choice.md)
 - [SearXNG requests carry a loopback client address](../../adr/0106-searxng-requests-carry-a-loopback-client-address.md)
-- [The SearXNG limiter passes the container address range](../../adr/0107-the-searxng-limiter-passes-the-container-range.md)
 - [A missing score becomes a rank score](../../adr/0111-a-missing-score-becomes-a-rank-score.md)
 - [The merge keeps the best upstream score](../../adr/0112-the-merge-keeps-the-best-upstream-score.md)
 - [Search asks program interfaces and three engines without a key](../../adr/0141-search-asks-program-interfaces-and-three-engines.md)

@@ -798,7 +798,24 @@ def _template_values() -> dict[str, str]:
 
 
 def test_environment_template_loads_with_the_page_reading_defaults(monkeypatch):
-    for name, value in _template_values().items():
+    template = _template_values()
+    assert len(template) == 99
+    for retired in (
+        "THORONDOR_EGRESS_PROXY_IMAGE",
+        "THORONDOR_TEI_IMAGE",
+        "EMBEDDING_MODEL_REVISION",
+        "RERANKER_MODEL_REVISION",
+        "PROXY_HOST",
+        "PROXY_PORT",
+    ):
+        assert retired not in template
+    assert template["EMBEDDING_ENDPOINT"] == "http://embedding:8080"
+    assert template["EMBEDDING_MODEL"] == "bge-m3"
+    assert template["RERANKER_ENDPOINT"] == "http://reranker:8080"
+    assert template["RERANKER_MODEL"] == "bge-reranker-v2-m3"
+    assert template["RERANKER_PATH"] == "/reranking"
+
+    for name, value in template.items():
         monkeypatch.setenv(name, value)
 
     settings = load_settings()
@@ -808,6 +825,33 @@ def test_environment_template_loads_with_the_page_reading_defaults(monkeypatch):
     assert settings.crawl_concurrency == 12
     assert settings.crawl_per_host_concurrency == 3
     assert settings.crawl_timeout_s == 25
+
+
+@pytest.mark.parametrize("path", COMPOSE_MANIFESTS)
+def test_compose_manifests_retire_egress_proxy_and_bundled_models(path):
+    compose = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+    services = compose["services"]
+
+    assert "egress-proxy" not in services
+    assert "thorondor-egress-proxy" not in services
+    assert "embedding" not in services
+    assert "reranker" not in services
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "docker-compose.llamacpp.yml",
+        "thorondor_cli/assets/docker-compose.llamacpp.yml",
+    ],
+)
+def test_llamacpp_overlay_declares_self_contained_model_services(path):
+    services = yaml.safe_load(Path(path).read_text(encoding="utf-8"))["services"]
+
+    for name in ("embedding", "reranker"):
+        assert services[name]["profiles"] == ["llamacpp-models"]
+        assert services[name]["restart"] == "unless-stopped"
+        assert services[name]["networks"] == ["internal"]
 
 
 def _service_definition(manifest: str, service: str) -> str:

@@ -256,10 +256,6 @@ _Avoid_: outbound-only network, provider egress (the route of the other services
 The outbound route of the services that do not crawl, such as the search engine queries of SearXNG.
 _Avoid_: crawler egress
 
-**Egress proxy**:
-The forward proxy in `ssrf-proxy/`. It runs in every stack, and no service is configured to use it.
-_Avoid_: SSRF proxy, Crawl4AI's own proxy (part of the crawler image)
-
 ### Interfaces
 
 **Tool**:
@@ -268,7 +264,7 @@ _Avoid_: function, command, skill
 
 **Stdio proxy**:
 The program that an agent client starts to use the tools over standard input and output: it passes each tool call to a running Thorondor over REST. It runs as `thorondor-mcp` beside the client, or inside the orchestrator container.
-_Avoid_: egress proxy (the forward proxy in `ssrf-proxy/`), MCP server alone, bridge
+_Avoid_: MCP server alone, bridge
 
 **Request ID**:
 The value that joins the log lines of every service that worked on one request.
@@ -361,7 +357,7 @@ A project folder that the command created, marked as its own and filled with the
 _Avoid_: managed installation, checkout (a copy of the repository)
 
 **Model mode**:
-Where the embedding model and the reranker run: in containers of the stack with Text Embeddings Inference, in containers of the stack with llama.cpp, or on servers a person already runs.
+Where the embedding model and the reranker run: in containers of the stack with llama.cpp, or on servers a person already runs.
 _Avoid_: profile (the Compose profile a mode activates), backend
 
 **Own endpoint**:
@@ -403,7 +399,7 @@ _Avoid_: transport (the protocol term), mode
 ### Deployment
 
 **Base stack**:
-The Compose services that `docker-compose.yml` starts without a profile: the orchestrator, the egress proxy, SearXNG and Crawl4AI.
+The Compose services that `docker-compose.yml` starts without a profile: the orchestrator, SearXNG and Crawl4AI.
 _Avoid_: core stack, default stack (for the services without model servers)
 
 **Model server**:
@@ -411,11 +407,11 @@ The program that answers embedding or rerank requests over HTTP. Thorondor calls
 _Avoid_: provider, inference container (for a server of any origin)
 
 **Bundled model servers**:
-The embedding server and the reranker that a Compose profile starts beside the base stack.
+The embedding server and the reranker that the `llamacpp-models` Compose profile starts beside the base stack.
 _Avoid_: bundled models (for the servers), default models
 
 **llama.cpp overlay**:
-The Compose file that replaces both bundled model servers with llama.cpp servers that read local GGUF files.
+The Compose file that defines the bundled llama.cpp model servers reading local GGUF files.
 _Avoid_: llama.cpp stack, local mode (for the Compose file)
 
 **Production slice**:
@@ -427,8 +423,8 @@ The existing Docker network that the production slice joins and that `THORONDOR_
 _Avoid_: app network (outside the Compose file), internal network (for a network that Compose creates)
 
 **First-party image**:
-The image of the orchestrator or the egress proxy, built from this repository.
-_Avoid_: Thorondor image (without saying which of the two)
+The image of the orchestrator, built from this repository.
+_Avoid_: Thorondor image
 
 **Digest reference**:
 An image name followed by `@sha256:` and a hash. It names one build for good, while a tag can move to another build.

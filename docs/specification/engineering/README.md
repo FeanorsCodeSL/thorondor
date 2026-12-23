@@ -21,7 +21,7 @@ The row "Any change" applies to every change, together with the row of its kind.
 | Your change | Rules to read | Done when |
 |---|---|---|
 | Any change | [Scope of a change](#scope-of-a-change), [Commits and pull requests](#commits-and-pull-requests), [Documentation governance](../../DOCUMENTATION_GOVERNANCE.md) | The documents the [review triggers](../../DOCUMENTATION_GOVERNANCE.md#review-triggers) name are updated and the [Gate 1 commands](../../agents/verify.md#gate-1-deterministic-checks-reference) exit `0` |
-| Python code of a service: `orchestrator/`, `ssrf-proxy/` | The capability that owns the path in the [implementation map](../implementation.md), [Python code](#python-code), [Pipeline seams](#pipeline-seams) | A test fails without the change and passes with it, and the [live check](../../agents/verify.md#fast-per-ticket--per-bug-live-checks) of the behavior gives its expected signal |
+| Python code of the service: `orchestrator/` | The capability that owns the path in the [implementation map](../implementation.md), [Python code](#python-code), [Pipeline seams](#pipeline-seams) | A test fails without the change and passes with it, and the [live check](../../agents/verify.md#fast-per-ticket--per-bug-live-checks) of the behavior gives its expected signal |
 | Code of the configurator: `thorondor_cli/` | [Configurator](../configurator/README.md), [Python code](#python-code) | `python -m pytest thorondor_cli/tests -q` and `python -m ruff check thorondor_cli` exit `0` |
 | A schema or contract of a REST route or an MCP tool | [Agent interface](../agent-interface/README.md), [Contracts](#contracts) | The contract tests of [Contracts](#contracts) pass, with the golden schema updated in the same change when the search response changes |
 | A test, a fixture or a fake | [Tests](#tests) | The test fails when the behavior it names is broken, and the suite passes without a network |
@@ -66,7 +66,7 @@ Run `python -m pytest` from the repository root: some tests open files by a path
 
 | Suite | Covers |
 |---|---|
-| `orchestrator/tests` | The orchestrator (including in-process chunking and its golden files), `ssrf-proxy/proxy.py`, `scripts/check_compose_egress.py` and the MCP conformance profile |
+| `orchestrator/tests` | The orchestrator (including in-process chunking and its golden files), `scripts/check_compose_egress.py`, `scripts/check_compose_parity.py`, deploy/smoke script boundaries (`test_smoke_scripts.py`) and the MCP conformance profile |
 | `thorondor_cli/tests` | The command, the dashboard, `thorondor-mcp`, `scripts/check_requirement_locks.py`, `scripts/propose_updates.py`, `scripts/endurance.py` against a fake MCP command, and two parts that are skipped where no `sh` exists: the job `publish` of `propose-updates`, and `scripts/update-searxng.sh` against a fake Docker command |
 
 - Put a test in the suite of the code it covers, and name it after the condition and the outcome.
@@ -115,7 +115,7 @@ To change one dependency of the orchestrator:
 2. Resolve the complete set again for Python 3.13 on Linux and write it to `orchestrator/requirements.lock` and `orchestrator/requirements-dev.lock`, with `uv pip compile` and the options in `COMPILE_OPTIONS` of `scripts/propose_updates.py`. Keep the runtime packages at the same version in both files. After a change to `pyproject.toml`, run `uv lock`.
 3. Run `python scripts/check_requirement_locks.py`. It accepts only the forms that [Lock check](quality-checks.md#lock-check) lists.
 
-`ssrf-proxy/proxy.py` uses only the standard library and has no requirement files. Decision 0902 in [Architectural decisions](#architectural-decisions) has the reason for the locks.
+Decision 0902 in [Architectural decisions](#architectural-decisions) has the reason for the locks.
 
 ### Files copied into the configurator
 
@@ -125,15 +125,14 @@ The configurator deploys from copies inside its package. Change the source and t
 |---|---|---|
 | `.env.example`, `.env.llamacpp.example`, `.env.production.example` | `env.example`, `env.llamacpp.example`, `env.production.example` in `thorondor_cli/templates/` | The files are identical |
 | `docker-compose.llamacpp.yml` | `thorondor_cli/assets/docker-compose.llamacpp.yml` | The files are identical |
-| `searxng/settings.yml`, `searxng/limiter.toml` | The same names in `thorondor_cli/assets/searxng/` | The files are identical |
-| `docker-compose.yml` | `thorondor_cli/assets/docker-compose.yml` | Nothing. The guard checks only that the copy has no `build:` key and passes the [egress check](quality-checks.md#egress-check) |
+| `searxng/settings.yml` | `thorondor_cli/assets/searxng/settings.yml` | The files are identical |
+| `docker-compose.yml` | `thorondor_cli/assets/docker-compose.yml` | `scripts/check_compose_parity.py` enforces exact structural equality across every service, environment map, network, volume, healthcheck, capability, tmpfs and limit except the three allowlisted fields below; the guard also checks that the copy has no `build:` key and passes the [egress check](quality-checks.md#egress-check) |
 
-The two base Compose files differ in two ways:
+The two base Compose files differ in exactly three allowlisted fields:
 
-- The copy takes every image from a `THORONDOR_*_IMAGE` variable, where the source builds the first-party images, takes only SearXNG from its variable and pins the others.
-- The copy mounts the SearXNG configuration read-only from the folder that `THORONDOR_SEARXNG_CONFIG_DIR` names.
-
-Compare the two files by hand after a change to either: `git diff --no-index docker-compose.yml thorondor_cli/assets/docker-compose.yml`.
+- `services.orchestrator`: the checkout uses `build: {context: ., dockerfile: orchestrator/Dockerfile}` without `image`; the packaged copy uses `image: "${THORONDOR_ORCHESTRATOR_IMAGE}"` without `build`.
+- `services.crawl4ai`: the checkout uses a digest-pinned `image: unclecode/crawl4ai@sha256:...`; the packaged copy uses `image: "${THORONDOR_CRAWL4AI_IMAGE}"`.
+- `services.searxng.volumes`: the checkout uses `./searxng:/etc/searxng`; the packaged copy uses `${THORONDOR_SEARXNG_CONFIG_DIR}:/etc/searxng:ro`.
 
 ### Commits and pull requests
 

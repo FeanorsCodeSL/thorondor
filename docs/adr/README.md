@@ -13,7 +13,6 @@ Numbers `0100` to `0199`.
 - [API-backed engines are the operator's choice](0103-api-backed-engines-are-the-operators-choice.md)
 - [Engine failures are not an empty result](0105-engine-failures-are-not-an-empty-result.md)
 - [SearXNG requests carry a loopback client address](0106-searxng-requests-carry-a-loopback-client-address.md)
-- [The SearXNG limiter passes the container address range](0107-the-searxng-limiter-passes-the-container-range.md)
 - [The URL count is capped before crawling](0110-the-url-count-is-capped-before-crawling.md)
 - [A missing score becomes a rank score](0111-a-missing-score-becomes-a-rank-score.md)
 - [The merge keeps the best upstream score](0112-the-merge-keeps-the-best-upstream-score.md)
@@ -128,7 +127,6 @@ Numbers `0500` to `0599`.
 - [Set the gateway priority on the crawler's egress network](0514-set-the-gateway-priority-on-the-crawler-egress-network.md)
 - [Separate provider egress from crawler egress](0515-separate-provider-egress-from-crawler-egress.md)
 - [Attach the orchestrator to the egress network](0516-attach-the-orchestrator-to-the-egress-network.md)
-- [Keep the egress proxy in every stack](0517-keep-the-egress-proxy-in-every-stack.md)
 - [Run Crawl4AI with the upstream hardening and probe its `/health`](0518-run-crawl4ai-with-the-upstream-hardening.md)
 - [DNS lookups have an explicit timeout on a dedicated worker pool](0519-dns-lookups-have-an-explicit-timeout.md)
 
@@ -195,7 +193,6 @@ Numbers `0800` to `0899`.
 - [Production runs first-party images published by one workflow](0801-published-first-party-images.md)
 - [Every environment key is explicit](0802-explicit-environment-keys.md)
 - [Model servers are operator endpoints with optional profiles](0803-operator-model-endpoints.md)
-- [llama.cpp servers are an alternative to the bundled servers](0804-llamacpp-profile.md)
 - [The deploy and smoke scripts stay beside the dashboard](0805-scripts-beside-the-dashboard.md)
 - [Crawl4AI is an upstream image called over HTTP](0806-crawl4ai-upstream-image.md)
 - [The orchestrator runs under an init process](0808-init-process.md)
@@ -208,6 +205,7 @@ Numbers `0800` to `0899`.
 - [A deployment updates SearXNG itself](0815-a-deployment-updates-searxng-itself.md)
 - [The stack uses the name servers of its host](0816-the-stack-uses-the-name-servers-of-its-host.md)
 - [The orchestrator has an explicit memory limit](0817-orchestrator-has-a-memory-limit.md)
+- [llama.cpp is the sole bundled model profile](0818-llamacpp-is-the-sole-bundled-model-profile.md)
 
 ## Engineering
 

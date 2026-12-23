@@ -10,6 +10,7 @@ Each issue has a label, a severity and the action that solves it. The checks rea
 | Condition | Action named | Severity |
 |---|---|---|
 | `docker-compose.yml`, `docker-compose.llamacpp.yml` or `searxng/settings.yml` is missing | `Manual repair` | error |
+| Project Compose files (`docker-compose.yml`, `docker-compose.llamacpp.yml`, `docker-compose.host-endpoints.yml`) or `.env` reference retired `chunker`, `egress-proxy`, `bundled-models` or `THORONDOR_TEI_IMAGE`; label points to [the upgrade guide](../deployment/upgrades.md#upgrade-an-incompatible-legacy-managed-project) and leaves all files untouched | `Manual repair` | error |
 | `.env` does not exist | `Mode` | warning |
 | `.env` lacks keys of the template; the label gives their number | `Validate` | error |
 | `SEARXNG_SECRET` is blank | `Mode` | warning |

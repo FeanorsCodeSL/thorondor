@@ -7,13 +7,6 @@ What you can do to choose where the two models of Thorondor run and to download 
 
 ### Choose where the models run
 
-#### MDL-01 — Use the model containers of Thorondor
-
-**Story.** As a person without a model server of my own, I want Thorondor to run both models in its containers, so that I have nothing else to set up.
-
-- **AC1:** Given the `Mode` screen, when the mode `bundled-models` is saved, then `.env` sends both kinds of model request to the containers that Thorondor starts.
-- **AC2:** Given a project without settings, when the mode `bundled-models` is saved, then `.env` names the exact version of each model.
-
 #### MDL-02 — Run the models from files on this computer
 
 **Story.** As a person who wants to run the models with llama.cpp, I want their files fetched when I choose it, so that one choice is enough.
@@ -21,11 +14,11 @@ What you can do to choose where the two models of Thorondor run and to download 
 - **AC1:** Given that neither model file is on this computer, when I press `llamacpp (GGUF)` on the `Mode` screen, then both files are downloaded into the `models` folder, the mode is saved, and I am back on the home screen.
 - **AC2:** Given that the model files are missing, when the llama.cpp mode is saved without them, then Thorondor stops with an error and creates no `.env`, so I am not left with half of the settings.
 
-#### MDL-03 — Move between the choices with the arrow keys
+#### MDL-03 — Move between the model choices with the arrow keys
 
-**Story.** As a person at a terminal, I want to reach every choice with the arrow keys, so that I need no mouse.
+**Story.** As a person at a terminal, I want to reach every choice on the `Mode` screen with the arrow keys, so that I need no mouse.
 
-- **AC1:** Given that the `Mode` screen has just opened, when I press `Down` twice and `Up` once, then the focus goes from `BYO endpoints` to `bundled-models (TEI)`, to `llamacpp (GGUF)` and back to `bundled-models (TEI)`.
+- **AC1:** Given that the `Mode` screen has just opened, when I press `Down` and then `Up`, then focus moves from `BYO endpoints` to `llamacpp (GGUF)` and back to `BYO endpoints`, with no `bundled-models (TEI)` button present.
 
 ### Download the model files
 
@@ -58,8 +51,6 @@ No test contacts Hugging Face: the answers of the download server are simulated,
 
 | Story | Criterion | Test |
 |---|---|---|
-| MDL-01 | AC1 | `test_model_mode_apply_persists_bundled_models_to_env`, which opens the screen and calls its save method instead of pressing the button |
-| MDL-01 | AC2 | `test_write_complete_env_allows_bundled_mode` in `thorondor_cli/tests/test_tui_state.py` |
 | MDL-02 | AC1 | `test_model_mode_llamacpp_auto_downloads_then_saves` |
 | MDL-02 | AC2 | `test_llamacpp_missing_gguf_does_not_write_half_valid_env` in `thorondor_cli/tests/test_tui_state.py` |
 | MDL-03 | AC1 | `test_model_mode_arrow_keys_move_focus_through_buttons` |

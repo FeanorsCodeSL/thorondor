@@ -5,25 +5,6 @@ x-thorondor-internal: &thorondor-internal
   networks: [thorondor-internal]
 
 services:
-  thorondor-egress-proxy:
-    restart: unless-stopped
-    image: "${THORONDOR_EGRESS_PROXY_IMAGE}"
-    networks:
-      - thorondor-internal
-      - thorondor-egress
-    environment:
-      PROXY_LOG_LEVEL: "${PROXY_LOG_LEVEL}"
-      PROXY_HOST: "${PROXY_HOST}"
-      PROXY_PORT: "${PROXY_PORT}"
-      PROXY_MAX_HEADER_BYTES: "${PROXY_MAX_HEADER_BYTES}"
-      PROXY_READ_CHUNK_BYTES: "${PROXY_READ_CHUNK_BYTES}"
-      PROXY_RELAY_CHUNK_BYTES: "${PROXY_RELAY_CHUNK_BYTES}"
-      PROXY_BLOCKED_IP_CATEGORIES: "${PROXY_BLOCKED_IP_CATEGORIES}"
-      PROXY_BLOCKED_SPECIAL_IPS: "${PROXY_BLOCKED_SPECIAL_IPS}"
-      PROXY_NAT64_NETWORKS: "${PROXY_NAT64_NETWORKS}"
-      PROXY_SIX_TO_FOUR_NETWORKS: "${PROXY_SIX_TO_FOUR_NETWORKS}"
-      PROXY_IPV4_COMPAT_NETWORKS: "${PROXY_IPV4_COMPAT_NETWORKS}"
-
   thorondor:
     <<: *thorondor-internal
     init: true

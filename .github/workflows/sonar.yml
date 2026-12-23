@@ -43,7 +43,7 @@ jobs:
       - name: Run tests with coverage
         run: |
           python -m coverage run \
-            --source=orchestrator,ssrf-proxy \
+            --source=orchestrator \
             -m pytest orchestrator/tests -v -p no:cacheprovider
           python -m coverage xml -o coverage.xml
           rm -rf .pytest_cache .scannerwork

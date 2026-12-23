@@ -5,25 +5,6 @@ x-internal: &internal
   networks: [internal]
 
 services:
-  egress-proxy:
-    restart: unless-stopped
-    build:
-      context: ./ssrf-proxy
-      dockerfile: Dockerfile
-    networks: [internal, egress]
-    environment:
-      PROXY_LOG_LEVEL: "${PROXY_LOG_LEVEL}"
-      PROXY_HOST: "${PROXY_HOST}"
-      PROXY_PORT: "${PROXY_PORT}"
-      PROXY_MAX_HEADER_BYTES: "${PROXY_MAX_HEADER_BYTES}"
-      PROXY_READ_CHUNK_BYTES: "${PROXY_READ_CHUNK_BYTES}"
-      PROXY_RELAY_CHUNK_BYTES: "${PROXY_RELAY_CHUNK_BYTES}"
-      PROXY_BLOCKED_IP_CATEGORIES: "${PROXY_BLOCKED_IP_CATEGORIES}"
-      PROXY_BLOCKED_SPECIAL_IPS: "${PROXY_BLOCKED_SPECIAL_IPS}"
-      PROXY_NAT64_NETWORKS: "${PROXY_NAT64_NETWORKS}"
-      PROXY_SIX_TO_FOUR_NETWORKS: "${PROXY_SIX_TO_FOUR_NETWORKS}"
-      PROXY_IPV4_COMPAT_NETWORKS: "${PROXY_IPV4_COMPAT_NETWORKS}"
-
   orchestrator:
     <<: *internal
     init: true
@@ -178,20 +159,6 @@ services:
       timeout: 10s
       retries: 3
       start_period: 40s
-
-  embedding:
-    <<: *internal
-    profiles: ["bundled-models"]
-    image: ghcr.io/huggingface/text-embeddings-inference@sha256:67706e8d2162821a8afa0daf33f4118bb0279e61e3650d3d296e5fe71775264c
-    networks: [internal, egress]
-    command: ["--model-id", "${EMBEDDING_MODEL}", "--revision", "${EMBEDDING_MODEL_REVISION}"]
-
-  reranker:
-    <<: *internal
-    profiles: ["bundled-models"]
-    image: ghcr.io/huggingface/text-embeddings-inference@sha256:67706e8d2162821a8afa0daf33f4118bb0279e61e3650d3d296e5fe71775264c
-    networks: [internal, egress]
-    command: ["--model-id", "${RERANKER_MODEL}", "--revision", "${RERANKER_MODEL_REVISION}"]
 
 networks:
   internal:

@@ -78,7 +78,6 @@ docker compose --env-file .env --env-file .env.llamacpp -f docker-compose.yml -f
 Never run these without the repository owner's authorization for that exact run:
 
 - Any command against a deployment other than `thorondor-verify`, including `thorondor uninstall`, which deletes the volumes of the Compose project `thorondor`.
-- The `bundled-models` profile, which needs an NVIDIA GPU.
 - `.\scripts\sonar.ps1`, which replaces the analysis on the SonarQube server.
 - The `publish-images` workflow, a release tag, or any other push to the image registry.
 - More than ten live searches in one verification session: each one queries public search engines.
@@ -137,9 +136,10 @@ The commands are independent; run them side by side.
 - `python -m pytest thorondor_cli/tests -q`
 - `python -m ruff check thorondor_cli`
 - `python scripts/check_requirement_locks.py`
+- `python scripts/check_compose_parity.py`
 - `python scripts/docs/check_knowledge_base.py`, which the release guard also runs
 - `.\scripts\check-release-guard.ps1`, or `bash scripts/check-release-guard.sh`
-- `docker compose --env-file .env.example -f docker-compose.yml --profile bundled-models config -q`
+- `docker compose --env-file .env.example -f docker-compose.yml config -q`
 - `docker compose --env-file .env.example --env-file .env.llamacpp.example -f docker-compose.yml -f docker-compose.llamacpp.yml --profile llamacpp-models config -q`
 - `docker compose --env-file .env.example --env-file .env.production.example -f docker-compose.production.yml config -q`
 

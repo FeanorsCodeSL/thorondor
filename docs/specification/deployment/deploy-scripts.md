@@ -6,46 +6,43 @@ What `deploy` and `deploy-llamacpp` do, step by step, in PowerShell and in Bash.
 ## Requirements
 
 - Docker with Compose. The Compose files need the versions named in [upstream components](upstream-components.md#docker).
-- Bash scripts: `curl` and `python3`.
-- `deploy-llamacpp`: both model files under `models/`, or the `thorondor` command on `PATH`.
+- Bash scripts: `curl` and `python3` (or `python`, or `PYTHON`).
+- When `llamacpp-models` is active: both model files under `models/`, or the `thorondor` command on `PATH`.
 
 ## Flow of `deploy`
 
-1. Copy `.env.example` to `.env` when `.env` does not exist.
-2. Generate `SEARXNG_SECRET` and `CRAWL4AI_API_KEY` when they are blank ([secrets](secrets.md#flow)).
-3. PowerShell only: stop when `ORCHESTRATOR_HOST` or `ORCHESTRATOR_PORT` is blank in `.env`, and build the health and search URLs from them.
-4. Run `docker compose config`, `build` and `up -d` with the profile `bundled-models`, or the one you select.
-5. Request `/health` every 2 seconds, at most 60 times, until `status` is `ok`. After the last attempt the script fails.
-6. Run the [smoke check](smoke-check.md), unless you skip it.
+Both `scripts/deploy.ps1` and `scripts/deploy.sh` default to the `llamacpp-models` stack (`docker-compose.yml` + `docker-compose.llamacpp.yml`, `.env` + `.env.llamacpp`, profile `llamacpp-models`) and support explicit BYO deployment with an empty profile (`-Profile ""` or `--profile ""` / `PROFILE=""`, defaulting to `docker-compose.yml` and `.env`).
+
+1. Copy `.env.example` to `.env` when `.env` is in the active env files and absent, and copy `.env.llamacpp.example` to `.env.llamacpp` when `llamacpp-models` or `.env.llamacpp` is active and absent.
+2. Generate `SEARXNG_SECRET` and `CRAWL4AI_API_KEY` in `.env` when they are blank ([secrets](secrets.md#flow)).
+3. When `llamacpp-models` is active, require `LLAMACPP_EMBEDDING_MODEL` and `LLAMACPP_RERANKER_MODEL` in `.env.llamacpp`, check each `/models/<file>` path under `./models/`, run `thorondor --project-dir . download-models` if any file is missing, and stop if any file is still missing afterward.
+4. When `HEALTH_URL` or `SEARCH_URL` is blank, require `ORCHESTRATOR_HOST` and `ORCHESTRATOR_PORT` in `.env` and build `http://<ORCHESTRATOR_HOST>:<ORCHESTRATOR_PORT>/health` and `/v1/search`.
+5. Run `docker compose config`, `build` and `up -d` with the active `--env-file`, `-f` and optional `--profile` options, failing immediately on any non-zero exit code.
+6. Request `/health` every 2 seconds, at most 60 times, until `status` is `ok`. After the last attempt the script fails and prints `docker compose ps`.
+7. Unless skipped (`-SkipSmoke` / `--skip-smoke` / `SKIP_SMOKE=1`), invoke the [smoke check](smoke-check.md) forwarding the active Compose files, env files, profile, `HEALTH_URL` and `SEARCH_URL`.
 
 ## Flow of `deploy-llamacpp`
 
-1. Create `.env` from its template as above, and `.env.llamacpp` from `.env.llamacpp.example`.
-2. Stop when `LLAMACPP_EMBEDDING_MODEL` or `LLAMACPP_RERANKER_MODEL` is blank in `.env.llamacpp`.
-3. Map each path `/models/<file>` to `models/<file>` in the checkout. A path outside `/models/` is not checked.
-4. When a file is missing, run `thorondor download-models`, then check the files again and stop if one is still missing. The command receives no `--project-dir`, so it writes to the managed project and not to the checkout: run `thorondor --project-dir . download-models` before the script.
-5. Deploy `docker-compose.yml` with `docker-compose.llamacpp.yml`, the env files `.env` and `.env.llamacpp`, and the profile `llamacpp-models`. PowerShell calls `deploy.ps1` with these values; Bash repeats the steps of `deploy.sh` in its own code.
+`scripts/deploy-llamacpp.ps1` and `scripts/deploy-llamacpp.sh` ensure `.env` and `.env.llamacpp` exist, download any missing GGUF files into `./models/` via `thorondor --project-dir . download-models`, and delegate to `deploy.ps1` / `deploy.sh` with `docker-compose.yml`, `docker-compose.llamacpp.yml`, `.env`, `.env.llamacpp` and the selected profile (`llamacpp-models` by default).
 
-## How the two platforms differ
+## Options on both platforms
 
-| Subject | PowerShell | Bash |
+| Subject | PowerShell (`deploy.ps1`) | Bash (`deploy.sh`) |
 |---|---|---|
-| Options | Parameters `-ComposeFiles`, `-EnvFiles`, `-Profile`, `-HealthUrl`, `-SearchUrl` and `-SkipSmoke`; `deploy-llamacpp.ps1` lacks the first two. `PROFILE` (not in `deploy-llamacpp.ps1`), `HEALTH_URL` and `SEARCH_URL` set defaults | Only the [shell variables](configuration.md#scripts-and-host-programs) `COMPOSE_FILE`, `PROFILE`, `HEALTH_URL`, `SEARCH_URL` and `SKIP_SMOKE=1`; `deploy-llamacpp.sh` ignores `COMPOSE_FILE` |
-| Compose and env files | Any number of each | `deploy.sh` takes one Compose file and lets Compose read `.env` |
-| No profile | `-Profile ""` | Not possible: an empty `PROFILE` selects the default profile |
-| Health URL | `http://<ORCHESTRATOR_HOST>:<ORCHESTRATOR_PORT>/health` from `.env` | `http://localhost:8080/health`; set `HEALTH_URL` when the port differs |
-| Search URL | `/search` at the same address | `http://localhost:8080/search`, or `/v1/search` in `deploy-llamacpp.sh`; set `SEARCH_URL` when the port differs |
-| A failing Compose command | Not detected: the script continues with the health check | The script stops |
-| Files passed to the smoke check | The Compose files, env files, profile and URLs of the deployment | Exported variables only; `deploy-llamacpp.sh` passes `SEARCH_URL`, so the smoke check starts the base stack with `bundled-models` |
-| Start of the smoke script | `smoke.ps1` runs in the same process | `scripts/smoke.sh` is executed as a file and is committed without the execute bit |
-
-On Bash, start the llama.cpp stack with `SKIP_SMOKE=1 bash scripts/deploy-llamacpp.sh`, because of the last two rows.
+| Compose files | Repeatable `-ComposeFiles` | Repeatable `-f` / `--compose-file` (or `COMPOSE_FILE`) |
+| Env files | Repeatable `-EnvFiles` | Repeatable `--env-file` (or `ENV_FILE`) |
+| Profile | `-Profile` (or `PROFILE`); default `llamacpp-models`; `-Profile ""` for BYO | `--profile` (or `PROFILE`); default `llamacpp-models`; `--profile ""` or `PROFILE=""` for BYO |
+| Health and search URLs | `-HealthUrl`, `-SearchUrl` (or `HEALTH_URL`, `SEARCH_URL`) | `--health-url`, `--search-url` (or `HEALTH_URL`, `SEARCH_URL`) |
+| Skip smoke | `-SkipSmoke` | `--skip-smoke` (or `SKIP_SMOKE=1`) |
+| Compose failure handling | Checks `$LASTEXITCODE` on every native `docker` and `thorondor` call | `set -euo pipefail` stops immediately |
+| Smoke forwarding | Invokes `smoke.ps1` with active files, profile and URLs | Executes `scripts/smoke.sh` (mode `100755`) with active files, profile and URLs |
 
 ## Limits
 
-- No test and no workflow runs these scripts. The release guard only checks that both `deploy` scripts require `status` `ok` and that no deploy or smoke script names `/healthz` or `/livez`; it reads `deploy` and `smoke`, not `deploy-llamacpp`.
 - No script deploys `docker-compose.production.yml`.
+- `orchestrator/tests/test_smoke_scripts.py` tests both Bash and PowerShell deploy and smoke scripts against local stubs without contacting Docker or the network; live deployment is verified by the [full stack check](../../agents/verify.md#full-stack).
 
 ## Decision
 
 - [The deploy and smoke scripts stay beside the dashboard](../../adr/0805-scripts-beside-the-dashboard.md)
+- [llama.cpp is the sole bundled model profile](../../adr/0818-llamacpp-is-the-sole-bundled-model-profile.md)
