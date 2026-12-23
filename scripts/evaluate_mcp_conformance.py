@@ -10,7 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parents[1]))
 
-from orchestrator.mcp_conformance_profile import (
+from scripts.mcp_conformance_profile import (
     evaluate_result_directory,
     load_profile,
     validate_run_manifest,

@@ -5,7 +5,7 @@ How the Thorondor stack is configured, started, checked, released and upgraded. 
 
 ## What it owns
 
-- `docker-compose.yml`, `docker-compose.llamacpp.yml` and `docker-compose.production.yml`, their services, profiles, volumes and limits, and `orchestrator/Dockerfile`.
+- `docker-compose.yml`, `docker-compose.llamacpp.yml` and `docker-compose.production.yml`, their services, profiles, volumes and limits, `orchestrator/Dockerfile` and `.dockerignore`.
 - The name, default and validation of every environment variable, and the settings loader of the orchestrator.
 - The secrets: where they live, who creates them and how to replace one.
 - The scripts `deploy`, `deploy-llamacpp` and `smoke`, each in PowerShell and in Bash.
@@ -40,14 +40,14 @@ Other capabilities own what the stack does: [URL safety](../url-safety/README.md
 | How SearXNG updates itself: the steps, the way back, the lock and the log | `scripts/update-searxng.sh` |
 | When a SearXNG version is accepted, or the question it is asked | `orchestrator/discovery_check.py` |
 | The publication of images | `.github/workflows/publish-images.yml` |
-| The content of the orchestrator image | `orchestrator/Dockerfile` |
+| The content of the orchestrator image | `orchestrator/Dockerfile`, `.dockerignore` |
 
 ## Source and verification
 
 | Behavior | Implementation | Tests |
 |---|---|---|
 | [Configuration](configuration.md) | `orchestrator/settings.py`, `semantic-chunking-service/chunking/settings.py`, `ssrf-proxy/proxy.py` | `orchestrator/tests/test_settings.py`, `orchestrator/tests/test_discovery_configuration.py`, `semantic-chunking-service/tests/test_settings.py`, `orchestrator/tests/test_ssrf_proxy.py` |
-| [Compose stacks](compose-stacks.md) | `docker-compose.yml`, `docker-compose.llamacpp.yml`, `orchestrator/Dockerfile` | `orchestrator/tests/test_settings.py`, `orchestrator/tests/test_compose_egress.py`, and the Compose renders of the [Gate 1 commands](../../agents/verify.md#gate-1-deterministic-checks-reference) |
+| [Compose stacks](compose-stacks.md) | `docker-compose.yml`, `docker-compose.llamacpp.yml`, `orchestrator/Dockerfile`, `.dockerignore` | `orchestrator/tests/test_settings.py`, `orchestrator/tests/test_compose_egress.py`, `orchestrator/tests/test_dockerfile_hygiene.py`, and the Compose renders of the [Gate 1 commands](../../agents/verify.md#gate-1-deterministic-checks-reference) |
 | [Production slice](production-slice.md) | `docker-compose.production.yml`, `.env.production.example` | The same, and the release guard |
 | [Model servers](model-servers.md) | `orchestrator/clients/reranker_client.py`, `semantic-chunking-service/chunking/embedding_function.py` | `orchestrator/tests/test_reranker_client.py`, `semantic-chunking-service/tests/test_embedding_function.py`, `thorondor_cli/tests/test_models.py` |
 | [Secrets](secrets.md), [deploy scripts](deploy-scripts.md) and [smoke check](smoke-check.md) | `scripts/deploy.ps1`, `scripts/deploy.sh`, `scripts/deploy-llamacpp.ps1`, `scripts/deploy-llamacpp.sh`, `scripts/smoke.ps1`, `scripts/smoke.sh` | None. The [full stack check](../../agents/verify.md#full-stack) runs `deploy-llamacpp.ps1` |
@@ -72,6 +72,7 @@ Other capabilities own what the stack does: [URL safety](../url-safety/README.md
 | A SearXNG update that is stopped or killed leaves the previous version running or puts it back in the next run | Stop the script while the service is recreated, then start it again | `test_stopped_change_puts_the_old_version_back`, `test_run_after_a_killed_change_first_puts_the_old_version_back` and `test_service_that_a_killed_change_left_stopped_runs_again` in `thorondor_cli/tests/test_update_searxng.py` |
 | The SearXNG update changes one line of the env file and prints no other value | Compare the env file before and after an update, and search the log for a secret | `test_newer_version_takes_over_after_both_checks`, `test_env_file_of_windows_keeps_its_line_endings` and `test_env_file_keeps_its_mode_and_owner` in `thorondor_cli/tests/test_update_searxng.py` |
 | The shipped sources, pauses and rests are the designed ones | Load the settings from `.env.example` | `test_shipped_discovery_settings_are_the_designed_ones` in `orchestrator/tests/test_settings.py` |
+| The orchestrator image ships only runtime modules and excludes test suites, fakes and scripts | Inspect `.dockerignore` and `orchestrator/Dockerfile` `COPY` inputs | `test_orchestrator_dockerfile_and_dockerignore_ship_only_runtime_files` in `orchestrator/tests/test_dockerfile_hygiene.py` |
 | A model file with another SHA-256 is not installed | Run `thorondor download-models` against a changed file | `test_download_model_rejects_checksum_mismatch_without_installing_file` in `thorondor_cli/tests/test_models.py` |
 
 ## Surface
