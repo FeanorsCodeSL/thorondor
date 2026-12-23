@@ -56,7 +56,7 @@ Only a `content` result carries Markdown, raw HTML or a structured payload.
 | 8 | The content type is not supported | `unsupported_capability` or `unsupported_content` |
 
 - Crawl4AI writes the message of row 4 also for a `404` or `503` page with almost no text. The reasons that row 4 leaves out send such a page to row 7.
-- Crawl4AI marks a page as failed when it has little text: the reason then starts with `Structural:` or `Near-empty content`. In a text file, rows 4, 6 and 7 then do not apply and the text is used. A text file is an answer with a status from 200 to 299 and a content type that is supported text other than HTML, such as a `robots.txt` or a JSON answer. An HTML page with such a reason is `upstream_failure`.
+- Crawl4AI marks a page as failed when it has little text: the reason then starts with `Structural:` or `Near-empty content`. In a text file, rows 4, 6 and 7 then do not apply and the text is used. A text file is an answer with a status from 200 to 299 and a content type that is supported text other than HTML, such as a `robots.txt` or a JSON answer ([why](../../adr/0243-a-short-text-file-is-content.md)). An HTML page with such a reason is `upstream_failure`.
 - A challenge marker is one of the `CHALLENGE_MARKERS`, such as `captcha` or `just a moment`, in the first 16,384 characters of the page's Markdown followed by its `cleaned_html`, or by its `html` when Crawl4AI returned no `cleaned_html`. `cleaned_html` holds no scripts, so a page that only loads a script with such a name is not a challenge.
 - Visible text is the text of that HTML without scripts, styles and tags.
 

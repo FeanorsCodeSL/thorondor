@@ -138,6 +138,7 @@ The [verification playbook](../../agents/verify.md) has the live checks. The ser
 - [A browser session ends after 25 pages](../../adr/0240-a-browser-session-ends-after-25-pages.md)
 - [Pages are opened with the reduced browser](../../adr/0241-pages-are-opened-with-the-reduced-browser.md)
 - [The text of a page comes from its rendered HTML](../../adr/0242-the-text-of-a-page-comes-from-its-rendered-html.md)
+- [A short text file is content](../../adr/0243-a-short-text-file-is-content.md)
 
 ## Topics
 

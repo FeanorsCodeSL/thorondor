@@ -2,7 +2,7 @@
 
 ## Summary
 
-While the documentation was written, every page was compared with the code. This file lists what looked wrong in the code, the scripts and the configuration. Nothing here is fixed: the documentation describes what the system does today, and each row waits for a decision.
+While the documentation was written, every page was compared with the code. This file lists what looked wrong in the code, the scripts and the configuration. Nothing in the tables is fixed: the documentation describes what the system does today, and each row waits for a decision.
 
 These are the findings a person notices first:
 
@@ -17,7 +17,8 @@ The next step is `/triage`, which takes the rows one by one and gives each its l
 ## How to read the tables
 
 - One row is one defect. Rows are grouped by the capability that owns the location, and ordered by the effect on a person who uses the system, strongest first.
-- Line numbers are those of commit `c831736`. Product code, tests, Compose files and templates are unchanged since then; the lines of the two release guards are those of this branch.
+- Line numbers are those of commit `c831736`. The code has changed since: find a location by its name, and check that the effect is still there. The effects of `page-fetch-9`, `page-fetch-11`, `site-crawl-1`, `engineering-9`, `engineering-11` and `deployment-16` are smaller now.
+- An ID that is missing in a table belongs to a finding that is fixed.
 - `Evidence` starts with how the effect is known: `Executed` (it was observed with the test fakes, a stub or the command itself), `Read` (it follows from the code), or `Not run` (it depends on something that was not tried).
 - `Class` is a proposal in the terms of [triage labels](../../docs/agents/triage-labels.md).
 - A weakness that someone could exploit does not belong in this file. Report it as the [security policy](../../SECURITY.md#reporting-a-vulnerability) says.
@@ -26,7 +27,7 @@ The next step is `/triage`, which takes the rows one by one and gives each its l
 
 | ID | Location | Effect | Evidence | Class |
 |---|---|---|---|---|
-| search-1 | `orchestrator/clients/chunker_client.py:173-176`, `orchestrator/clients/chunker_client.py:136-142`, `orchestrator/markdown_cleaner.py:62-64` | A page that the chunking service refuses with a 4xx status leaves a search without a statistic or a log line. A page whose Markdown is only whitespace is refused this way; when it is the only page, the search fails as `chunker_unavailable` instead of ending empty | Executed | bug |
+| search-1 | `ChunkerClient.chunk` in `orchestrator/clients/chunker_client.py`, `orchestrator/markdown_cleaner.py` | A page whose Markdown is only whitespace is refused by the chunking service. When it is the only page, the search fails as `chunker_unavailable` instead of ending empty | Executed | bug |
 | search-2 | `orchestrator/pipeline.py:369-372` | With `ALLOWLIST_ONLY=true`, `domains` and `DOMAIN_ALLOWLIST` are compared as raw text, while selection matches canonical hosts and subdomains. `docs.example.com` or `EXAMPLE.com` under the operator entry `example.com` ends with `no_urls_after_selection` | Executed with `fakes.deps(domain_allowlist={"example.com"}, allowlist_only=True)` | bug |
 | search-3 | `orchestrator/pipeline.py:709`, `orchestrator/pipeline.py:740-750` | `RERANKER_TIMEOUT_S` limits each request and also the whole stage, while the batches run one after another. When a later batch is slow, the scores of the finished batches are lost, and `stats.reranker_batches` is `0` | Executed with two batches | bug |
 | search-4 | `orchestrator/clients/planner.py:58-67`, `orchestrator/pipeline.py:233-245` | A planner that fails looks the same in the response as one that returned the query. A JSON answer in a Markdown code fence, which chat models often give, also counts as a failure, so a configured planner can have no effect without a sign | Executed: a fenced array gives the query | bug |
@@ -44,8 +45,6 @@ The next step is `/triage`, which takes the rows one by one and gives each its l
 
 | ID | Location | Effect | Evidence | Class |
 |---|---|---|---|---|
-| page-fetch-1 | `orchestrator/clients/crawl4ai_client.py:354`, `.env.example:37`, `.env.example:115` | With the values of the template (one slot per host, 0.05 seconds of wait), two URLs of one host in one fetch give `capacity_unavailable` for the second unless the first ends within 0.05 seconds | Executed with a page that takes 0.5 seconds | bug |
-| page-fetch-2 | `orchestrator/clients/crawl4ai_client.py:35`, `orchestrator/clients/crawl4ai_client.py:487` | A page that only mentions `captcha` or `just a moment` in its first 16,384 characters is a `challenge`, and its text is lost | Executed | bug |
 | page-fetch-3 | `orchestrator/clients/crawl4ai_client.py:382`, `orchestrator/fetch_pipeline.py:606` | A `404` or `410` from the Crawl4AI API itself, for example with a wrong `CRAWL4AI_URL`, is stored as the removal of the page. With the cache on, a refresh replaces the stored page and reports `change.state` `removed` | Executed | bug |
 | page-fetch-4 | `orchestrator/fetch_pipeline.py:990`, `orchestrator/fetch_pipeline.py:880` | An SQLite error while the cache is read or written, such as a full disk, fails the whole fetch instead of bypassing the cache | Read | bug |
 | page-fetch-5 | `orchestrator/fetch_pipeline.py:791`, `orchestrator/fetch_pipeline.py:701` | Two requests with the same watch share one history. When both refresh at once, only the first can report `condition_met` `true`; the second reads the new state as its baseline | Read | design |
@@ -53,7 +52,6 @@ The next step is `/triage`, which takes the rows one by one and gives each its l
 | page-fetch-7 | `orchestrator/structured_extraction.py:484` | JSON-LD nodes after the first 16 of a list or of `@graph` are dropped with `status` `ok` and `omitted_items` `0` | Executed: 20 products give 16 documents | bug |
 | page-fetch-8 | `orchestrator/clients/crawl4ai_client.py:248`, `orchestrator/fetch_pipeline.py:986` | The Crawl4AI request ignores `capabilities`. Without `javascript` the page is still rendered in the browser, while the page cache files it under the variant `http` | Read | design |
 | page-fetch-9 | `orchestrator/clients/crawl4ai_client.py:274` | The argument `include_raw_html` of `fetch` has no effect: it adds `raw_html` to a set that only the content-type check reads. The raw HTML is always read and always counts toward `MAX_CONTENT_BYTES` | Read | bug |
-| page-fetch-10 | `orchestrator/clients/crawl4ai_client.py:500` | `robots_refused` depends on a field `robots_denied` in the Crawl4AI answer, which no upstream contract fixture has. If the pinned version reports a refusal in another way, it surfaces as `upstream_failure`, which is retryable | Read; the upstream behavior was not checked | needs-info |
 | page-fetch-11 | `orchestrator/robots_policy.py:159` | When no crawl slot was free for the robots file, the site counts as unreachable for 60 seconds, and its pages bypass the cache with the reason `robots_policy` | Read | bug |
 | page-fetch-12 | `orchestrator/clients/crawl4ai_client.py:597`, `orchestrator/clients/crawl4ai_client.py:688` | The branch that prefers the original HTML of an XML page needs the content type, and the production call does not pass it. Only `_page_from_item`, which tests alone use, does | Read | bug |
 | page-fetch-13 | `orchestrator/models.py:760-761` | A URL that is refused before the fetch reports the default `cache.reason`, `disabled`, although the cache is on | Executed | bug |
@@ -93,7 +91,6 @@ The next step is `/triage`, which takes the rows one by one and gives each its l
 | ID | Location | Effect | Evidence | Class |
 |---|---|---|---|---|
 | chunking-1 | `semantic-chunking-service/chunking/app.py:42-45` | A text in a script without spaces is barely chunked: a paragraph counts as one token, so a typical page becomes one `cluster-semantic-single` chunk with a very small `token_count` and no embedding request | Executed: 30 Japanese paragraphs, 6,658 characters, returned one chunk of 30 tokens | design |
-| chunking-2 | `.env.example:32`, `.env.example:94`, `semantic-chunking-service/chunking/embedding_function.py:164`, `orchestrator/clients/chunker_client.py:132` | With the values of the template a batch may take 60 seconds and the chunk stage of a search 45, so an embedding server that hangs gives a failed search instead of chunks grouped by size | Read | bug |
 | chunking-3 | `semantic-chunking-service/chunking/settings.py:49`, `semantic-chunking-service/chunking/app.py:55-60`, `semantic-chunking-service/chunking/strategies.py:27-29` | A `CHUNKER_DEFAULT_STRATEGY_VERSION` that is not registered is accepted at startup. `/health` is `ok` while every request of the orchestrator returns `400` | Read | bug |
 | chunking-4 | `semantic-chunking-service/chunking/cluster_semantic.py:431`, `semantic-chunking-service/chunking/cluster_semantic.py:769` | An embedding server that returns vectors of different lengths gives `500`, and the search fails, instead of chunks grouped by size | Executed with a stub transport on both paths | bug |
 | chunking-5 | `semantic-chunking-service/chunking/embedding_function.py:27-34` | An embedding endpoint that needs a query parameter cannot be configured: the query string is dropped without a message | Executed: `https://h/custom/embeddings?key=1` becomes `https://h/custom/embeddings` | bug |
@@ -124,9 +121,7 @@ Whether to fix the rows on `ssrf-proxy/` depends on [the removal of the proxy](.
 | ID | Location | Effect | Evidence | Class |
 |---|---|---|---|---|
 | agent-interface-1 | `orchestrator/clients/searxng_client.py:176-179`, `orchestrator/observability.py:101-112` | At `LOG_LEVEL=INFO` the `httpx` logger writes the URL of each SearXNG request, so the query text is in the log beside the event that hashes it | Executed | bug |
-| agent-interface-2 | `thorondor_cli/mcp_proxy.py:141-146`, `thorondor_cli/mcp_proxy.py:189-194`, `thorondor_cli/mcp_proxy.py:227-232`, `thorondor_cli/mcp_proxy.py:271-276` | The timeouts of the stdio proxy are constants, so a longer route deadline in the orchestrator does not reach a stdio client | Read | bug |
 | agent-interface-3 | `orchestrator/mcp_server.py:120-158` | A tool argument of the wrong type gives a text error of the SDK without `structuredContent`, while a value outside a limit gives `invalid_request` with it. A client sees two shapes for a bad argument | Executed | design |
-| agent-interface-4 | `orchestrator/mcp_server.py:349-355` | The in-process stdio server starts the crawl-job store and worker when `CRAWL_JOBS_ENABLED` is `true`, as a second process on the job database, and nothing stops it. The documentation supports it only with jobs disabled | Read | design |
 | agent-interface-5 | `orchestrator/app.py:66` | The OpenAPI document reports version `0.1.0`, the default of FastAPI, while MCP reports `THORONDOR_VERSION`, `0.0.0` (`thorondor_contracts.py:5`) | Executed | bug |
 | agent-interface-6 | `orchestrator/app.py:66` | `/docs`, `/redoc` and `/openapi.json` are the defaults of FastAPI. No test says that they are wanted | Read; the routes were listed from the application | design |
 | agent-interface-7 | `orchestrator/app.py:194-199`, `orchestrator/app.py:237-240` | The OpenAPI document does not declare the status `499`. No caller receives it, because the connection is closed | Executed | free |
@@ -239,7 +234,6 @@ These parts of actions that have a story are not covered either:
 | engineering-4 | `scripts/check-release-guard.ps1:199-201`, `scripts/check-release-guard.sh:163` | The exit code of `sh -n scripts/install.sh` is not checked, so the PowerShell guard passes when the script has a syntax error; the Bash guard fails | Executed in a scratch clone: exit `0` against exit `2` | bug |
 | engineering-5 | `scripts/check-release-guard.ps1:101`, `scripts/check-release-guard.ps1:167-171`, `scripts/check-release-guard.sh:4-5` | The PowerShell guard uses paths relative to the current folder, so it fails when it is started from another folder; the Bash guard changes to the root itself | Executed from `docs/` | bug |
 | engineering-7 | `scripts/test-crawl-jobs-compose.sh:1` | No workflow runs the crawl-job recovery test | Read | design |
-| engineering-8 | `orchestrator/requirements.lock`, `semantic-chunking-service/requirements.lock` | No script says how the locks are produced, so an update is a manual resolution for Linux | Read | design |
 | engineering-9 | `scripts/check_requirement_locks.py:8` | The lock check covers the two services only. Nothing compares `uv.lock` with `pyproject.toml`, and no script or workflow installs from `uv.lock` | Read | design |
 | engineering-10 | `orchestrator/tests/test_pipeline.py:440`, `orchestrator/fakes.py:64-67` | The test of the fakes asserts only that the classes exist, and leaves out the seams `MarkdownCleaner`, `StructuredDataExtractor` and `PageCacheRepository`. With no type checker, nothing compares a fake with its `Protocol`. `PartialPlanner` returns the same result as `FakePlanner` | Read | design |
 | engineering-11 | `pyproject.toml:47-53` | Ruff is configured and no workflow or script runs it. `ruff check .` reports 365 violations outside `thorondor_cli/`, and `ruff format --check thorondor_cli` would reformat 16 files | Executed with Ruff 0.17.8 | design |

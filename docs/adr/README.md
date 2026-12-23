@@ -96,6 +96,7 @@ Numbers `0200` to `0299`.
 - [A browser session ends after 25 pages](0240-a-browser-session-ends-after-25-pages.md)
 - [Pages are opened with the reduced browser](0241-pages-are-opened-with-the-reduced-browser.md)
 - [The text of a page comes from its rendered HTML](0242-the-text-of-a-page-comes-from-its-rendered-html.md)
+- [A short text file is content](0243-a-short-text-file-is-content.md)
 
 ## Site crawl
 
@@ -249,6 +250,7 @@ Numbers `0800` to `0899`.
 - [Security fixes ship only in the next release](0813-security-fixes-ship-in-the-next-release.md)
 - [The README starts the llama.cpp stack built from source](0814-readme-starts-the-llamacpp-stack-from-source.md)
 - [A deployment updates SearXNG itself](0815-a-deployment-updates-searxng-itself.md)
+- [The stack uses the name servers of its host](0816-the-stack-uses-the-name-servers-of-its-host.md)
 
 ## Engineering
 
@@ -267,3 +269,4 @@ Numbers `0900` to `0999`.
 - [Shared private standards are linked only from the agent and engineering pages](0910-private-standards-are-linked-from-two-places.md)
 - [Pages describe what the code does, and weaknesses are reported privately](0911-pages-describe-what-the-code-does.md)
 - [Updates arrive as one weekly proposal](0912-updates-arrive-as-one-weekly-proposal.md)
+- [A deployment proves itself over two days](0913-a-deployment-proves-itself-over-two-days.md)

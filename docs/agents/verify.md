@@ -110,7 +110,9 @@ Never run these without the repository owner's authorization for that exact run:
 
 The bar: at least 107 searches are answered with five or more passages, and the median time of the searches with passages is at most 15 seconds. A search that failed or was missed counts as not answered.
 
-Run it on the Docker host of the deployment. It needs Python 3.11 or later and no package, so the file alone is enough. Pause the job that [updates SearXNG](../specification/deployment/upgrades.md#let-searxng-update-itself) until the check has ended.
+**No run of 48 hours has finished.** The first one is in progress, so it is not proven that a deployment keeps answering for two days. Its state and its result are in [ticket 34](https://github.com/FeanorsCodeSL/thorondor/issues/34).
+
+[Why the check has this length and this bar](../adr/0913-a-deployment-proves-itself-over-two-days.md). Run it on the Docker host of the deployment. It needs Python 3.11 or later and no package, so the file alone is enough. Pause the job that [updates SearXNG](../specification/deployment/upgrades.md#let-searxng-update-itself) until the check has ended.
 
 1. Name the command that the agents use, and try it with one burst of three searches:
 

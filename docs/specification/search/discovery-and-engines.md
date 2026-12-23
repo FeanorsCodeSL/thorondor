@@ -16,7 +16,7 @@ SearXNG runs as an unmodified upstream image under the AGPL-3.0 license. Thorond
 
 - `use_default_settings.engines.keep_only` lists the [sources](#sources), `keenable` and `bing`, and leaves out every other engine. An engine that is `disabled` in the stock settings stays so: SearXNG asks it when a request names it.
 - `wikipedia` runs the engine `mediawiki` with `search_type: text`, a full-text search. `language_support: true` belongs to it: SearXNG does not start without that value, because it knows languages for the name `wikipedia`.
-- `search.default_lang` and `ui.default_locale` are `en`. SearXNG translates the reasons of a failure, and the [refusal rule](#rests) reads them in English.
+- `search.default_lang` and `ui.default_locale` are `en`. SearXNG translates the reasons of a failure, and the [refusal rule](#rests) reads them in English. A request without a language also gets [refused more often](../../adr/0142-requests-are-spaced-and-refusals-start-growing-rests.md).
 - `search.suspended_times`, `search.ban_time_on_fail` and `search.max_ban_time_on_fail` are `0`, so only Thorondor decides how long a source rests.
 - `search.formats` lists `html` and `json`. The client asks for `format=json` and reads nothing else, so `json` must stay in the list.
 

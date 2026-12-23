@@ -6,7 +6,8 @@ The models that sort and rank the passages run on your machine too, so you need 
 
 ## What it does
 
-- **Searches the live web.** A question goes in; ranked passages with their sources come out.
+- **Searches the live web.** A question goes in; ranked passages with their sources come out. Your agent can say that a question is about code or science, and Thorondor then also asks places made for that, such as Stack Overflow or arXiv.
+- **Goes easy on search engines.** It asks a few at a time, pauses between questions, and leaves an engine alone for a while when it refuses. All your agents share these pauses.
 - **Reads pages you name.** Give it one to four addresses. For each one it returns the content, or says why it could not get it: the site refused, the page took too long, the address is not allowed.
 - **Picks out parts of a page.** It can return the links, the tables or the data a page publishes about itself.
 - **Explores one site.** It lists the pages of a site, or reads a limited number of them, and follows the rules the site sets for crawlers in its `robots.txt`.
@@ -18,6 +19,8 @@ Two more features stay off until you turn them on: remembering the pages it fetc
 - **It does not write answers.** It returns evidence, and your agent writes the answer.
 - **It does not keep a copy of the web.** Every search reads the web again.
 - **It does not hide your searches.** Search terms go to public search engines, and the sites it reads see a visit from your network.
+- **It does not ask permission to open a single page.** A page you name, or one that a search found, opens as in a normal browser, without a look at the rules the site sets for robots. Only when it explores a whole site does it say its name and follow those rules.
+- **It does not solve tests made for people.** When a site or a search engine asks for proof that a person is there, it stops.
 - **It has no login.** It listens only on your own machine unless you change that. Before you open it to a network, put something in front of it that asks for a login and limits use; the [security policy](SECURITY.md) says more.
 - **It does not vouch for what a page says.** Text from the web is marked as untrusted, because a page can be wrong or can try to trick an agent.
 - **It does not act on pages or keep a schedule.** It does not click, sign in or fill in forms, and it sends no alerts.
@@ -148,7 +151,7 @@ To start it again, repeat step 4.
 
 - [What Thorondor does, part by part](docs/specification/README.md)
 - [What you can do with the `thorondor` command and its dashboard](docs/specification/configurator/README.md)
-- [Settings, other ways to run it, and releases](docs/specification/deployment/README.md)
+- [Settings, other ways to run it, updates and releases](docs/specification/deployment/README.md)
 - [Every address and tool an agent can call](docs/specification/agent-interface/README.md)
 - [Find a document for what you need](docs/README.md)
 - [The words Thorondor uses](GLOSSARY.md)

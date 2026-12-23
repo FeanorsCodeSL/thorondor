@@ -111,6 +111,7 @@ A person or a pipeline with access to the Docker host uses these entry points. T
 - [Security fixes ship only in the next release](../../adr/0813-security-fixes-ship-in-the-next-release.md)
 - [The README starts the llama.cpp stack built from source](../../adr/0814-readme-starts-the-llamacpp-stack-from-source.md)
 - [A deployment updates SearXNG itself](../../adr/0815-a-deployment-updates-searxng-itself.md)
+- [The stack uses the name servers of its host](../../adr/0816-the-stack-uses-the-name-servers-of-its-host.md)
 
 ## Topics
 
