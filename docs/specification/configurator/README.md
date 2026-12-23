@@ -16,7 +16,7 @@ The package also contains the command `thorondor-mcp`, which [Agent interface](.
 
 ## How it behaves
 
-- One line [installs](installation-and-removal.md#install) both commands. [`thorondor uninstall`](installation-and-removal.md#remove) deletes the Compose project with its volumes, then the project folder, then the commands.
+- One line [installs](installation-and-removal.md#install) both commands. [`thorondor uninstall`](installation-and-removal.md#remove) verifies the `.thorondor-managed` ownership manifest and active Compose working-directory ownership, deletes the Compose project with its volumes, removes only the manifest-recorded files, and removes the commands unless `--keep-tool` is passed.
 - The command works on one [project folder](managed-project.md#selection). It creates and completes its own folder, which runs published images, and it accepts a checkout.
 - The [dashboard](dashboard.md) shows the settings on disk, keeps no unsaved change and is driven with the arrow keys and `Enter`.
 - The [configuration checks](configuration-checks.md) read files only. The dashboard, the `Validate` screen and `thorondor doctor` report them.
@@ -53,7 +53,7 @@ The product contracts say what a person can do, and which test proves it: [insta
 
 | Behavior | Implementation | Tests |
 |---|---|---|
-| [Installation and removal](installation-and-removal.md) | `scripts/install.sh`, `scripts/install.ps1`, `thorondor_cli/app.py` | `thorondor_cli/tests/test_app_cli.py` |
+| [Installation and removal](installation-and-removal.md) | `scripts/install.sh`, `scripts/install.ps1`, `thorondor_cli/app.py`, `thorondor_cli/project.py` | `thorondor_cli/tests/test_app_cli.py`, `thorondor_cli/tests/test_project.py` |
 | [Managed project](managed-project.md) | `thorondor_cli/project.py` | `thorondor_cli/tests/test_project.py`, `thorondor_cli/tests/test_tui_state.py`, the release guard |
 | [Dashboard](dashboard.md) | `thorondor_cli/tui/app.py`, `thorondor_cli/tui/screens/dashboard.py`, `thorondor_cli/tui/screens/navigation.py` | `thorondor_cli/tests/test_tui_dashboard.py` |
 | [Configuration checks](configuration-checks.md) | `thorondor_cli/state.py`, `thorondor_cli/tui/screens/validate.py`, `thorondor_cli/app.py` | `thorondor_cli/tests/test_tui_state.py`, `thorondor_cli/tests/test_tui_dashboard.py` |
@@ -82,6 +82,9 @@ Run the tests with `python -m pytest thorondor_cli/tests -q`, with `THORONDOR_HO
 | A deployment is ready only when `/health` reports `status` `ok` | `pytest thorondor_cli/tests/test_deploy.py` | `test_wait_for_health_requires_ok_status` in `thorondor_cli/tests/test_deploy.py` |
 | Wiring Claude Code keeps its other MCP servers | `pytest thorondor_cli/tests/test_harness.py` | `test_claude_code_wire_preserves_unrelated_entries` in `thorondor_cli/tests/test_harness.py` |
 | Wiring Codex twice leaves one entry | `pytest thorondor_cli/tests/test_harness.py` | `test_codex_wire_is_idempotent_and_can_switch_to_http` in `thorondor_cli/tests/test_harness.py` |
+| Uninstall refuses unmanaged folders, checkouts, legacy markers and symlink escapes without calling Docker | `pytest thorondor_cli/tests/test_app_cli.py thorondor_cli/tests/test_project.py` | `test_uninstall_refuses_unmanaged_directory_and_checkout_without_calling_docker`, `test_uninstall_refuses_legacy_unmanifested_marker_without_calling_docker` and `test_uninstall_refuses_symlink_escape_without_calling_docker` in `thorondor_cli/tests/test_app_cli.py` |
+| Uninstall aborts preserving files when Docker is unavailable, Compose ownership differs or `down` fails | `pytest thorondor_cli/tests/test_app_cli.py` | `test_uninstall_aborts_when_docker_is_unavailable_preserving_files`, `test_uninstall_aborts_when_container_working_dir_differs_preserving_files` and `test_uninstall_aborts_when_compose_down_fails_preserving_files` in `thorondor_cli/tests/test_app_cli.py` |
+| Uninstall deletes only Thorondor-created files and preserves pre-existing and unrelated files | `pytest thorondor_cli/tests/test_app_cli.py thorondor_cli/tests/test_project.py` | `test_uninstall_includes_llamacpp_and_host_overlays_and_preserves_unrelated_files` in `thorondor_cli/tests/test_app_cli.py` and `test_ensure_managed_project_excludes_preexisting_files_and_preserves_them_on_removal` in `thorondor_cli/tests/test_project.py` |
 
 ## Surface
 
@@ -94,7 +97,7 @@ Every entry point runs with the rights of the local user account. The code asks 
 | `thorondor` | Local user | Creates or completes the [managed project](managed-project.md); opens the dashboard | Full-screen dashboard; exit `0`, or `1` when the project cannot be used or Textual is not installed |
 | `thorondor doctor` | Local user | Creates or completes the managed project | [Settings and issues](configuration-checks.md#where-they-are-reported) as text; exit `0` without errors, `1` otherwise, `2` for an unknown argument |
 | `thorondor download-models` | Local user | Creates or completes the managed project; [downloads](model-download.md) the missing files into `<project>/models/` | Progress as text; exit `0`, `1` when it fails, `2` for an unknown argument |
-| `thorondor uninstall [--keep-tool]` | Local user | [Deletes](installation-and-removal.md#remove) the containers and volumes, the project folder and, without `--keep-tool`, both commands | Text; exit `0`, `1` when it fails, `2` for an unknown argument |
+| `thorondor uninstall [--keep-tool]` | Local user | [Verifies ownership and deletes](installation-and-removal.md#remove) the Compose containers and volumes, the manifest-recorded project files and, without `--keep-tool`, both commands; aborts without deleting files when verification or Docker shutdown fails | Text; exit `0`, `1` when it fails, `2` for an unknown argument |
 | `thorondor --help`, `thorondor -h` | Local user | None | Usage; exit `0` |
 | `thorondor <other word>` | Local user | None | `Unknown subcommand` on the error stream; exit `2` |
 | `--project-dir PATH`, `--project-dir=PATH` | Local user | [Selects the project folder](managed-project.md#selection) for any command | Exit `2` when the path is missing |
