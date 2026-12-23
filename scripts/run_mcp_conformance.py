@@ -175,7 +175,7 @@ def main() -> int:
     if any(args.output_dir.iterdir()):
         raise SystemExit(f"output directory must be empty: {args.output_dir}")
     output_dir = args.output_dir.resolve()
-    from orchestrator.mcp_conformance_profile import load_profile
+    from scripts.mcp_conformance_profile import load_profile
 
     profile = load_profile()
     scenarios = _selected_scenarios(profile, args.scenario)

@@ -45,12 +45,12 @@ Source path → owning capability. `KB-MAP` fails when a path that a `source_are
 | `orchestrator/outcome_codes.py` | [Agent interface](agent-interface/README.md) |
 | `orchestrator/observability.py` | [Agent interface](agent-interface/README.md) |
 | `orchestrator/resource_policy.py` | [Agent interface](agent-interface/README.md) |
-| `orchestrator/mcp_conformance_profile.py` | [Agent interface](agent-interface/README.md) |
 | `thorondor_contracts.py` | [Agent interface](agent-interface/README.md) |
 | `thorondor_mcp.py` | [Agent interface](agent-interface/README.md) |
 | `thorondor_cli/mcp_proxy.py` | [Agent interface](agent-interface/README.md) |
 | `tools/mcp-conformance` | [Agent interface](agent-interface/README.md) |
 | `scripts/evaluate_mcp_conformance.py` | [Agent interface](agent-interface/README.md) |
+| `scripts/mcp_conformance_profile.py` | [Agent interface](agent-interface/README.md) |
 | `scripts/mcp_conformance_server.py` | [Agent interface](agent-interface/README.md) |
 | `scripts/run_mcp_conformance.py` | [Agent interface](agent-interface/README.md) |
 | `thorondor_cli/__init__.py` | [Configurator](configurator/README.md) |
@@ -78,6 +78,7 @@ Source path → owning capability. `KB-MAP` fails when a path that a `source_are
 | `.env.production.example` | [Deployment](deployment/README.md) |
 | `orchestrator/settings.py` | [Deployment](deployment/README.md) |
 | `orchestrator/Dockerfile` | [Deployment](deployment/README.md) |
+| `.dockerignore` | [Deployment](deployment/README.md) |
 | `scripts/deploy.sh` | [Deployment](deployment/README.md) |
 | `scripts/deploy.ps1` | [Deployment](deployment/README.md) |
 | `scripts/deploy-llamacpp.sh` | [Deployment](deployment/README.md) |

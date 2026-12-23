@@ -72,6 +72,10 @@ The container of `searxng` changes the owner of a writable configuration folder 
 
 No other service has a memory limit, the bundled model servers declare no GPU reservation, and no service mounts the Docker socket.
 
+## Orchestrator image
+
+`orchestrator/Dockerfile` builds from the repository root context with `.dockerignore` limiting the build context to runtime files. Both `.dockerignore` and the `COPY` allowlist in `orchestrator/Dockerfile` copy only `orchestrator/requirements.lock`, the runtime `orchestrator/*.py` modules (excluding `orchestrator/fakes.py`), `orchestrator/clients/*.py`, `thorondor_contracts.py`, `thorondor_mcp.py`, `thorondor_cli/__init__.py` and `thorondor_cli/mcp_proxy.py`. `orchestrator/tests/`, `orchestrator/tests/fixtures/`, `orchestrator/fakes.py` and `scripts/` (including `scripts/mcp_conformance_profile.py`) stay out of every image layer. `orchestrator/tests/test_dockerfile_hygiene.py` and `orchestrator/tests/test_mcp_stdio.py` verify these boundaries.
+
 ## Decision
 
 - [The chunking service has a memory limit](../../adr/0807-chunker-memory-limit.md)

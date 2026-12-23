@@ -38,7 +38,7 @@ What an operation does with a request belongs to [Search](../search/README.md), 
 | Admission, a deadline or a byte limit | `orchestrator/resource_policy.py` |
 | How long the stdio proxy waits for an answer | `thorondor_cli/mcp_proxy.py` |
 | A log field, the request ID or redaction | `orchestrator/observability.py` |
-| The conformance profile or its scoring | `tools/mcp-conformance/profile.json`, `orchestrator/mcp_conformance_profile.py` |
+| The conformance profile or its scoring | `tools/mcp-conformance/profile.json`, `scripts/mcp_conformance_profile.py` |
 | The conformance run | `scripts/run_mcp_conformance.py`, `scripts/evaluate_mcp_conformance.py`, `scripts/mcp_conformance_server.py` |
 
 A change to a route or a tool updates the field table, the error table and the `Surface` table below in the same change.
@@ -58,7 +58,7 @@ A change to a route or a tool updates the field table, the error table and the `
 | [Access](access.md) | `orchestrator/mcp_server.py`, `docker-compose.yml` | `orchestrator/tests/test_mcp.py` |
 | [Untrusted content](untrusted-content.md) | `orchestrator/models.py` | `orchestrator/tests/test_models.py` |
 | [Logging and request IDs](logging-and-request-ids.md) | `orchestrator/observability.py`, `orchestrator/pipeline.py`, `orchestrator/discovery_stage.py` | `orchestrator/tests/test_observability.py`, `orchestrator/tests/test_app_rest.py`, `orchestrator/tests/test_discovery_stage.py` |
-| [MCP conformance](mcp-conformance.md) | `orchestrator/mcp_conformance_profile.py`, `tools/mcp-conformance/` | `orchestrator/tests/test_mcp_conformance_profile.py` |
+| [MCP conformance](mcp-conformance.md) | `scripts/mcp_conformance_profile.py`, `tools/mcp-conformance/` | `orchestrator/tests/test_mcp_conformance_profile.py` |
 
 ## Outcomes to preserve
 
