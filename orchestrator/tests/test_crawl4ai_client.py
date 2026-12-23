@@ -1593,7 +1593,7 @@ def test_xml_page_prefers_well_formed_raw_html_over_cleaned_html():
     assert page.raw_html == raw_html
 
 
-def test_html_page_preserves_raw_dom_separately_from_cleaned_html():
+def test_html_page_keeps_the_html_that_the_browser_rendered():
     page = _extractor(url_safety=lambda _url: True)._page_from_payload(
         "https://example.com/product",
         {
@@ -1609,7 +1609,7 @@ def test_html_page_preserves_raw_dom_separately_from_cleaned_html():
     )
 
     assert page is not None
-    assert page.html == "<main>Out of stock</main>"
+    assert page.html == '<button id="stock">Out of stock</button>'
     assert page.raw_html == '<button id="stock">Out of stock</button>'
 
 

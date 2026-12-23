@@ -58,6 +58,9 @@ def _content(
         content_type=content_type,
         title=final,
         links=links or {},
+        link_targets=tuple(
+            item["href"] for group in (links or {}).values() for item in group
+        ),
         page=page,
     )
 

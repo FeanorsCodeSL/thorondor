@@ -93,6 +93,8 @@ Numbers `0200` to `0299`.
 - [A requested page and a site crawler have two identities](0238-a-requested-page-and-a-site-crawler-have-two-identities.md)
 - [Some sites are read at their machine-readable address](0239-some-sites-are-read-at-their-machine-readable-address.md)
 - [A browser session ends after 25 pages](0240-a-browser-session-ends-after-25-pages.md)
+- [Pages are opened with the reduced browser](0241-pages-are-opened-with-the-reduced-browser.md)
+- [The text of a page comes from its rendered HTML](0242-the-text-of-a-page-comes-from-its-rendered-html.md)
 
 ## Site crawl
 

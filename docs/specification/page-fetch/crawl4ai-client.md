@@ -54,7 +54,7 @@ Some sites refuse programs on their normal pages, or surround the text with much
 2. Each task takes a slot of the URL's host, then a process-wide slot. With less than two seconds plus `settle_s` left until the batch deadline, it ends as `capacity_unavailable` and sends nothing.
 3. A page with a [machine-readable address](#machine-readable-addresses) is read there first. When that gives a page, the task ends; otherwise it goes on with the requested URL and the time that is left.
 4. The task sends the request and reads the answer up to `MAX_CRAWL_RESPONSE_BYTES`. `page_timeout` is the smaller of `CRAWL_PAGE_TIMEOUT_S` and the time left minus `settle_s` minus one second.
-5. It takes the first page of the answer and the final URL from `redirected_url`, else `url`, else the requested URL.
+5. It takes the first page of the answer and the final URL from `redirected_url`, else `url`, else the requested URL. The HTML of the page is `html`, the page as the browser rendered it, or `cleaned_html` when `html` is empty. `fit_html` is not used, because Crawl4AI shortens it.
 6. When the final URL differs from the requested one, the URL check runs on it.
 7. The page is classified into one [outcome](fetch-outcomes.md).
 8. After `CRAWL_TIMEOUT_S`, `fetch` cancels the tasks that still run. A URL that was sent ends as `upstream_timeout`, and one that still waited for a slot as `capacity_unavailable`. The finished pages are kept.
@@ -78,3 +78,4 @@ An unexpected error in one task becomes `local_processing_failure` for that URL 
 - [A requested page and a site crawler have two identities](../../adr/0238-a-requested-page-and-a-site-crawler-have-two-identities.md)
 - [Some sites are read at their machine-readable address](../../adr/0239-some-sites-are-read-at-their-machine-readable-address.md)
 - [A browser session ends after 25 pages](../../adr/0240-a-browser-session-ends-after-25-pages.md)
+- [The text of a page comes from its rendered HTML](../../adr/0242-the-text-of-a-page-comes-from-its-rendered-html.md)

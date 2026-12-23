@@ -7,7 +7,7 @@ How a fetched page becomes the cleaned Markdown that a search cites, and when tw
 
 ## Flow
 
-1. `_clean_pages` in `orchestrator/pipeline.py` cleans each fetched page. When the page has HTML, `trafilatura.extract` turns it into Markdown.
+1. `_clean_pages` in `orchestrator/pipeline.py` cleans each fetched page. When the page has HTML, `trafilatura.extract` turns the page [as the browser rendered it](../page-fetch/crawl4ai-client.md#flow) into Markdown.
 2. When trafilatura fails or returns nothing, or the page has no HTML, the cleaned Markdown is Crawl4AI's Markdown without leading and trailing whitespace.
 3. The page keeps Crawl4AI's Markdown as `original_markdown`. A request with `include_raw_markdown` [returns both](response-assembly.md#raw-markdown).
 4. `extract_document_metadata` reads the [citation metadata](citation-metadata.md) from the HTML.
@@ -37,5 +37,6 @@ The cleaned Markdown is final here: the comparison of duplicates, evidence offse
 ## Decision
 
 - [trafilatura cleans pages before chunking](../../adr/0116-trafilatura-cleans-pages-before-chunking.md)
+- [The text of a page comes from its rendered HTML](../../adr/0242-the-text-of-a-page-comes-from-its-rendered-html.md)
 - [Only pages with equal full text are duplicates](../../adr/0117-only-pages-with-equal-full-text-are-duplicates.md)
 - [A search keeps the pages it split in time](../../adr/0140-a-search-keeps-the-pages-it-split-in-time.md)

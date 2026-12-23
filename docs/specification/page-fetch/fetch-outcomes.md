@@ -57,8 +57,8 @@ Only a `content` result carries Markdown, raw HTML or a structured payload.
 
 - Crawl4AI writes the message of row 4 also for a `404` or `503` page with almost no text. The reasons that row 4 leaves out send such a page to row 7.
 - Crawl4AI marks a page as failed when it has little text: the reason then starts with `Structural:` or `Near-empty content`. In a text file, rows 4, 6 and 7 then do not apply and the text is used. A text file is an answer with a status from 200 to 299 and a content type that is supported text other than HTML, such as a `robots.txt` or a JSON answer. An HTML page with such a reason is `upstream_failure`.
-- A challenge marker is one of the `CHALLENGE_MARKERS`, such as `captcha` or `just a moment`, in the first 16,384 characters of the page's Markdown followed by its HTML.
-- Visible text is the text of the HTML without scripts, styles and tags.
+- A challenge marker is one of the `CHALLENGE_MARKERS`, such as `captcha` or `just a moment`, in the first 16,384 characters of the page's Markdown followed by its `cleaned_html`, or by its `html` when Crawl4AI returned no `cleaned_html`. `cleaned_html` holds no scripts, so a page that only loads a script with such a name is not a challenge.
+- Visible text is the text of that HTML without scripts, styles and tags.
 
 ## Limits
 
@@ -71,5 +71,6 @@ Only a `content` result carries Markdown, raw HTML or a structured payload.
 - [Challenges and empty shells are not content](../../adr/0206-challenges-and-empty-shells-are-not-content.md)
 - [A failed URL does not fail the batch](../../adr/0201-a-failed-url-does-not-fail-the-batch.md)
 - [Crawl4AI Markdown replaces empty cleaned text](../../adr/0207-crawl4ai-markdown-replaces-empty-cleaned-text.md)
+- [The text of a page comes from its rendered HTML](../../adr/0242-the-text-of-a-page-comes-from-its-rendered-html.md)
 - [A page waits for its slots until the batch deadline](../../adr/0236-a-page-waits-for-its-slots-until-the-batch-deadline.md)
 - [The size limit counts what is returned](../../adr/0237-the-size-limit-counts-what-is-returned.md)

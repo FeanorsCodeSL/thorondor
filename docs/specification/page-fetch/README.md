@@ -45,7 +45,7 @@ Structured output and the cache exclude each other: a request with a structured 
 
 | Behavior | Implementation | Tests |
 |---|---|---|
-| [Fetch outcomes](fetch-outcomes.md) | `orchestrator/fetch_pipeline.py`, `orchestrator/clients/crawl4ai_client.py` | `orchestrator/tests/test_fetch_pipeline.py`, `orchestrator/tests/test_crawl4ai_client.py` |
+| [Fetch outcomes](fetch-outcomes.md) | `orchestrator/fetch_pipeline.py`, `orchestrator/clients/crawl4ai_client.py` | `orchestrator/tests/test_fetch_pipeline.py`, `orchestrator/tests/test_crawl4ai_client.py`, `orchestrator/tests/test_page_text.py` |
 | [Crawl4AI client](crawl4ai-client.md) | `orchestrator/clients/crawl4ai_client.py` | `orchestrator/tests/test_crawl4ai_client.py`, `orchestrator/tests/test_request_identity.py`, `orchestrator/tests/test_http_client_reuse.py` |
 | [Machine-readable addresses](crawl4ai-client.md#machine-readable-addresses) | `orchestrator/site_addresses.py`, `orchestrator/clients/crawl4ai_client.py`, `orchestrator/fetch_pipeline.py`, `orchestrator/pipeline.py` | `orchestrator/tests/test_site_addresses.py`, `orchestrator/tests/test_site_api.py`, `orchestrator/tests/test_request_identity.py`, `orchestrator/tests/test_settings.py` |
 | [Capabilities and content limits](capabilities-and-content-limits.md) | `orchestrator/clients/crawl4ai_client.py`, `orchestrator/fetch_pipeline.py` | `orchestrator/tests/test_crawl4ai_client.py`, `orchestrator/tests/test_fetch_pipeline.py` |
@@ -70,6 +70,7 @@ The [verification playbook](../../agents/verify.md) has the live checks. The ser
 | A machine-readable address that fails costs no page | Fetch `https://github.com/searxng/no-such-repository-here` and read `retrieval_method` `crawl4ai_browser` | `test_failed_address_leads_to_the_normal_page_after_one_attempt` and `test_address_that_never_answers_leaves_the_normal_page_ten_seconds` in `orchestrator/tests/test_site_api.py` |
 | A request that needs the page itself reads the page | Fetch a question with `raw_html`, a structured format or a watch | `test_fetch_that_asks_for_more_than_the_text_reads_the_normal_page` in `orchestrator/tests/test_site_api.py` |
 | A slow URL does not cost the finished ones | Fetch a fast page and one that never answers | `test_finished_pages_are_kept_when_another_page_never_ends` in `orchestrator/tests/test_crawl4ai_client.py` |
+| The text of a page arrives whole | Fetch `https://docs.python.org/3/library/asyncio-task.html`: the first example holds `await asyncio.sleep(1)`, and no sentence ends in `...` before its end | `test_long_paragraphs_headings_and_commands_of_a_page_arrive_whole` in `orchestrator/tests/test_page_text.py` |
 | A page is judged by the size of what is returned | Fetch a page with much markup and little text | `test_five_megabyte_page_is_judged_by_the_size_of_its_text` in `orchestrator/tests/test_fetch_pipeline.py` |
 | A bot check is reported and yields no structured data | Fetch a challenge page with `structured_formats` | `test_failed_fetch_never_extracts_or_addresses_challenge_content` in `orchestrator/tests/test_fetch_pipeline.py` |
 | Model values without exact evidence are refused | Return a value whose excerpt does not contain it | `test_fetch_rejects_evidence_that_does_not_contain_its_value` in `orchestrator/tests/test_fetch_pipeline.py` |
@@ -131,6 +132,8 @@ The [verification playbook](../../agents/verify.md) has the live checks. The ser
 - [A requested page and a site crawler have two identities](../../adr/0238-a-requested-page-and-a-site-crawler-have-two-identities.md)
 - [Some sites are read at their machine-readable address](../../adr/0239-some-sites-are-read-at-their-machine-readable-address.md)
 - [A browser session ends after 25 pages](../../adr/0240-a-browser-session-ends-after-25-pages.md)
+- [Pages are opened with the reduced browser](../../adr/0241-pages-are-opened-with-the-reduced-browser.md)
+- [The text of a page comes from its rendered HTML](../../adr/0242-the-text-of-a-page-comes-from-its-rendered-html.md)
 
 ## Topics
 

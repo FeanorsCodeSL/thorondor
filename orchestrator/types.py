@@ -110,6 +110,7 @@ class FetchStageOutcome:
     content_type: str | None = None
     title: str | None = None
     links: dict[str, JsonValue] = field(default_factory=dict)
+    link_targets: tuple[str, ...] = ()
     metadata: dict[str, JsonValue] = field(default_factory=dict)
     etag: str | None = None
     last_modified: str | None = None

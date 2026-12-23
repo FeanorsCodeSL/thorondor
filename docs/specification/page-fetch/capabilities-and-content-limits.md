@@ -32,6 +32,7 @@ What each fetch capability changes, and how much of a page is kept. Read this pa
 | Title | 1,024 bytes | Cut |
 | Each response header | 1,024 bytes | The header is left out |
 
+- The limit of the links applies to what a result returns. A site map and a site crawl follow every link that Crawl4AI reports (`link_targets` of `FetchStageOutcome`), within [their own limits](../site-crawl/site-map.md#limits).
 - `MAX_CONTENT_BYTES` applies to a known-URL fetch, a site crawl and a crawl job, in `materialize_fetch_result` of `orchestrator/fetch_pipeline.py`. HTML that is read and discarded does not count, nor does a structured payload. For a page from a machine-readable address, the Markdown that was built from the answer counts.
 - `robots.txt` and sitemap files have [their own limits](../site-crawl/README.md). A search applies only `MAX_CRAWL_RESPONSE_BYTES`.
 - Items are counted at every level, keys are read in alphabetical order, and an item that does not fit ends the object or list it is in. The code is `_bounded_json_mapping` in `orchestrator/clients/crawl4ai_client.py`.

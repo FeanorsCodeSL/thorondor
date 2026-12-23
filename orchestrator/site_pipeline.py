@@ -82,19 +82,6 @@ def _body(outcome: FetchStageOutcome) -> str:
     )
 
 
-def _links(outcome: FetchStageOutcome) -> list[str]:
-    found: list[str] = []
-    for category in sorted(outcome.links):
-        values = outcome.links.get(category)
-        if not isinstance(values, list):
-            continue
-        for item in values:
-            href = item.get("href") if isinstance(item, dict) else None
-            if isinstance(href, str) and href and href not in found:
-                found.append(href)
-    return found
-
-
 def _site_reason(code: FetchOutcomeCode, *, seed: bool = False) -> str:
     if seed and code == FetchOutcomeCode.UNSAFE_TARGET:
         return "unsafe_seed"
@@ -679,7 +666,7 @@ class _SiteOperation:
         self.frontier.mark_fetched(final_record)
         await self._append_content_result(page)
         if self.request.sitemap != "only" and final_record.depth < self.request.max_depth:
-            for link in _links(outcome):
+            for link in outcome.link_targets:
                 await self._admit(
                     link,
                     source="link",
@@ -727,7 +714,7 @@ class _SiteOperation:
         if self.request.include_search:
             await self._augment_search()
         if self.request.sitemap != "only" and self.request.max_depth > 0:
-            for link in _links(seed):
+            for link in seed.link_targets:
                 await self._admit(link, source="link", depth=1)
         await self._crawl_pages(seed_capabilities)
         return self._response(self._site_outcome())

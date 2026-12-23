@@ -42,7 +42,7 @@ The runtime wires these parts in `build_deps_from_settings` of `orchestrator/pip
 
 | Behavior | Implementation | Tests |
 |---|---|---|
-| [Site map](site-map.md) | `orchestrator/site_pipeline.py` | `orchestrator/tests/test_site_pipeline.py`, `orchestrator/tests/test_site_search.py` |
+| [Site map](site-map.md) | `orchestrator/site_pipeline.py` | `orchestrator/tests/test_site_pipeline.py`, `orchestrator/tests/test_site_search.py`, `orchestrator/tests/test_page_text.py` |
 | [Crawl scope](crawl-scope.md) | `orchestrator/crawl_policy.py` | `orchestrator/tests/test_crawl_policy.py` |
 | [Bounded crawl](bounded-crawl.md) | `orchestrator/site_pipeline.py` | `orchestrator/tests/test_site_pipeline.py` |
 | [Robots policy](robots-policy.md) | `orchestrator/robots_policy.py`, `orchestrator/site_pipeline.py` | `orchestrator/tests/test_robots_policy.py`, `orchestrator/tests/test_site_pipeline.py`, `orchestrator/tests/test_request_identity.py` |
@@ -58,6 +58,7 @@ The runtime wires these parts in `build_deps_from_settings` of `orchestrator/pip
 | A traversal enters a parent path or a subdomain of its seed only when the request opts in | Map a seed inside a directory: a link to a parent path has the reason `outside_seed_path` | `test_parent_path_and_subdomain_are_explicit_opt_ins` in `orchestrator/tests/test_crawl_policy.py` |
 | An unsafe seed is never requested | Map `http://127.0.0.1/`: the outcome is `unsafe_seed` | `test_unsafe_seed_fails_without_target_dispatch` in `orchestrator/tests/test_site_pipeline.py` |
 | A page that redirects out of scope is neither returned nor followed | Crawl a site with such a link: its record is `failed` with the reason `outside_origin` | `test_non_seed_redirect_outside_scope_is_not_returned_or_traversed` in `orchestrator/tests/test_site_pipeline.py` |
+| Every link of a page is followed, those of the site first | Map `https://docs.searxng.org/` with `sitemap` `skip`: more than 50 of its own pages get a record | `test_map_finds_every_link_of_a_page_and_the_links_of_the_site_first` in `orchestrator/tests/test_page_text.py` |
 | A robots answer of 5xx refuses the origin, and one of 4xx allows it | Read `stats.robots_state` of a map | `test_robots_http_states_fail_open_for_4xx_and_closed_for_5xx` in `orchestrator/tests/test_robots_policy.py` |
 | A failed page counts against the page limit | Map with `max_pages` `2` and a first link that fails: the second link is `cancelled` | `test_failed_page_attempts_consume_the_page_limit` in `orchestrator/tests/test_site_pipeline.py` |
 | A cooldown is never shortened by a request that already waits | Run the proving test | `test_host_politeness_does_not_shorten_cooldown_added_during_wait` in `orchestrator/tests/test_politeness.py` |

@@ -185,6 +185,19 @@ def _bounded_json_mapping(value: object, max_items: int, max_bytes: int) -> dict
     return result
 
 
+def _link_targets(links: object) -> tuple[str, ...]:
+    if not isinstance(links, dict):
+        return ()
+    targets: dict[str, None] = {}
+    for group in ("internal", "external"):
+        items = links.get(group)
+        for item in items if isinstance(items, list) else ():
+            target = item.get("href") if isinstance(item, dict) else None
+            if isinstance(target, str) and target:
+                targets[target] = None
+    return tuple(targets)
+
+
 def _media_type(content_type: str | None) -> str:
     return (content_type or "").split(";", 1)[0].strip().casefold()
 
@@ -667,7 +680,7 @@ class Crawl4aiExtractor:
         status_code: int | None,
         item: dict[str, JsonValue],
         markdown: str,
-        html: str | None,
+        html_without_scripts: str | None,
         content_type: str | None,
         capabilities: frozenset[str],
     ) -> FetchOutcomeCode | None:
@@ -684,7 +697,9 @@ class Crawl4aiExtractor:
         ):
             return FetchOutcomeCode.CHALLENGE
         text_file = self._is_text_file(status_code, content_type)
-        if not text_file and self._shows_challenge(status_code, markdown, html):
+        if not text_file and self._shows_challenge(
+            status_code, markdown, html_without_scripts
+        ):
             return FetchOutcomeCode.CHALLENGE
         only_little_text = block_reason is not None and block_reason.startswith(LITTLE_TEXT_REASONS)
         if item.get("success") is False and not (text_file and only_little_text):
@@ -727,8 +742,10 @@ class Crawl4aiExtractor:
             retry_after,
         ) = self._allowlisted_response_headers(item)
         markdown = self._markdown_from_result(item, payload if isinstance(payload, dict) else {})
-        html = self._html_from_result(item, payload if isinstance(payload, dict) else {})
-        raw_html = self._raw_html_from_result(item, payload if isinstance(payload, dict) else {})
+        answer = payload if isinstance(payload, dict) else {}
+        html = self._first_html(item, answer, ("html", "cleaned_html"))
+        html_without_scripts = self._first_html(item, answer, ("cleaned_html", "html"))
+        raw_html = self._raw_html_from_result(item, answer)
         base = {
             "requested_url": source_url,
             "final_url": final_url,
@@ -738,6 +755,7 @@ class Crawl4aiExtractor:
             "content_type": content_type,
             "title": title,
             "links": links,
+            "link_targets": _link_targets(item.get("links")),
             "metadata": metadata,
             "etag": etag,
             "last_modified": last_modified,
@@ -749,7 +767,7 @@ class Crawl4aiExtractor:
             status_code,
             item,
             markdown,
-            html,
+            html_without_scripts,
             content_type,
             capabilities,
         )
@@ -809,29 +827,16 @@ class Crawl4aiExtractor:
         return ""
 
     @staticmethod
-    def _html_from_result(
-        item: dict[str, JsonValue],
-        payload: dict[str, JsonValue],
-        content_type: str | None = None,
-    ) -> str | None:
-        if _media_type(content_type) in {"application/xml", "application/rss+xml", "text/xml"}:
-            value = Crawl4aiExtractor._nonempty_string(item.get("html") or payload.get("html"))
-            if value is not None:
-                return value
-        markdown = item.get("markdown") or payload.get("markdown")
-        if isinstance(markdown, dict):
-            value = Crawl4aiExtractor._nonempty_string(markdown.get("fit_html"))
-            if value is not None:
-                return value
-        return Crawl4aiExtractor._first_html_value(item, payload)
-
-    @staticmethod
     def _nonempty_string(value: object) -> str | None:
         return value if isinstance(value, str) and value.strip() else None
 
     @staticmethod
-    def _first_html_value(item: dict[str, JsonValue], payload: dict[str, JsonValue]) -> str | None:
-        for key in ("fit_html", "cleaned_html", "html"):
+    def _first_html(
+        item: dict[str, JsonValue],
+        payload: dict[str, JsonValue],
+        keys: tuple[str, ...],
+    ) -> str | None:
+        for key in keys:
             value = Crawl4aiExtractor._nonempty_string(item.get(key) or payload.get(key))
             if value is not None:
                 return value
@@ -868,7 +873,7 @@ class Crawl4aiExtractor:
         links = _bounded_json_mapping(item.get("links"), MAX_LINK_ITEMS, MAX_LINK_BYTES)
         title = self._title_from_result(item, raw_metadata, source_url)
         content_type, etag, last_modified, retry_after = self._allowlisted_response_headers(item)
-        html = self._html_from_result(item, payload, content_type)
+        html = self._first_html(item, payload, ("html", "cleaned_html"))
         raw_html = self._raw_html_from_result(item, payload)
         return Page(
             url=source_url,
