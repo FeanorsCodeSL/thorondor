@@ -26,6 +26,8 @@ class SearchDiscovery(Protocol):
         self,
         names: Sequence[str],
         freshness: str | None = None,
+        *,
+        refresh: bool = False,
     ) -> Sequence[str]: ...
 
     async def search(
@@ -45,6 +47,8 @@ class DiscoverySchedule(Protocol):
         self,
         reservation: Reservation,
         failures: Sequence[DiscoveryEngineFailure] | None,
+        *,
+        sent: bool = True,
     ) -> None: ...
 
     async def resting(self) -> dict[str, float]: ...

@@ -351,3 +351,17 @@ def test_command_needs_exactly_one_target(arguments):
         main(arguments)
 
     assert error.value.code == 2
+
+
+def test_command_forwards_searxng_config_cache_ttl(shipped_command, searxng, monkeypatch):
+    monkeypatch.setenv("SEARXNG_CONFIG_CACHE_TTL_S", "5")
+    assert main(["--searxng-url", CANDIDATE_URL]) == CheckResult.PASSED
+    cached_hits = searxng.paths.count("/config")
+
+    searxng.paths.clear()
+    monkeypatch.setenv("SEARXNG_CONFIG_CACHE_TTL_S", "0")
+    assert main(["--searxng-url", CANDIDATE_URL]) == CheckResult.PASSED
+    uncached_hits = searxng.paths.count("/config")
+
+    assert cached_hits == 1
+    assert uncached_hits > cached_hits

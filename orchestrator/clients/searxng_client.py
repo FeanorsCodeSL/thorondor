@@ -1,4 +1,5 @@
 """SearXNG discovery client."""
+import asyncio
 import logging
 import math
 import re
@@ -189,30 +190,82 @@ class SearxngDiscovery:
         client: httpx.AsyncClient | None = None,
         api_key: str | None = None,
         timeout_s: float = 20.0,
+        config_cache_ttl_s: float = 5.0,
     ) -> None:
+        if (
+            isinstance(config_cache_ttl_s, bool)
+            or not math.isfinite(config_cache_ttl_s)
+            or config_cache_ttl_s < 0
+        ):
+            raise ValueError("config_cache_ttl_s must be a finite number >= 0")
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
+        self.config_cache_ttl_s = float(config_cache_ttl_s)
         self._client = client or httpx.AsyncClient(
             timeout=timeout_s,
             limits=httpx.Limits(max_connections=20, max_keepalive_connections=10),
         )
         self._owns_client = client is None
         self._reported_missing: set[str] = set()
+        self._cached_time_range_support: dict[str, bool] | None = None
+        self._cache_loop: asyncio.AbstractEventLoop | None = None
+        self._cache_expires_at: float = 0.0
 
     async def aclose(self) -> None:
         if self._owns_client:
             await self._client.aclose()
 
+    def config_cache_is_expired(self) -> bool:
+        if self.config_cache_ttl_s <= 0:
+            return False
+        loop = asyncio.get_running_loop()
+        return (
+            self._cached_time_range_support is None
+            or self._cache_loop is not loop
+            or loop.time() >= self._cache_expires_at
+        )
+
+    def _clear_config_cache(self) -> None:
+        self._cached_time_range_support = None
+        self._cache_loop = None
+        self._cache_expires_at = 0.0
+
+    async def _time_range_support(self, *, refresh: bool) -> dict[str, bool]:
+        loop = asyncio.get_running_loop()
+        if (
+            not refresh
+            and self.config_cache_ttl_s > 0
+            and self._cached_time_range_support is not None
+            and self._cache_loop is loop
+            and loop.time() < self._cache_expires_at
+        ):
+            return self._cached_time_range_support
+        try:
+            response = await self._get("/config")
+        except Exception:
+            self._clear_config_cache()
+            raise
+        try:
+            time_range_support = _parse_time_range_support(response.json())
+        except Exception as exc:
+            self._clear_config_cache()
+            raise DiscoveryUnavailable("malformed_response") from exc
+        if self.config_cache_ttl_s > 0:
+            self._cached_time_range_support = time_range_support
+            self._cache_loop = loop
+            self._cache_expires_at = loop.time() + self.config_cache_ttl_s
+        else:
+            self._clear_config_cache()
+        return time_range_support
+
     async def known_sources(
         self,
         names: Sequence[str],
         freshness: str | None = None,
+        *,
+        refresh: bool = False,
     ) -> tuple[str, ...]:
-        response = await self._get("/config")
-        try:
-            time_range_support = _parse_time_range_support(response.json())
-        except Exception as exc:
-            raise DiscoveryUnavailable("malformed_response") from exc
+        time_range_support = await self._time_range_support(refresh=refresh)
         self._report_missing([name for name in names if name not in time_range_support])
         return tuple(
             name

@@ -739,3 +739,195 @@ def test_state_that_cannot_be_written_still_paces_and_rests_with_a_warning(tmp_p
     assert_waited(waited_s, PAUSE_AFTER_AN_ENGINE_S)
     assert resting == {"seznam"}
     assert {record.levelno for record in caplog.records} == {logging.WARNING}
+
+
+def _trace_sqlite_statements(monkeypatch):
+    statements = []
+    real_connect = sqlite3.connect
+
+    def tracing_connect(*args, **kwargs):
+        connection = real_connect(*args, **kwargs)
+        connection.set_trace_callback(statements.append)
+        return connection
+
+    monkeypatch.setattr(sqlite3, "connect", tracing_connect)
+    return statements
+
+
+def test_sqlite_initialization_and_quick_check_run_once_across_repeated_polls(
+    state_path, monkeypatch
+):
+    statements = _trace_sqlite_statements(monkeypatch)
+
+    async def scenario():
+        schedule = make_schedule(state_path)
+        await ask(schedule, "yahoo")
+        await schedule.resting()
+        reservation = await schedule.reserve(["yahoo"], 60)
+        assert reservation is not None
+        await schedule.release(reservation, [])
+        await schedule.resting()
+
+    run_in_virtual_time(scenario)
+
+    quick_checks = [sql for sql in statements if "PRAGMA quick_check(1)" in sql]
+    create_tables = [sql for sql in statements if "CREATE TABLE IF NOT EXISTS" in sql]
+    assert len(quick_checks) == 1
+    assert len(create_tables) == 1
+
+
+def test_same_instance_recovers_from_corruption_and_reinitializes(
+    state_path, caplog, monkeypatch
+):
+    statements = _trace_sqlite_statements(monkeypatch)
+
+    async def scenario():
+        schedule = make_schedule(state_path)
+        await ask(schedule, "yahoo", failure=REFUSAL)
+        damage_with_text(state_path)
+        resting = await schedule.resting()
+        await ask(schedule, "yahoo", failure=REFUSAL)
+        return resting, set(await schedule.resting())
+
+    (resting_after_damage, resting_after_recovery), _ = run_in_virtual_time(scenario)
+
+    quick_checks = [sql for sql in statements if "PRAGMA quick_check(1)" in sql]
+    assert resting_after_damage == {}
+    assert resting_after_recovery == {"yahoo"}
+    assert len(quick_checks) == 2
+    assert [record.levelno for record in caplog.records] == [logging.WARNING]
+
+
+def test_replaced_state_file_triggers_reinitialization_and_loads_new_state(
+    tmp_path, state_path, monkeypatch
+):
+    statements = _trace_sqlite_statements(monkeypatch)
+    replacement = tmp_path / "replacement.sqlite3"
+
+    async def scenario():
+        schedule = make_schedule(state_path)
+        await ask(schedule, "yahoo")
+        other = make_schedule(replacement)
+        await ask(other, "seznam", failure=REFUSAL)
+        os.replace(replacement, state_path)
+        return set(await schedule.resting())
+
+    resting, _ = run_in_virtual_time(scenario)
+
+    quick_checks = [sql for sql in statements if "PRAGMA quick_check(1)" in sql]
+    assert resting == {"seznam"}
+    assert len(quick_checks) == 3
+
+
+def test_reservation_waited_flag_distinguishes_immediate_from_delayed_reservations(state_path):
+    async def scenario():
+        schedule = make_schedule(state_path)
+        immediate = await schedule.reserve(["yahoo"], 0)
+        assert immediate is not None
+        await schedule.release(immediate, [])
+        delayed = await schedule.reserve(["yahoo"], 60)
+        assert delayed is not None
+        await schedule.release(delayed, [])
+        return immediate.waited, delayed.waited
+
+    (first_waited, second_waited), _ = run_in_virtual_time(scenario)
+
+    assert first_waited is False
+    assert second_waited is True
+
+
+def test_abandoned_reservation_refunds_allowance_while_keeping_pause(state_path):
+    sources = [Source("limited", "open", pause_s=1, allowance=Allowance(2, 100))]
+
+    async def scenario():
+        schedule = make_schedule(state_path, sources)
+        abandoned = await schedule.reserve(["limited"], 0)
+        assert abandoned is not None
+        await schedule.release(abandoned, None, sent=False)
+        paused_immediately = await is_free(schedule, "limited")
+        await asyncio.sleep(1.1)
+        await ask(schedule, "limited", seconds=1, wait_s=0)
+        await asyncio.sleep(1.1)
+        await ask(schedule, "limited", seconds=1, wait_s=0)
+        await asyncio.sleep(1.1)
+        exhausted = await is_free(schedule, "limited")
+        return paused_immediately, exhausted
+
+    (paused_immediately, exhausted), _ = run_in_virtual_time(scenario)
+
+    assert paused_immediately is False
+    assert exhausted is False
+
+
+def test_dispatched_request_without_answer_consumes_allowance(state_path):
+    sources = [Source("limited", "open", pause_s=1, allowance=Allowance(1, 100))]
+
+    async def scenario():
+        schedule = make_schedule(state_path, sources)
+        reservation = await schedule.reserve(["limited"], 0)
+        assert reservation is not None
+        await schedule.release(reservation, None)
+        await asyncio.sleep(2)
+        return await is_free(schedule, "limited")
+
+    free_after_pause, _ = run_in_virtual_time(scenario)
+
+    assert free_after_pause is False
+
+
+def test_partial_abandoned_release_refunds_only_released_source(state_path):
+    sources = [
+        Source("first", "open", pause_s=1, allowance=Allowance(1, 100)),
+        Source("second", "open", pause_s=1, allowance=Allowance(1, 100)),
+    ]
+
+    async def scenario():
+        schedule = make_schedule(state_path, sources)
+        reservation = await schedule.reserve(["first", "second"], 0)
+        assert reservation is not None
+        assert set(reservation.sources) == {"first", "second"}
+        from orchestrator.source_schedule import Reservation
+
+        await schedule.release(Reservation(reservation.id, ("first",)), None, sent=False)
+        await schedule.release(Reservation(reservation.id, ("second",)), [], sent=True)
+        await asyncio.sleep(2)
+        return await is_free(schedule, "first"), await is_free(schedule, "second")
+
+    (first_free, second_free), _ = run_in_virtual_time(scenario)
+
+    assert first_free is True
+    assert second_free is False
+
+
+def test_abandoned_release_after_period_rollover_or_expiry_does_not_corrupt_allowance(state_path):
+    sources = [Source("limited", "open", pause_s=1, allowance=Allowance(1, 10))]
+
+    async def scenario():
+        schedule = make_schedule(state_path, sources)
+        rollover = await schedule.reserve(["limited"], 0)
+        assert rollover is not None
+        await asyncio.sleep(15)
+        await schedule.release(rollover, None, sent=False)
+        await asyncio.sleep(2)
+        fresh = await schedule.reserve(["limited"], 0)
+        assert fresh is not None
+        await schedule.release(fresh, [])
+        await asyncio.sleep(2)
+        after_fresh = await is_free(schedule, "limited")
+
+        await asyncio.sleep(12)
+        expired = await schedule.reserve(["limited"], 0)
+        assert expired is not None
+        await asyncio.sleep(2 * RESERVATION_S)
+        current = await schedule.reserve(["limited"], 0)
+        assert current is not None
+        await schedule.release(expired, None, sent=False)
+        await schedule.release(current, [])
+        await asyncio.sleep(2)
+        after_late_release = await is_free(schedule, "limited")
+        return after_fresh, after_late_release
+
+    (after_fresh, after_late_release), _ = run_in_virtual_time(scenario)
+
+    assert after_fresh is False
+    assert after_late_release is False

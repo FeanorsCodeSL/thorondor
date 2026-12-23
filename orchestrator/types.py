@@ -1,5 +1,5 @@
 """Internal pipeline data types."""
-from collections.abc import Iterator
+from collections.abc import Awaitable, Callable, Iterator
 from dataclasses import dataclass, field
 from enum import Enum
 
@@ -100,6 +100,9 @@ class FetchOptions:
     identity: FetchIdentity
     settle_s: float | None = None
     allow_site_api: bool = False
+    check_robots_txt: bool | None = None
+    before_dispatch: Callable[[str], Awaitable[None]] | None = None
+    after_dispatch: Callable[["FetchStageOutcome"], None] | None = None
 
 
 @dataclass

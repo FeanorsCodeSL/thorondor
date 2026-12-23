@@ -95,6 +95,7 @@ REQUIRED = [
     "MAP_ROUTE_DEADLINE_S",
     "SITE_CRAWL_ROUTE_DEADLINE_S",
     "DISCOVERY_TIMEOUT_S",
+    "SEARXNG_CONFIG_CACHE_TTL_S",
     "DISCOVERY_OPEN_SOURCES",
     "DISCOVERY_ENGINES",
     "DISCOVERY_ENGINE_PAUSE_S",
@@ -133,6 +134,7 @@ REQUIRED = [
     "URL_SAFETY_NAT64_NETWORKS",
     "URL_SAFETY_SIX_TO_FOUR_NETWORKS",
     "URL_SAFETY_IPV4_COMPAT_NETWORKS",
+    "DNS_LOOKUP_TIMEOUT_S",
     "MCP_ALLOWED_HOSTS",
     "MCP_ALLOWED_ORIGINS",
 ]
@@ -186,6 +188,7 @@ def set_required_env(monkeypatch):
         "MAP_ROUTE_DEADLINE_S": "90",
         "SITE_CRAWL_ROUTE_DEADLINE_S": "120",
         "DISCOVERY_TIMEOUT_S": "30",
+        "SEARXNG_CONFIG_CACHE_TTL_S": "5",
         "DISCOVERY_OPEN_SOURCES": "mwmbl",
         "DISCOVERY_ENGINES": "duckduckgo,yahoo,seznam,bing",
         "DISCOVERY_ENGINE_PAUSE_S": "10",
@@ -224,6 +227,7 @@ def set_required_env(monkeypatch):
         "URL_SAFETY_NAT64_NETWORKS": "64:ff9b::/96",
         "URL_SAFETY_SIX_TO_FOUR_NETWORKS": "2002::/16",
         "URL_SAFETY_IPV4_COMPAT_NETWORKS": "::/96",
+        "DNS_LOOKUP_TIMEOUT_S": "5",
         "MCP_ALLOWED_HOSTS": "127.0.0.1:*,localhost:*,[::1]:*,thorondor:*,orchestrator:*",
         "MCP_ALLOWED_ORIGINS": (
             "http://127.0.0.1:*,http://localhost:*,http://[::1]:*,"
@@ -289,6 +293,7 @@ def test_domain_blocklist_parses_explicit_configuration(monkeypatch):
     assert settings.map_route_deadline_s == 90
     assert settings.site_crawl_route_deadline_s == 120
     assert settings.discovery_timeout_s == 30
+    assert settings.searxng_config_cache_ttl_s == 5.0
     assert settings.discovery_open_sources == ("mwmbl",)
     assert settings.discovery_engines == ("duckduckgo", "yahoo", "seznam", "bing")
     assert settings.discovery_engine_pause_s == 10
@@ -324,6 +329,7 @@ def test_domain_blocklist_parses_explicit_configuration(monkeypatch):
         "multicast",
         "unspecified",
     }
+    assert settings.url_safety_policy.dns_lookup_timeout_s == 5.0
 
 
 each_shipped_environment = pytest.mark.parametrize("paths", SHIPPED_ENVIRONMENTS, ids="+".join)
@@ -357,12 +363,14 @@ def test_shipped_discovery_settings_are_the_designed_ones(monkeypatch, paths):
     settings = load_shipped_settings(monkeypatch, paths)
 
     assert settings.discovery_timeout_s == 30
+    assert settings.searxng_config_cache_ttl_s == 5.0
     assert settings.discovery_open_sources == ("mwmbl",)
     assert settings.discovery_engines == ("duckduckgo", "yahoo", "seznam")
     assert settings.discovery_engine_pause_s == 10
     assert settings.discovery_rest_s == (3600, 21600, 86400)
     assert settings.discovery_state_path == "/var/lib/thorondor/discovery-state.sqlite3"
     assert settings.discovery_browser_backup_enabled is True
+    assert settings.url_safety_policy.dns_lookup_timeout_s == 5.0
 
 
 def test_source_lists_keep_their_order_and_may_hold_spaces(monkeypatch):
@@ -413,6 +421,8 @@ def test_shipped_environment_keeps_the_time_limits_that_the_relay_assumes(
         "EMBEDDING_ENDPOINT",
         "EMBEDDING_MODEL",
         "EMBEDDING_TIMEOUT_S",
+        "DNS_LOOKUP_TIMEOUT_S",
+        "SEARXNG_CONFIG_CACHE_TTL_S",
     ],
 )
 def test_blank_required_var_raises(monkeypatch, name):
@@ -528,6 +538,7 @@ def test_compose_manifests_forward_resource_policy(path):
         "MAP_ROUTE_DEADLINE_S",
         "SITE_CRAWL_ROUTE_DEADLINE_S",
         "DISCOVERY_TIMEOUT_S",
+        "SEARXNG_CONFIG_CACHE_TTL_S",
         "DISCOVERY_OPEN_SOURCES",
         "DISCOVERY_ENGINES",
         "DISCOVERY_ENGINE_PAUSE_S",
@@ -553,6 +564,7 @@ def test_compose_manifests_forward_resource_policy(path):
         "MAX_SITEMAP_BYTES",
         "MAX_SITEMAP_ENTRIES",
         "MAX_SITEMAP_DOCUMENTS",
+        "DNS_LOOKUP_TIMEOUT_S",
         "MCP_ALLOWED_HOSTS",
         "MCP_ALLOWED_ORIGINS",
     ):
@@ -671,6 +683,9 @@ def test_shipped_stack_starts_orchestrator_with_embedding_limits_and_v2_strategy
         ("SEARCH_ROUTE_DEADLINE_S", "0", "search_route_deadline_s"),
         ("ADMISSION_WAIT_S", "-1", "admission_wait_s"),
         ("DISCOVERY_ENGINE_PAUSE_S", "-1", "(?i)discovery_engine_pause_s"),
+        ("SEARXNG_CONFIG_CACHE_TTL_S", "-0.1", "SEARXNG_CONFIG_CACHE_TTL_S"),
+        ("DNS_LOOKUP_TIMEOUT_S", "0", "DNS_LOOKUP_TIMEOUT_S"),
+        ("DNS_LOOKUP_TIMEOUT_S", "-1", "DNS_LOOKUP_TIMEOUT_S"),
         ("DISCOVERY_REST_S", "", "DISCOVERY_REST_S"),
         ("DISCOVERY_REST_S", "3600,soon,86400", "(?i)discovery_rest_s"),
         ("DISCOVERY_REST_S", "3600,0,86400", "(?i)discovery_rest_s"),
@@ -712,6 +727,8 @@ def test_invalid_resource_policy_rejected(monkeypatch, name, value, match):
         "MAP_ROUTE_DEADLINE_S",
         "SITE_CRAWL_ROUTE_DEADLINE_S",
         "DISCOVERY_TIMEOUT_S",
+        "SEARXNG_CONFIG_CACHE_TTL_S",
+        "DNS_LOOKUP_TIMEOUT_S",
         "DISCOVERY_ENGINE_PAUSE_S",
         "DISCOVERY_REST_S",
         "CHUNK_TIMEOUT_S",
@@ -736,12 +753,18 @@ def test_build_deps_wires_reranker_stage_timeout_and_in_process_chunker(monkeypa
     set_required_env(monkeypatch)
     monkeypatch.setenv("RERANKER_TIMEOUT_S", "20")
     monkeypatch.setenv("RERANKER_STAGE_TIMEOUT_S", "55.5")
+    monkeypatch.setenv("CRAWL_CONCURRENCY", "7")
+    monkeypatch.setenv("SEARXNG_CONFIG_CACHE_TTL_S", "0")
+    monkeypatch.setenv("DNS_LOOKUP_TIMEOUT_S", "2.5")
 
     settings = load_settings()
     deps = build_deps_from_settings(settings)
 
     try:
         assert deps.resource_policy.rerank_stage_deadline_s == 55.5
+        assert deps.resource_policy.crawl_concurrency == 7
+        assert deps.discovery.config_cache_ttl_s == 0.0
+        assert settings.url_safety_policy.dns_lookup_timeout_s == 2.5
         assert deps.reranker.timeout_s == 20
         assert deps.reranker.stage_timeout_s == 55.5
         assert deps.reranker.enforces_stage_deadline is True

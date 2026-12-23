@@ -3,15 +3,15 @@
 
 Which URLs the orchestrator sends to the crawler. This page owns the scheme rule, the address rule and the list of callers that apply them. Read it before you change `orchestrator/url_safety.py`.
 
-`is_safe_crawl_url(url, policy)` decides for one URL. `UrlSafetyPolicy` holds the configured rule, and `load_settings` in `orchestrator/settings.py` builds it from the `URL_SAFETY_*` variables, whose defaults and validation [Deployment](../deployment/README.md) owns.
+`is_safe_crawl_url(url, policy)` decides synchronously for one URL, and `is_safe_crawl_url_async(url, policy)` runs the bounded asynchronous check. `UrlSafetyPolicy` holds the configured rule and `dns_lookup_timeout_s`, and `load_settings` in `orchestrator/settings.py` builds it from the `URL_SAFETY_*` variables and `DNS_LOOKUP_TIMEOUT_S`, whose defaults and validation [Deployment](../deployment/README.md) owns.
 
 ## Flow
 
 1. The scheme must be `http` or `https`, and the URL must have a host.
 2. A host that is an IP literal is checked without a DNS lookup. The numeric spellings of IPv4 that `parse_ip_literal` reads, such as `2130706433`, `0x7f000001`, `0177.0.0.1` and `127.1`, are literals too.
-3. Any other host is resolved with `socket.getaddrinfo`, for IPv4 and IPv6.
+3. Any other host is resolved with `socket.getaddrinfo`, for IPv4 and IPv6. In `is_safe_crawl_url_async`, the lookup runs on a dedicated `ThreadPoolExecutor` (`url-safety-dns`) of `MAX_URL_SAFETY_CONCURRENCY` (20) workers under a single `DNS_LOOKUP_TIMEOUT_S` deadline covering both permit acquisition and resolution.
 4. Every address must pass the address rule. One blocked address refuses the host.
-5. A URL that cannot be parsed, a host without addresses and a resolver error are refused.
+5. A URL that cannot be parsed, a host without addresses, a resolver error, a timeout past `DNS_LOOKUP_TIMEOUT_S`, or pool saturation is refused (`False`).
 
 ## Address rule
 
@@ -53,7 +53,7 @@ Fetch, map, crawl and the Crawl4AI client call `crawl_url_safety`, which applies
 
 ## Limits
 
-- The lookup runs in a worker thread, so a slow DNS answer does not block the event loop. A search checks at most `CRAWL_CONCURRENCY` URLs at a time, and never more than 20.
+- Asynchronous host lookups run on a dedicated `ThreadPoolExecutor` (`url-safety-dns`) of at most `MAX_URL_SAFETY_CONCURRENCY` (20) worker threads, separate from Python's default thread pool used by SQLite scheduling and other work. Permits are released only when the underlying resolver thread completes, so stalled lookups fail closed after `DNS_LOOKUP_TIMEOUT_S` without starving unrelated work. A search checks at most `CRAWL_CONCURRENCY` URLs at a time, and never more than 20. IP literals are checked directly on the event loop without acquiring a DNS worker.
 - The check decides on the addresses that the resolver returns to the orchestrator. Crawl4AI makes the connection to the target and applies a rule of its own; [Deployment](../deployment/README.md) says what is known about it, and [Networks](networks.md) shows how it is configured.
 
 ## Decision
@@ -63,3 +63,4 @@ Fetch, map, crawl and the Crawl4AI client call `crawl_url_safety`, which applies
 - [Read the blocked categories and addresses from the environment](../../adr/0502-read-the-address-policy-from-the-environment.md)
 - [Accept only `http` and `https` URLs](../../adr/0503-accept-only-http-and-https-urls.md)
 - [Resolve hosts in worker threads](../../adr/0504-resolve-hosts-in-worker-threads.md)
+- [DNS lookups have an explicit timeout on a dedicated worker pool](../../adr/0519-dns-lookups-have-an-explicit-timeout.md)

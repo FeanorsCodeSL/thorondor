@@ -9,6 +9,7 @@ from thorondor_contracts import (
     DEFAULT_ADMISSION_WAIT_S,
     DEFAULT_CHUNK_CONCURRENCY,
     DEFAULT_CHUNK_STAGE_DEADLINE_S,
+    DEFAULT_CRAWL_CONCURRENCY,
     DEFAULT_DISCOVERY_STAGE_DEADLINE_S,
     DEFAULT_FETCH_ROUTE_DEADLINE_S,
     DEFAULT_MAP_ROUTE_DEADLINE_S,
@@ -61,6 +62,7 @@ class ResourcePolicy:
     max_internal_fanout: int = DEFAULT_MAX_INTERNAL_FANOUT
     max_content_bytes: int = DEFAULT_MAX_CONTENT_BYTES
     chunk_concurrency: int = DEFAULT_CHUNK_CONCURRENCY
+    crawl_concurrency: int = DEFAULT_CRAWL_CONCURRENCY
 
     def __post_init__(self) -> None:
         integer_fields = (
@@ -74,6 +76,7 @@ class ResourcePolicy:
             "max_internal_fanout",
             "max_content_bytes",
             "chunk_concurrency",
+            "crawl_concurrency",
         )
         for name in integer_fields:
             if getattr(self, name) < 1:

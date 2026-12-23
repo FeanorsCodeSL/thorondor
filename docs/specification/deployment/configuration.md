@@ -110,7 +110,7 @@ The cleaner always uses `trafilatura`.
 | `CRAWL_PER_HOST_CONCURRENCY` | `3` | Pages requested at once from one host | int, at least 1 | error |
 | `CRAWL_PAGE_TIMEOUT_S` | `15` | Longest time the browser may take for one page; [Crawl4AI](upstream-components.md#crawl4ai) caps it at 60 seconds | int, at least 1 | error |
 | `CRAWL_TIMEOUT_S` | `25` | Deadline of all pages that one call requests together, the wait for a slot included | int, at least 2 | error |
-| `CRAWL_RESPECT_ROBOTS_TXT` | `true` | Sent to Crawl4AI as `check_robots_txt` with every request of a site map or crawl. It does not affect a [requested page](../page-fetch/crawl4ai-client.md#identities) | bool | error |
+| `CRAWL_RESPECT_ROBOTS_TXT` | `true` | Sent to Crawl4AI as `check_robots_txt` with page and sitemap requests of a site map or crawl. Requests for `/robots.txt` send `false`, and it does not affect a [requested page](../page-fetch/crawl4ai-client.md#identities) | bool | error |
 | `CRAWLER_USER_AGENT` | `ThorondorBot/1.0 (+https://github.com/FeanorsCodeSL/thorondor)` | User agent sent to Crawl4AI with every request of a site map or crawl | One line with an `http` or `https` contact URL | error |
 | `CRAWLER_ROBOTS_USER_AGENT` | `ThorondorBot` | Token matched against `robots.txt` groups | `[A-Za-z][A-Za-z0-9._-]*`, contained in `CRAWLER_USER_AGENT` | error |
 
@@ -129,6 +129,7 @@ The cleaner always uses `trafilatura`.
 | `MAP_ROUTE_DEADLINE_S` | `90` | Deadline of a whole site map | float, above 0 | error |
 | `SITE_CRAWL_ROUTE_DEADLINE_S` | `120` | Deadline of a whole synchronous crawl | float, above 0 | error |
 | `DISCOVERY_TIMEOUT_S` | `30` | Deadline of all steps of discovery together | float, above 0 | error |
+| `SEARXNG_CONFIG_CACHE_TTL_S` | `5` | Seconds that `SearxngDiscovery` caches a successful `/config` response; `0` disables caching | finite float, at least 0 | error |
 | `CHUNK_TIMEOUT_S` | `45` | Deadline of the chunking stage; pages that were split before it are kept | float, above 0 | error |
 | `CHUNK_CONCURRENCY` | `4` | Chunk requests at once, in the whole process | int, at least 1 | error |
 | `MAX_INFLIGHT_SEARCHES` | `4` | Searches at once, in the whole process | int, at least 1 | error |
@@ -177,6 +178,7 @@ The orchestrator reads the `URL_SAFETY_*` lists and the `egress-proxy` service t
 | `URL_SAFETY_NAT64_NETWORKS` | `64:ff9b::/96` | Networks whose embedded IPv4 address is checked as NAT64 | IPv6 networks |
 | `URL_SAFETY_SIX_TO_FOUR_NETWORKS` | `2002::/16` | Networks whose embedded IPv4 address is checked as 6to4 | IPv6 networks |
 | `URL_SAFETY_IPV4_COMPAT_NETWORKS` | `::/96` | Networks whose embedded IPv4 address is checked as IPv4-compatible | IPv6 networks |
+| `DNS_LOOKUP_TIMEOUT_S` | `5` | Deadline in seconds for asynchronous host resolution (permit wait and `socket.getaddrinfo`) in `orchestrator/url_safety.py`; timeouts fail closed | finite float, above 0 |
 | `PROXY_BLOCKED_IP_CATEGORIES` | `loopback,link_local,private,reserved,multicast,unspecified` | Address categories the proxy refuses | `loopback`, `link_local`, `private`, `reserved`, `multicast`, `unspecified` |
 | `PROXY_BLOCKED_SPECIAL_IPS` | `169.254.169.254,fd00:ec2::254` | Single addresses the proxy refuses | IPv4 and IPv6 addresses |
 | `PROXY_NAT64_NETWORKS` | `64:ff9b::/96` | As `URL_SAFETY_NAT64_NETWORKS`, for the proxy | IPv6 networks |

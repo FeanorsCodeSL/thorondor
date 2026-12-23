@@ -163,7 +163,12 @@ async def check_service(client: httpx.AsyncClient, sources: Iterable[str]) -> Ch
 async def _check_searxng_at(url: str, settings: Settings) -> CheckResult:
     async with httpx.AsyncClient(timeout=settings.discovery_timeout_s) as client:
         return await check_candidate(
-            SearxngDiscovery(url, client=client, api_key=settings.searxng_api_key),
+            SearxngDiscovery(
+                url,
+                client=client,
+                api_key=settings.searxng_api_key,
+                config_cache_ttl_s=settings.searxng_config_cache_ttl_s,
+            ),
             build_source_schedule(settings),
             settings.discovery_timeout_s,
         )

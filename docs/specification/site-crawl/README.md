@@ -12,12 +12,12 @@ It does not own the fields, status codes and error bodies of the routes and tool
 
 ## How it behaves
 
-- A map and a crawl read the site live, inside the request. Both run [one traversal](site-map.md): the seed first, then sitemaps, optional search results and page links, breadth-first.
+- A map and a crawl read the site live, inside the request. Both run [one traversal](site-map.md): the seed first, then sitemaps, optional search results and page links fetched concurrently within `CRAWL_CONCURRENCY` and committed in deterministic frontier order.
 - A map returns URL records. A [bounded crawl](bounded-crawl.md) returns the same records and one typed result per page.
 - Every URL passes one [admission policy](crawl-scope.md). By default it keeps the traversal in the origin and directory of the seed's final URL.
-- Every admitted URL also passes the [robots policy](robots-policy.md) of its origin. No request field turns it off.
+- Every admitted URL also passes the [robots policy](robots-policy.md) of its origin. No request field turns it off. Fetching `/robots.txt` sends `check_robots_txt` `false` to Crawl4AI while keeping `CRAWLER_USER_AGENT`.
 - [Sitemaps](sitemaps.md) supply URLs in a fixed order, within limits on documents, bytes and entries.
-- Requests to one host are [spaced](politeness.md), and an answer of 403 or 429 starts a cooldown for that host.
+- Requests to one host are [spaced](politeness.md) at actual dispatch time inside Crawl4AI's concurrency slots, and an answer of 403 or 429 starts a cooldown for that host.
 
 ## Where to change it
 
@@ -53,8 +53,10 @@ The runtime wires these parts in `build_deps_from_settings` of `orchestrator/pip
 | Slow sitemaps leave time for the pages | Crawl `https://kubernetes.io/docs/concepts/workloads/` with `max_pages` `5`: it returns pages before its deadline | `test_slow_sitemaps_leave_time_for_the_pages` in `orchestrator/tests/test_site_pipeline.py` |
 | Addresses out of scope never take the place of pages | Map `https://nginx.org/en/docs/`, whose sitemap lists `http` addresses: its own pages come first | `test_addresses_out_of_scope_do_not_take_the_place_of_pages` in `orchestrator/tests/test_site_pipeline.py` |
 | A robots answer of 5xx refuses the origin, and one of 4xx allows it | Read `stats.robots_state` of a map | `test_robots_http_states_fail_open_for_4xx_and_closed_for_5xx` in `orchestrator/tests/test_robots_policy.py` |
-| A failed page counts against the page limit | Map with `max_pages` `2` and a first link that fails: the second link is `cancelled` | `test_failed_page_attempts_consume_the_page_limit` in `orchestrator/tests/test_site_pipeline.py` |
-| A cooldown is never shortened by a request that already waits | Run the proving test | `test_host_politeness_does_not_shorten_cooldown_added_during_wait` in `orchestrator/tests/test_politeness.py` |
+| A failed page counts against the page limit | Map with `max_pages` `2` and a first link that fails: the second link is `cancelled` with reason `page_limit_reached` | `test_failed_page_attempts_consume_the_page_limit` in `orchestrator/tests/test_site_pipeline.py` |
+| Concurrent page fetches stay within `CRAWL_CONCURRENCY` and `max_pages` and commit results and links in deterministic frontier order | Crawl multiple queued pages with staggered delays and reverse completion order | `test_site_crawl_runs_page_fetches_concurrently_within_crawl_concurrency_and_max_pages`, `test_concurrent_crawl_commits_results_and_links_deterministically_under_reverse_completion`, `test_concurrent_duplicate_final_url_redirect_emits_one_result_without_clobbering_target` in `orchestrator/tests/test_site_pipeline.py` |
+| Fetching `/robots.txt` keeps `CRAWLER_USER_AGENT` and sends `check_robots_txt` `false` | Inspect payloads sent to Crawl4AI during a map or crawl with `CRAWL_RESPECT_ROBOTS_TXT=true` | `test_robots_txt_fetches_without_crawl4ai_robots_self_check_and_keeps_crawler_agent` in `orchestrator/tests/test_request_identity.py` |
+| A cooldown is never shortened by a request that already waits and is honored at dispatch time under slot contention | Run the proving tests | `test_host_politeness_does_not_shorten_cooldown_added_during_wait` and `test_dispatch_time_politeness_under_slot_contention_honors_concurrent_429_cooldown` in `orchestrator/tests/test_politeness.py` |
 
 ## Surface
 

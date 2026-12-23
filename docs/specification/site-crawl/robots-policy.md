@@ -5,7 +5,7 @@ How a map or crawl reads, matches and keeps `robots.txt`. `orchestrator/robots_p
 
 ## Flow
 
-1. The first URL of an origin causes one request for `<origin>/robots.txt` through Crawl4AI, unless the process holds a valid snapshot of that origin. A robots URL that [URL safety](../url-safety/README.md) refuses is not requested, and the snapshot is `unreachable`.
+1. The first URL of an origin causes one request for `<origin>/robots.txt` through Crawl4AI with `FetchIdentity.SITE_CRAWLER` and `check_robots_txt=False`, unless the process holds a valid snapshot of that origin. A robots URL that [URL safety](../url-safety/README.md) refuses is not requested, and the snapshot is `unreachable`.
 2. `robots_text` takes the text of the `<pre>` element when a `text/plain` file comes back wrapped in HTML by the browser.
 3. `RobotsSnapshot.from_http` sets the state of the snapshot from the HTTP status and the text that the fetch returned:
 
@@ -37,7 +37,7 @@ A snapshot lives in the memory of the process for `ROBOTS_CACHE_TTL_S` from its 
 
 - One operation requests at most `MAX_INTERNAL_FANOUT` robots files. The URLs of further origins are refused, with the warning `robots_document_limit_reached`.
 - The policy applies to every map and crawl. It does not apply to a [requested page](../page-fetch/crawl4ai-client.md#identities), which a known-URL fetch or a search opens.
-- `CRAWL_RESPECT_ROBOTS_TXT` does not change this policy. It adds a check in Crawl4AI to every request of a map or crawl: with `true`, Crawl4AI refuses a forbidden page before it opens it.
+- `CRAWL_RESPECT_ROBOTS_TXT` does not change this policy. It adds a check in Crawl4AI to page and sitemap requests of a map or crawl: with `true`, Crawl4AI refuses a forbidden page before it opens it. Requests for `/robots.txt` itself send `check_robots_txt` `false` while keeping `CRAWLER_USER_AGENT`, so Crawl4AI does not run a robots check against `robots.txt`.
 - The seed page is requested before the robots file, because its final URL decides which origin applies. A seed that Crawl4AI or the policy refuses ends the operation as `robots_refused`, and the page is not returned. Only with `CRAWL_RESPECT_ROBOTS_TXT` `false` is a forbidden seed opened first.
 
 ## Decision

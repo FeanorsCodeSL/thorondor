@@ -28,7 +28,8 @@ CLOSED = "https://example.com/docs/private/page"
 ROBOTS = "https://example.com/robots.txt"
 SITEMAP = "https://example.com/sitemap.xml"
 SITEMAP_INDEX = "https://example.com/sitemap_index.xml"
-SITE_REQUESTS = sorted([SEED, LINKED, LISTED, ROBOTS, SITEMAP, SITEMAP_INDEX])
+SITE_PAGE_REQUESTS = sorted([SEED, LINKED, LISTED, SITEMAP, SITEMAP_INDEX])
+SITE_REQUESTS = sorted([*SITE_PAGE_REQUESTS, ROBOTS])
 
 
 def _site(**options) -> StubbedCrawl4ai:
@@ -144,7 +145,29 @@ def test_site_operation_names_the_crawler_in_every_request(site_operation, respe
     assert response.stats.pages_succeeded == 3
     assert response.stats.robots_documents_attempted == 1
     assert response.stats.sitemap_documents == 1
-    assert crawl4ai.urls_by_identity() == {crawler(respects_robots): SITE_REQUESTS}
+    expected = (
+        {crawler(True): SITE_PAGE_REQUESTS, crawler(False): [ROBOTS]}
+        if respects_robots
+        else {crawler(False): SITE_REQUESTS}
+    )
+    assert crawl4ai.urls_by_identity() == expected
+
+
+@each_site_operation
+def test_robots_txt_fetches_without_crawl4ai_robots_self_check_and_keeps_crawler_agent(
+    site_operation,
+):
+    crawl4ai = _site(closed_to_robots={ROBOTS})
+
+    response, refused = anyio.run(site_operation, _deps(crawl4ai, respects_robots=True))
+
+    assert response.stats.robots_state == "available"
+    assert response.stats.pages_succeeded == 3
+    assert refused == [(CLOSED, "robots_refused")]
+    assert crawl4ai.urls_by_identity() == {
+        crawler(True): SITE_PAGE_REQUESTS,
+        crawler(False): [ROBOTS],
+    }
 
 
 @each_robots_setting
@@ -183,7 +206,10 @@ def test_site_operation_never_reads_a_site_api(site_operation, seed):
     assert response.stats.pages_succeeded == 1
     assert seed in crawl4ai.sent_at
     assert not any(urlsplit(url).hostname in SITE_API_HOSTS for url in crawl4ai.addresses)
-    assert set(crawl4ai.urls_by_identity()) == {crawler()}
+    assert crawl4ai.urls_by_identity()[crawler(False)] == [
+        f"{urlsplit(seed).scheme}://{urlsplit(seed).netloc}/robots.txt"
+    ]
+    assert set(crawl4ai.urls_by_identity()) == {crawler(True), crawler(False)}
 
 
 def test_fetch_reads_a_page_that_is_closed_to_robots():
@@ -224,5 +250,6 @@ def test_search_fetch_and_crawl_at_once_keep_their_identities():
 
     assert crawl4ai.urls_by_identity() == {
         BROWSER: sorted([*FOUND_PAGES, fetched]),
-        crawler(): SITE_REQUESTS,
+        crawler(True): SITE_PAGE_REQUESTS,
+        crawler(False): [ROBOTS],
     }

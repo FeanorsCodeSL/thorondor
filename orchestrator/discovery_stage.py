@@ -116,16 +116,30 @@ async def _reserve_listed_sources(
         reservation = await deps.source_schedule.reserve(known, _remaining_s(ends_at))
         if reservation is None:
             return None
+        if not reservation.waited and not getattr(
+            deps.discovery, "config_cache_is_expired", lambda: False
+        )():
+            return reservation
         listed: tuple[str, ...] = ()
         try:
             async with asyncio.timeout_at(ends_at):
-                listed = tuple(await deps.discovery.known_sources(reservation.sources, freshness))
+                listed = tuple(
+                    await deps.discovery.known_sources(
+                        reservation.sources,
+                        freshness,
+                        refresh=reservation.waited,
+                    )
+                )
         finally:
             gone = tuple(name for name in reservation.sources if name not in listed)
             if gone:
-                await deps.source_schedule.release(Reservation(reservation.id, gone), None)
+                await deps.source_schedule.release(
+                    Reservation(reservation.id, gone),
+                    None,
+                    sent=False,
+                )
         if listed:
-            return Reservation(reservation.id, listed)
+            return Reservation(reservation.id, listed, waited=reservation.waited)
 
 
 async def _send(

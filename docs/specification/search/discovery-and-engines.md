@@ -48,6 +48,8 @@ A source is one SearXNG engine that Thorondor asks by name, or the browser backu
 - `reserve` returns every free program interface and topic source and at most two free engines, at once. When none is free, it waits for the first one that becomes free, and returns nothing when that cannot happen in time.
 - With engines among its names and none of them free, `reserve` also waits while other sources are free: for the first engine, at most as long as the longest pause of an engine. It does not wait when every engine is free later than that, for example because all of them rest.
 - A reservation expires after `DISCOVERY_TIMEOUT_S`, and the pause follows it. So a process that stopped during a request blocks no source for longer.
+- `Reservation.waited` is `true` when `reserve` slept or retried before obtaining sources, and `false` when sources were free immediately.
+- `release(reservation, failures, *, sent=True)` clears the reservation and sets the source's pause. When `sent` is `false` (an abandoned reservation returned on cancellation or a source dropped before dispatch because `/config` does not list it), `period_requests` is decremented by one within the active allowance period while preserving the pause. A dispatched request that receives no answer (`sent=True, failures=None`) retains both its allowance count and its pause.
 
 ### Rests
 
@@ -65,6 +67,7 @@ A source is one SearXNG engine that Thorondor asks by name, or the browser backu
 The schedule keeps its state in the SQLite database `DISCOVERY_STATE_PATH`, one row per source: the reservation and its end, the last request, the end of the pause and of the rest, the refusals and failures in a row, and the requests of the allowance period. It holds no query and no result.
 
 - Each change is one write transaction, so several processes on one file never ask one provider at the same time, and a restarted service continues with the same rests.
+- `SourceSchedule` tracks the `(st_dev, st_ino)` identity of its initialized file and runs `CREATE TABLE IF NOT EXISTS` and `PRAGMA quick_check(1)` only when opening an uninitialized or replaced file, publishing the identity after both succeed and clearing it on error or before corruption recovery.
 - A state that cannot be read is replaced by an empty one, with a warning.
 - A state that cannot be written is kept in memory until the process ends, with a warning.
 
@@ -80,8 +83,8 @@ Too few means fewer than five different URLs, or fewer than `max_urls` when that
 
 One request of steps 1 and 2 is:
 
-1. `SearxngDiscovery` in `orchestrator/clients/searxng_client.py` reads `GET {SEARXNG_URL}/config`. Only names that it lists are asked, because SearXNG asks all its general engines when it knows none of the names. With `freshness`, only sources with `time_range_support` are asked, because SearXNG skips the others without a report. A configured source that is missing is [logged](../agent-interface/logging-and-request-ids.md) once.
-2. The schedule reserves the sources. `/config` is read again, because the reservation can wait; a source that is missing by then is released.
+1. `SearxngDiscovery` in `orchestrator/clients/searxng_client.py` reads `GET {SEARXNG_URL}/config` and caches only successful parsed `time_range_support` maps for `SEARXNG_CONFIG_CACHE_TTL_S` seconds (`0` disables caching) using the running event loop's monotonic clock; failed or non-200 `/config` responses are not cached. Only names that `/config` lists are asked, because SearXNG asks all its general engines when it knows none of the names. With `freshness`, only sources with `time_range_support` are asked, because SearXNG skips the others without a report. A configured source that is missing is [logged](../agent-interface/logging-and-request-ids.md) once.
+2. The schedule reserves the sources. When the reservation is granted immediately (`not reservation.waited`) and the cache is fresh (or caching is disabled), the redundant post-reservation `/config` request is skipped. When the reservation waited (`reservation.waited`), `known_sources(..., refresh=True)` refreshes `/config` unconditionally so an engine removed during the wait is never queried; any source missing from the refreshed list is released with `sent=False` so its allowance count is refunded.
 3. `GET {SEARXNG_URL}/search` carries `q`, `format=json`, `engines` with the names, and `time_range` with `freshness`. It has the constant header `X-Real-IP: 127.0.0.1`, the request ID, and `SEARXNG_API_KEY` as a bearer token when that variable has a value. The marks `!`, `:` and `<` at the start of a word are left out of `q`, because SearXNG reads them as commands that change the engines, the language or the time limit.
 4. The client reads each result's URL, title, snippet, score, publication date, engines and engine positions, and the list `unresponsive_engines`. It drops an engine that was not asked, and a result that no asked engine contributed.
 5. The sources are released with the failures that SearXNG names for them.

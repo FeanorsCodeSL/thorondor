@@ -183,9 +183,13 @@ class CrawlFrontier:
         self.non_http_urls_skipped = 0
         self._by_key: dict[str, FrontierRecord] = {}
         self._queue: deque[FrontierRecord] = deque()
+        self._in_flight: set[int] = set()
 
     def is_known(self, url: str) -> bool:
         return str(dedup_key_for(url)) in self._by_key
+
+    def is_in_flight(self, record: FrontierRecord) -> bool:
+        return record.order in self._in_flight
 
     @property
     def is_full(self) -> bool:
@@ -295,7 +299,12 @@ class CrawlFrontier:
         return record
 
     def pop(self) -> FrontierRecord | None:
-        return self._queue.popleft() if self._queue else None
+        while self._queue:
+            record = self._queue.popleft()
+            if record.states[-1] == "queued" and record.order not in self._in_flight:
+                self._in_flight.add(record.order)
+                return record
+        return None
 
     def reconcile_final(
         self,
@@ -347,28 +356,34 @@ class CrawlFrontier:
                 existing.sources.append(source)
         existing.depth = min(existing.depth, record.depth)
         self.mark_failed(record, "duplicate_final_url")
-        if existing.states[-1] != "queued":
+        if existing.states[-1] != "queued" or existing.order in self._in_flight:
             return None
         self.mark_fetched(existing)
         return existing
 
     def mark_fetched(self, record: FrontierRecord) -> None:
+        self._in_flight.discard(record.order)
         if record.states[-1] not in {"fetched", "filtered", "failed", "cancelled"}:
             record.states.append("fetched")
 
     def mark_failed(self, record: FrontierRecord, reason: str) -> None:
+        self._in_flight.discard(record.order)
         if record.states[-1] not in {"fetched", "filtered", "failed", "cancelled"}:
             record.reason = reason
             record.states.append("failed")
 
     def mark_cancelled(self, record: FrontierRecord, reason: str) -> None:
+        self._in_flight.discard(record.order)
         if record.states[-1] not in {"fetched", "filtered", "failed", "cancelled"}:
             record.reason = reason
             record.states.append("cancelled")
 
-    def cancel_queued(self) -> None:
-        for record in self._queue:
-            if record.states[-1] == "queued":
-                record.reason = "cancelled"
+    def cancel_queued(self, reason: str = "cancelled") -> int:
+        cancelled = 0
+        while self._queue:
+            record = self._queue.popleft()
+            if record.states[-1] == "queued" and record.order not in self._in_flight:
+                record.reason = reason
                 record.states.append("cancelled")
-        self._queue.clear()
+                cancelled += 1
+        return cancelled

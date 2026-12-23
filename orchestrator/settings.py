@@ -171,6 +171,7 @@ class Settings:
     map_route_deadline_s: float
     site_crawl_route_deadline_s: float
     discovery_timeout_s: float
+    searxng_config_cache_ttl_s: float
     discovery_open_sources: tuple[str, ...]
     discovery_engines: tuple[str, ...]
     discovery_engine_pause_s: float
@@ -267,6 +268,7 @@ class Settings:
                 max_internal_fanout=self.max_internal_fanout,
                 max_content_bytes=self.max_content_bytes,
                 chunk_concurrency=self.chunk_concurrency,
+                crawl_concurrency=self.crawl_concurrency,
             )
         except ValueError as exc:
             raise RuntimeError(str(exc)) from exc
@@ -334,6 +336,11 @@ class Settings:
 
     def _validate_discovery(self) -> None:
         if (
+            not math.isfinite(self.searxng_config_cache_ttl_s)
+            or self.searxng_config_cache_ttl_s < 0
+        ):
+            raise RuntimeError("SEARXNG_CONFIG_CACHE_TTL_S must be a finite number >= 0")
+        if (
             not math.isfinite(self.discovery_engine_pause_s)
             or self.discovery_engine_pause_s < 0
         ):
@@ -379,6 +386,7 @@ def _load_url_safety_policy() -> UrlSafetyPolicy:
         nat64_networks=_ipv6_networks_env("URL_SAFETY_NAT64_NETWORKS"),
         six_to_four_networks=_ipv6_networks_env("URL_SAFETY_SIX_TO_FOUR_NETWORKS"),
         ipv4_compat_networks=_ipv6_networks_env("URL_SAFETY_IPV4_COMPAT_NETWORKS"),
+        dns_lookup_timeout_s=_float_env("DNS_LOOKUP_TIMEOUT_S"),
     )
 
 
@@ -429,6 +437,7 @@ def load_settings() -> Settings:
         map_route_deadline_s=_float_env("MAP_ROUTE_DEADLINE_S"),
         site_crawl_route_deadline_s=_float_env("SITE_CRAWL_ROUTE_DEADLINE_S"),
         discovery_timeout_s=_float_env("DISCOVERY_TIMEOUT_S"),
+        searxng_config_cache_ttl_s=_float_env("SEARXNG_CONFIG_CACHE_TTL_S"),
         discovery_open_sources=_tuple_env("DISCOVERY_OPEN_SOURCES"),
         discovery_engines=_tuple_env("DISCOVERY_ENGINES"),
         discovery_engine_pause_s=_float_env("DISCOVERY_ENGINE_PAUSE_S"),

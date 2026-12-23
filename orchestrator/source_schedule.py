@@ -51,6 +51,7 @@ class Source:
 class Reservation:
     id: str
     sources: tuple[str, ...]
+    waited: bool = False
 
 
 @dataclass
@@ -169,6 +170,7 @@ class SourceSchedule:
         self._lock = threading.Lock()
         self._last_states: _States = self._with_defaults({})
         self._is_in_memory = False
+        self._initialized_file: tuple[int, int] | None = None
 
     async def reserve(self, names: Sequence[str], wait_s: float) -> Reservation | None:
         wanted = [self._by_name[name] for name in dict.fromkeys(names) if name in self._by_name]
@@ -177,24 +179,31 @@ class SourceSchedule:
         asked_at = self._clock()
         gives_up_at = asked_at + wait_s
         engine_awaited_until = min(gives_up_at, asked_at + _longest_engine_pause_s(wanted))
+        waited = False
         while True:
             reservation, next_free_at = await self._reserve_or_give_back(
                 wanted, engine_awaited_until
             )
             if reservation is not None:
-                return reservation
+                return replace(reservation, waited=waited) if waited else reservation
             if next_free_at > gives_up_at:
                 return None
+            waited = True
             await self._sleep(max(0.0, next_free_at - self._clock()))
 
     async def release(
         self,
         reservation: Reservation,
         failures: Sequence[DiscoveryEngineFailure] | None,
+        *,
+        sent: bool = True,
     ) -> None:
         await asyncio.shield(
             asyncio.to_thread(
-                self._change, lambda states: self._end_requests(states, reservation, failures)
+                self._change,
+                lambda states: self._end_requests(
+                    states, reservation, failures, sent=sent
+                ),
             )
         )
 
@@ -221,7 +230,7 @@ class SourceSchedule:
     ) -> None:
         reservation, _next_free_at = await attempt
         if reservation is not None:
-            await self.release(reservation, None)
+            await self.release(reservation, None, sent=False)
 
     def _reserve_free_sources(
         self, states: _States, wanted: Sequence[Source], engine_awaited_until: float
@@ -299,18 +308,27 @@ class SourceSchedule:
         states: _States,
         reservation: Reservation,
         failures: Sequence[DiscoveryEngineFailure] | None,
+        *,
+        sent: bool = True,
     ) -> None:
         now = self._clock()
         for name in reservation.sources:
             state = states[name]
             if state.reservation_id != reservation.id:
                 continue
+            source = self._by_name[name]
             state.reservation_id = None
-            state.pause_ends_at = now + self._pause_s(self._by_name[name])
+            state.pause_ends_at = now + self._pause_s(source)
+            if (
+                not sent
+                and source.allowance is not None
+                and now < state.period_started_at + source.allowance.period_s
+            ):
+                state.period_requests = max(0, state.period_requests - 1)
             if failures is not None:
                 self._count_answer(
                     states,
-                    self._by_name[name],
+                    source,
                     [failure.reason for failure in failures if failure.engine == name],
                     now,
                 )
@@ -353,6 +371,13 @@ class SourceSchedule:
             for name in self._by_name
         }
 
+    def _file_identity(self) -> tuple[int, int] | None:
+        try:
+            info = self._path.stat()
+        except OSError:
+            return None
+        return (info.st_dev, info.st_ino)
+
     def _change[T](self, change: Callable[[_States], T]) -> T:
         with self._lock:
             if not self._is_in_memory:
@@ -362,6 +387,7 @@ class SourceSchedule:
                     logger.warning(
                         "the discovery state cannot be written and is kept in memory: %s", error
                     )
+                    self._initialized_file = None
                     self._is_in_memory = True
             return change(self._last_states)
 
@@ -373,28 +399,42 @@ class SourceSchedule:
             if not _is_unreadable(error):
                 raise
             logger.warning("the discovery state is unreadable and starts empty: %s", error)
+        self._initialized_file = None
         self._path.unlink(missing_ok=True)
         return self._transact(change)
 
     def _transact[T](self, change: Callable[[_States], T]) -> T:
-        with closing(sqlite3.connect(self._path, timeout=10)) as connection, connection:
-            connection.execute("BEGIN IMMEDIATE")
-            connection.execute(_CREATE_TABLE_SQL)
-            [damage] = connection.execute("PRAGMA quick_check(1)").fetchone()
-            if damage != "ok":
-                raise sqlite3.DatabaseError(damage)
-            stored = {
-                row[0]: _SourceState(*row) for row in connection.execute(_READ_SQL).fetchall()
-            }
-            states = self._with_defaults(stored)
-            result = change(states)
-            connection.executemany(
-                _SAVE_SQL,
-                [
-                    asdict(state)
-                    for name, state in states.items()
-                    if state != stored.get(name, _SourceState(name))
-                ],
-            )
+        before_identity = self._file_identity()
+        needs_init = (
+            self._initialized_file is None
+            or before_identity is None
+            or before_identity != self._initialized_file
+        )
+        try:
+            with closing(sqlite3.connect(self._path, timeout=10)) as connection, connection:
+                connection.execute("BEGIN IMMEDIATE")
+                if needs_init:
+                    connection.execute(_CREATE_TABLE_SQL)
+                    [damage] = connection.execute("PRAGMA quick_check(1)").fetchone()
+                    if damage != "ok":
+                        raise sqlite3.DatabaseError(damage)
+                stored = {
+                    row[0]: _SourceState(*row) for row in connection.execute(_READ_SQL).fetchall()
+                }
+                states = self._with_defaults(stored)
+                result = change(states)
+                connection.executemany(
+                    _SAVE_SQL,
+                    [
+                        asdict(state)
+                        for name, state in states.items()
+                        if state != stored.get(name, _SourceState(name))
+                    ],
+                )
+        except Exception:
+            self._initialized_file = None
+            raise
+        if needs_init:
+            self._initialized_file = self._file_identity()
         self._last_states = states
         return result
