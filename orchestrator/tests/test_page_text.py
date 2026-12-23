@@ -113,6 +113,9 @@ def test_page_of_scripts_alone_is_an_empty_shell():
 RIVER = "<p>" + "The river authority counted every boat between spring and autumn. " * 12 + "</p>"
 
 
+RIVERS = "".join(RIVER.replace("river", f"river {number}") for number in range(12))
+
+
 def _markdown_of(body, crawled="Text of the crawler."):
     page = Page(URL, "Locks", crawled, html=f"<html><body>{body}</body></html>")
     return _cleaned_markdown(page)
@@ -134,45 +137,135 @@ def test_a_notice_for_browsers_without_scripts_is_no_text_of_the_page(following)
     assert "JavaScript" not in _markdown_of(f"{notice}{following}", crawled="")
 
 
-CODE = "async def main():\n    await asyncio.sleep(1)\n    print('world')"
+CODE = "async def main():\n    await asyncio.sleep(1)\n\n    print('world')"
 ROWS = CODE.split("\n")
 
 
-@pytest.mark.parametrize(
-    "block",
-    (
-        f'<figure class="code-block"><pre><code>{CODE}</code></pre></figure>',
-        f'<div class="code-toolbar"><pre>{CODE}</pre><div class="toolbar">Bash</div></div>',
-        f"<pre><nav><button>Copy</button></nav><button>Run</button><code>{CODE}</code></pre>",
-        "<pre><code>" + "".join(f"<div><span>{row}</span></div>" for row in ROWS) + "</code></pre>",
-        "<pre>"
-        + "".join(
-            f'<div><div aria-hidden="true">{number}</div><div>{row}</div></div>'
-            for number, row in enumerate(ROWS, 1)
-        )
-        + "</pre>",
-        "<pre>" + "<br>".join(ROWS) + "</pre>",
-        "<pre>" + "\n".join(f"<b>{row[:9]}</b><i>{row[9:]}</i>" for row in ROWS) + "</pre>",
-    ),
-    ids=("figure", "toolbar", "buttons", "rows", "numbered rows", "line breaks", "colors"),
-)
+def _numbered(row, number, attribute):
+    return f"<span {attribute}>{number}</span>{row}"
+
+
+CODE_ON_PAGES = {
+    "figure": f'<figure class="code-block"><pre><code>{CODE}</code></pre></figure>',
+    "toolbar": f'<div class="code-toolbar"><pre>{CODE}</pre><div class="toolbar"><button>Copy</button></div></div>',
+    "scroll box": f'<div class="clean-scrollbar"><div class="toolbar"><pre>{CODE}</pre></div></div>',
+    "buttons": f"<pre><nav><button>Copy</button></nav><button>Copy</button><code>{CODE}</code></pre>",
+    "rows": "<pre>" + "".join(f"<div><span>{row or ' '}</span></div>" for row in ROWS) + "</pre>",
+    "row spans": "<pre>" + "".join(f'<span class="line">{row or " "}</span>' for row in ROWS) + "</pre>",
+    "marked rows": "<pre>" + "".join(f'<span data-line="1">{row or " "}</span>' for row in ROWS) + "</pre>",
+    "hidden numbers": "<pre>"
+    + "".join(f"<div>{_numbered(row or ' ', 7, 'aria-hidden=true')}</div>" for row in ROWS)
+    + "</pre>",
+    "unselectable numbers": "<pre>"
+    + "".join(f"<div>{_numbered(row or ' ', 7, 'style=user-select:none')}</div>" for row in ROWS)
+    + "</pre>",
+    "line breaks": "<pre>" + "<br>".join(ROWS) + "</pre>",
+    "colors": "<pre>" + "\n".join(f"<b>{row[:9]}</b><i>{row[9:]}</i>" for row in ROWS) + "</pre>",
+    "popovers": "<pre>"
+    + CODE.replace("asyncio", "<span><div class='popper'><span>asyncio</span></div></span>")
+    + "</pre>",
+}
+
+
+@pytest.mark.parametrize("block", CODE_ON_PAGES.values(), ids=CODE_ON_PAGES.keys())
 def test_code_arrives_line_by_line_whatever_surrounds_it(block):
     markdown = _markdown_of(f"<article>{RIVER}{block}{RIVER}</article>")
 
-    assert f"```\n{CODE}\n" in markdown
-    for control in ("Copy", "Run", "Bash", "1a"):
-        assert control not in markdown
+    lines = [line.rstrip() for line in markdown.split("\n")]
+    start = lines.index("```")
+    assert lines[start + 1 : start + 6] == [*ROWS, "```"]
+    assert "Copy" not in markdown
 
 
 @pytest.mark.parametrize(
-    "block",
+    ("block", "language"),
     (
-        '<pre><code class="hljs language-python">x = 1\ny = 2</code></pre>',
-        '<pre data-language="python"><code>x = 1\ny = 2</code></pre>',
+        ('<pre><code class="hljs language-python">x = 1</code></pre>', "python"),
+        ('<pre data-language="c++"><code>x = 1</code></pre>', "c++"),
+        ('<pre class="lang-js">x = 1</pre>', "js"),
+        ('<pre data-language="a b`c">x = 1</pre>', ""),
     ),
 )
-def test_code_keeps_the_name_of_its_language(block):
-    assert "```python\nx = 1\ny = 2\n" in _markdown_of(f"<article>{RIVER}{block}{RIVER}</article>")
+def test_code_keeps_the_name_of_its_language(block, language):
+    markdown = _markdown_of(f"<article>{RIVER}{block}{RIVER}</article>")
+
+    assert f"\n\n```{language}\nx = 1\n```\n\n" in markdown
+
+
+@pytest.mark.parametrize(
+    "body",
+    (
+        f"<ul><li>Expected output:<pre>{CODE}</pre></li><li>Then stop.</li></ul>",
+        f"<dl><dt>Name</dt><dd>Expected output:<pre>{CODE}</pre>Then stop.</dd></dl>",
+        f"<blockquote class='example'><pre>{CODE}</pre></blockquote>",
+    ),
+    ids=("list", "definition", "quote"),
+)
+def test_a_block_of_code_never_starts_behind_text(body):
+    markdown = _markdown_of(f"<article>{RIVER}{body}{RIVER}</article>")
+
+    assert f"\n\n```\n{CODE}\n```\n" in markdown
+    assert markdown.count("```") == 2
+
+
+def test_code_with_a_fence_of_its_own_gets_a_longer_one():
+    code = "Write this:\n```python\nx = 1\n```"
+
+    markdown = _markdown_of(f"<article>{RIVER}<pre>{code}</pre>{RIVER}</article>")
+
+    assert f"\n\n````\n{code}\n````\n\n" in markdown
+
+
+def test_equal_blocks_of_code_all_arrive():
+    blocks = "".join(f"<h2>Step {number}</h2><p>Run it.</p><pre>{CODE}</pre>" for number in range(5))
+
+    assert _markdown_of(f"<article>{RIVER}{blocks}</article>").count(CODE) == 5
+
+
+def test_inline_code_over_two_lines_stays_in_its_sentence():
+    sentence = "Without another default, <code>CREATE\n  TABLE</code> makes an InnoDB table."
+
+    markdown = _markdown_of(f"<article>{RIVER}<p>{sentence}</p></article>")
+
+    assert "```" not in markdown
+    assert "Without another default, `CREATE" in markdown
+
+
+def test_a_text_file_is_returned_as_it_is():
+    text = "# Title\n\nA line with `code` and *stars*.\n\n    indented"
+
+    assert _markdown_of(f"<pre>{text}</pre>") == text
+
+
+@pytest.mark.parametrize(
+    "name",
+    ("id='cookies'", "id='related-objects'", "class='expandable-callout'"),
+)
+def test_a_section_with_code_is_kept_whatever_its_name(name):
+    section = f"<section {name}><h2>Going on</h2><p>Read them like this:</p><pre>{CODE}</pre></section>"
+    rest = f"<section id='start'><h2>Start</h2>{RIVERS}<pre>first()</pre></section>"
+
+    markdown = _markdown_of(f"<main>{rest}{section}</main>")
+
+    assert "Read them like this:" in markdown
+    assert CODE in markdown
+
+
+def test_code_in_reader_comments_does_not_bring_the_comments_back():
+    article = f"<article><h1>Locks</h1>{RIVERS}<pre>first()</pre></article>"
+    comments = f"<div id='comments'><p>I would rather write this:</p><pre>{CODE}</pre></div>"
+
+    markdown = _markdown_of(f"{article}{comments}")
+
+    assert "first()" in markdown
+    assert "I would rather" not in markdown
+
+
+def test_names_that_only_describe_the_look_do_not_remove_a_note():
+    look = "my-4 [&_[data-component-part='callout-icon']]:mt-px"
+    note = f"<div class=\"{look}\"><p>Never run this command on a mounted volume.</p></div>"
+
+    assert "Never run this command" in _markdown_of(f"<article>{RIVERS}{note}{RIVER}</article>")
 
 
 def test_a_table_with_code_stays_a_table():

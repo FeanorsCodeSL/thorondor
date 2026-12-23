@@ -37,6 +37,7 @@ if TYPE_CHECKING:
     from .pipeline import PipelineDeps
 
 MAX_SITEMAP_DEPTH = 3
+SITEMAP_SHARE_OF_TIME = 1 / 3
 MAP_CAPABILITIES = frozenset({"markdown", "javascript", "links", "metadata", "raw_html"})
 SITE_FETCH_OPTIONS = FetchOptions(identity=FetchIdentity.SITE_CRAWLER)
 
@@ -106,6 +107,7 @@ class _SiteOperation:
         deps: PipelineDeps,
         *,
         return_content: bool,
+        time_limit_s: float,
         on_result: Callable[[FetchResult], Awaitable[None]] | None = None,
         on_failure: Callable[[str, str], Awaitable[None]] | None = None,
         cancel_requested: Callable[[], bool] | None = None,
@@ -113,6 +115,7 @@ class _SiteOperation:
         self.request = request
         self.deps = deps
         self.return_content = return_content
+        self.time_limit_s = time_limit_s
         self.on_result = on_result
         self.on_failure = on_failure
         self.cancel_requested = cancel_requested
@@ -453,6 +456,8 @@ class _SiteOperation:
     async def _load_sitemaps(self, snapshot: RobotsSnapshot) -> None:
         queue = deque((url, 0) for url in self._sitemap_roots(snapshot))
         visited: set[str] = set()
+        clock = asyncio.get_running_loop().time
+        ends_at = clock() + self.time_limit_s * SITEMAP_SHARE_OF_TIME
         while (
             queue
             and self.sitemap_documents_attempted < self.deps.max_sitemap_documents
@@ -460,6 +465,9 @@ class _SiteOperation:
             < self.deps.resource_policy.max_internal_fanout
         ):
             self._check_cancelled()
+            if clock() >= ends_at:
+                self._warning("sitemap_time_limit_reached")
+                return
             sitemap_url, depth = queue.popleft()
             normalized = self._next_sitemap_candidate(sitemap_url, depth, visited)
             if normalized is None:
@@ -830,19 +838,25 @@ class _SiteOperation:
 
 
 async def run_map(req: MapRequest, deps: PipelineDeps) -> MapResponse:
+    time_limit_s = deps.resource_policy.map_route_deadline_s
     async with deps.admission.map_slot():
         try:
-            async with asyncio.timeout(deps.resource_policy.map_route_deadline_s):
-                return await _SiteOperation(req, deps, return_content=False).run()
+            async with asyncio.timeout(time_limit_s):
+                return await _SiteOperation(
+                    req, deps, return_content=False, time_limit_s=time_limit_s
+                ).run()
         except TimeoutError as exc:
             raise RouteDeadlineExceeded("map") from exc
 
 
 async def run_crawl(req: CrawlRequest, deps: PipelineDeps) -> CrawlResponse:
+    time_limit_s = deps.resource_policy.site_crawl_route_deadline_s
     async with deps.admission.crawl_slot():
         try:
-            async with asyncio.timeout(deps.resource_policy.site_crawl_route_deadline_s):
-                return await _SiteOperation(req, deps, return_content=True).run()
+            async with asyncio.timeout(time_limit_s):
+                return await _SiteOperation(
+                    req, deps, return_content=True, time_limit_s=time_limit_s
+                ).run()
         except TimeoutError as exc:
             raise RouteDeadlineExceeded("crawl") from exc
 
@@ -862,6 +876,7 @@ async def run_crawl_job(
                     req,
                     deps,
                     return_content=True,
+                    time_limit_s=attempt_deadline_s,
                     on_result=on_result,
                     on_failure=on_failure,
                     cancel_requested=cancel_requested,

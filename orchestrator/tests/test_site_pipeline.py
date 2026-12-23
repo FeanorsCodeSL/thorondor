@@ -17,6 +17,7 @@ from orchestrator.tests.crawl4ai_stub import (
     short_file_answer,
     stubbed_extractor,
 )
+from orchestrator.tests.virtual_time import run_in_virtual_time
 from orchestrator.types import (
     DiscoveryEngineFailure,
     DiscoveryOutcome,
@@ -402,6 +403,41 @@ def test_async_crawl_job_uses_its_own_attempt_deadline():
             )
 
     anyio.run(exercise)
+
+
+@pytest.mark.parametrize(
+    ("run", "request_type"),
+    ((run_map, MapRequest), (run_crawl, CrawlRequest)),
+    ids=("map", "crawl"),
+)
+def test_slow_sitemaps_leave_time_for_the_pages(run, request_type):
+    seed = "https://example.com/docs/start"
+    index = "https://example.com/sitemap.xml"
+    parts = [f"https://example.com/sitemap-{number}.xml" for number in range(30)]
+    names = "".join(f"<sitemap><loc>{part}</loc></sitemap>" for part in parts)
+    page = "https://example.com/docs/from-sitemap-0"
+    outcomes = {
+        index: _content(index, body=f"<sitemapindex>{names}</sitemapindex>"),
+        page: _content(page),
+    }
+    for number, part in enumerate(parts):
+        address = f"https://example.com/docs/from-sitemap-{number}"
+        outcomes[part] = _content(part, body=f"<urlset><url><loc>{address}</loc></url></urlset>")
+
+    class SlowSitemaps(SiteExtractor):
+        async def fetch(self, urls, capabilities, include_raw_html, options):
+            await anyio.sleep(7 if "sitemap-" in urls[0] and urls[0].endswith(".xml") else 1)
+            return await super().fetch(urls, capabilities, include_raw_html, options)
+
+    deps, extractor = _site_deps(outcomes)
+    deps.extractor = SlowSitemaps(extractor.outcomes)
+    deps.max_sitemap_documents = 30
+
+    response, _elapsed = run_in_virtual_time(run, request_type(url=seed, max_pages=3), deps)
+
+    records = {record.url: record for record in response.urls}
+    assert records[page].states[-1] == "fetched"
+    assert "sitemap_time_limit_reached" in response.warnings
 
 
 def test_failed_page_attempts_consume_the_page_limit():

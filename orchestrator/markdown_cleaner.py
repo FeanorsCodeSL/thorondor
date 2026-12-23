@@ -58,15 +58,25 @@ class MarkdownCleanerImpl:
 
     def _main_text(self, source: str, url: str) -> str:
         page_html = PageHtml(source)
+        text_file = page_html.text_file()
+        if text_file is not None:
+            return text_file
         text = self._extract(page_html.html(), url)
+        repaired = page_html.html_with_lost_parts_unnamed(text)
+        if repaired is not None:
+            again = self._extract(repaired, url)
+            if len(again) > len(text):
+                text = again
         running_text = page_html.running_text_length()
         if (
             running_text < SHORT_PAGE_CHARACTERS
             or len(text) >= running_text * SMALLEST_SHARE_OF_RUNNING_TEXT
         ):
-            return text
+            return page_html.with_code(text)
         second = self._extract(page_html.html_as_one_article(), url)
-        return second if len(second) > len(text) * SMALLEST_GAIN_OF_SECOND_ATTEMPT else text
+        if len(second) > len(text) * SMALLEST_GAIN_OF_SECOND_ATTEMPT:
+            text = second
+        return page_html.with_code(text)
 
     def clean(self, page: Page) -> CleanedPage:
         original = page.original_markdown or page.markdown
