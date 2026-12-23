@@ -763,6 +763,16 @@ def test_a_second_proposal_refreshes_the_same_draft_pull_request(publish_step: P
     assert not list(publish_step.folder.rglob("injected"))
 
 
+def test_the_branch_of_every_proposal_is_one_level_below_updates():
+    workflow = yaml.safe_load((ROOT / WORKFLOW).read_text(encoding="utf-8"))
+
+    folder, _, name = workflow["env"]["HEAD_BRANCH"].partition("/")
+
+    assert folder == "updates"
+    assert "ref_name" not in name
+    assert re.findall(r"(?:&&|\|\|) '([^'/]+)'", name) == ["test", "dev"]
+
+
 def test_a_refused_branch_names_the_branch_rule(publish_step: PublishStep):
     hook = publish_step.remote / "hooks/pre-receive"
     hook.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8", newline="")

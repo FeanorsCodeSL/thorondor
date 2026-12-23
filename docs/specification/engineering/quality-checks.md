@@ -91,7 +91,7 @@ The `validate` job of `.github/workflows/publish-images.yml` runs the Bash relea
 | Start | Base branch | Head branch |
 |---|---|---|
 | Mondays at 05:17 UTC, or by hand. GitHub offers both only for the workflow file on the default branch | `dev` | `updates/dev` |
-| A push to `test/update-proposal`, to test the workflow | `test/update-proposal` | `updates/test/update-proposal` |
+| A push to `test/update-proposal`, to test the workflow | `test/update-proposal` | `updates/test` |
 
 ### What the script does
 
@@ -126,6 +126,8 @@ GitHub starts no workflow for a push or a pull request made with `GITHUB_TOKEN`,
 | "Allow GitHub Actions to create and approve pull requests" | The Actions settings of the organization | `publish` pushes the branch, then fails and names the setting |
 | The same | The Actions settings of the repository, which can turn it on only when the organization does | The same |
 | `refs/heads/updates/**` is excluded from the rule that restricts who changes branches | The rulesets of the repository | `publish` fails at the push and names the rule |
+
+The pattern `updates/**` covers one level, so the name of a head branch has no further `/`.
 
 In each case the job summary and the artifact keep the proposal.
 
