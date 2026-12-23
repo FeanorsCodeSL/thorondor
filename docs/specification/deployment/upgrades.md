@@ -112,7 +112,7 @@ Once a week a workflow opens or refreshes the Draft pull request `Update depende
 
 1. Read the test result in the text. A failed check stays with the proposal: repair the code on the branch, or close the pull request.
 2. For each changed image, read the license and the release notes, and check each listed fact against the new version. Correct [upstream components](upstream-components.md) with its `Last verified:` line, [THIRD-PARTY-NOTICES.md](../../../THIRD-PARTY-NOTICES.md) and every listed line that names the old version, on the same branch.
-3. Close and reopen the pull request to run `release-guard` on it, and run the [full stack check](../../agents/verify.md#full-stack).
+3. Select "Approve workflows to run" on the pull request to start `release-guard`, and run the [full stack check](../../agents/verify.md#full-stack).
 4. Merge it, or close it. The next run proposes the versions again that are not merged.
 
 After your first commit on the branch, the weekly run leaves the proposal alone and fails until you merge or close it.

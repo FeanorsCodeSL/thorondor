@@ -117,7 +117,7 @@ The `validate` job of `.github/workflows/publish-images.yml` runs the Bash relea
 2. Without a change, `prepare` succeeds and the run ends there.
 3. The job `publish` applies the patch to the base commit, replaces the head branch and opens the pull request, or refreshes the open one. When the last commit of the open pull request is not from the workflow, `publish` fails and leaves the branch as it is.
 
-GitHub starts no workflow for a push or a pull request made with `GITHUB_TOKEN`, so `release-guard` does not run on a proposal by itself. Close and reopen the pull request to start it, with the MCP conformance profile.
+A proposal is made with `GITHUB_TOKEN`, so its `release-guard` run [waits for an approval](../deployment/upstream-components.md#github). A person starts it, with the MCP conformance profile, by selecting "Approve workflows to run" on the pull request.
 
 ### Prerequisites
 

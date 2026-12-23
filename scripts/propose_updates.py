@@ -789,8 +789,8 @@ def add_results(proposal: Path, run_url: str, results: Sequence[str]) -> None:
                 for name, outcome in outcomes.items()
             ),
         ),
-        "GitHub starts no other workflow for a pull request that a workflow opened. Close and "
-        "reopen it to run `release-guard`, which also runs the MCP conformance profile.",
+        "`release-guard`, which also runs the MCP conformance profile, waits for an approval, "
+        'because a workflow opened this pull request. Select "Approve workflows to run" to start it.',
         "",
         "",
     ]
