@@ -51,7 +51,7 @@ trafilatura looks for the main part of a page by class and ID, and can take a sm
 
 ## Limits
 
-- `MARKDOWN_EXTRACTOR` accepts only `trafilatura`; another value stops the orchestrator at startup. The `MARKDOWN_EXTRACTOR_*` variables choose recall, comments and tables. [Deployment](../deployment/README.md) owns their defaults.
+- The cleaner always uses `trafilatura`. The `MARKDOWN_EXTRACTOR_*` variables choose recall, comments and tables. [Deployment](../deployment/README.md) owns their defaults.
 - No rule is specific to one site.
 - trafilatura's option `deduplicate` stays off. It remembers paragraphs for the whole process and drops them from a page that is read again.
 - trafilatura still drops some code blocks, mostly in tabs and folded examples. A hint that a page shows while the pointer is over a word stays in the code when it is part of the `pre` element. A page that holds hidden copies of its examples can show them twice.

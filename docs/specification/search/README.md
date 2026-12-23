@@ -1,7 +1,7 @@
 # Search
 [System specification](../README.md)
 
-How a query becomes ranked, cited passages from the live web. Read this page before you change planning, discovery, selection, cleaning, reranking or response assembly. Terms are in the [glossary](../../../GLOSSARY.md); the decisions that govern this capability are listed under `Architectural decisions`.
+How a query becomes ranked, cited passages from the live web. Read this page before you change discovery, selection, cleaning, reranking or response assembly. Terms are in the [glossary](../../../GLOSSARY.md); the decisions that govern this capability are listed under `Architectural decisions`.
 
 ## What it owns
 
@@ -15,13 +15,12 @@ It does not own how a page is fetched ([Page fetch](../page-fetch/README.md)), h
 
 ## How it behaves
 
-1. [Query planning](query-planning.md) turns the query into one to three sub-queries. Without a configured language model, the query is the only one.
-2. [Discovery](discovery-and-engines.md) asks a few free sources for each sub-query through SearXNG, by name and with a pause between two requests to one source. A source that refuses rests. When these sources bring too few URLs, the [browser backup](browser-backup.md) opens the result page of DuckDuckGo once. Off-topic answers are dropped, and the other results are merged by URL.
-3. [URL selection](url-selection.md) drops unsafe and excluded URLs and keeps at most `max_urls`, spread over engines and domains.
-4. Crawl4AI fetches the selected pages. A failed page is left out.
-5. [Cleaning](cleaning-and-deduplication.md) turns each page into the Markdown that is cited, drops equal pages, and sends the others to the chunking service.
-6. [Passage selection](passage-selection-and-reranking.md) sends at most 50 chunks to the reranker and drops those at or under the relevance floor.
-7. [Response assembly](response-assembly.md) fills the token budget with the best chunks and attaches the citations and their [metadata](citation-metadata.md).
+1. [Discovery](discovery-and-engines.md) asks a few free sources for the query through SearXNG, by name and with a pause between two requests to one source. A source that refuses rests. When these sources bring too few URLs, the [browser backup](browser-backup.md) opens the result page of DuckDuckGo once. Off-topic answers are dropped, and the other results are merged by URL.
+2. [URL selection](url-selection.md) drops unsafe and excluded URLs and keeps at most `max_urls`, spread over engines and domains.
+3. Crawl4AI fetches the selected pages. A failed page is left out.
+4. [Cleaning](cleaning-and-deduplication.md) turns each page into the Markdown that is cited, drops equal pages, and sends the others to the chunking service.
+5. [Passage selection](passage-selection-and-reranking.md) sends at most 50 chunks to the reranker and drops those at or under the relevance floor.
+6. [Response assembly](response-assembly.md) fills the token budget with the best chunks and attaches the citations and their [metadata](citation-metadata.md).
 
 Three rules hold throughout:
 
@@ -34,7 +33,6 @@ Three rules hold throughout:
 | Change | Start in |
 |---|---|
 | The order of the stages, a stage deadline or a statistic | `orchestrator/pipeline.py` |
-| The planner's prompt or its answer | `orchestrator/clients/planner.py` |
 | The search engines or the result format | `searxng/settings.yml`, and the same change in `thorondor_cli/assets/searxng/settings.yml`; `DISCOVERY_OPEN_SOURCES` and `DISCOVERY_ENGINES` name the engines that are asked |
 | The group, pause, allowance or rest of a source | `orchestrator/source_schedule.py` |
 | The steps of discovery, when it has enough URLs, or the off-topic rule | `orchestrator/discovery_stage.py` |
@@ -59,7 +57,6 @@ The tests are in `orchestrator/tests/`. They replace every service with a fake f
 
 | Behavior | Implementation | Tests |
 |---|---|---|
-| [Query planning](query-planning.md) | `orchestrator/clients/planner.py`, `orchestrator/pipeline.py` | `test_planner.py`, `test_pipeline.py` |
 | [Discovery and engines](discovery-and-engines.md) | `orchestrator/discovery_stage.py`, `orchestrator/source_schedule.py`, `orchestrator/clients/searxng_client.py`, `orchestrator/merge.py`, `orchestrator/normalize.py`, `searxng/` | `test_discovery_stage.py`, `test_source_schedule.py`, `test_discovery_configuration.py`, `test_searxng_client.py`, `test_merge.py`, `test_upstream_contracts.py` |
 | [Browser backup](browser-backup.md) | `orchestrator/clients/browser_discovery.py`, `orchestrator/discovery_stage.py`, `orchestrator/source_schedule.py` | `test_browser_discovery.py`, `test_browser_backup.py`, `test_discovery_configuration.py` |
 | [URL selection](url-selection.md) | `orchestrator/selection.py`, `orchestrator/text_tokens.py` | `test_selection.py`, `test_text_tokens.py`, `test_pipeline.py` |
@@ -96,7 +93,6 @@ A test without a path is in `orchestrator/tests/test_pipeline.py`.
 | A request cannot widen the operator's domain list | Set `ALLOWLIST_ONLY` and name another domain | `test_operator_allowlist_only_intersects_request_domains` |
 | Simultaneous searches keep their own statistics | Run two searches at once | `test_concurrent_searches_keep_fetch_and_reranker_stats_request_owned` |
 | Multilingual and CJK queries prefer matching URLs and chunks over equal-score unrelated candidates | Run URL selection and >50-candidate pre-filtering across CJK, Kana, Hangul, Cyrillic, Arabic and accented Latin queries | `test_selection_ranks_multilingual_matching_url_above_equal_score_unrelated` in `orchestrator/tests/test_selection.py`, `test_prefilter_retains_multilingual_matching_chunk_above_fifty_candidates` in `orchestrator/tests/test_prefilter.py` |
-| A search does not use the page cache | Enable the cache and search | `test_default_search_never_accesses_page_cache` in `orchestrator/tests/test_page_cache.py` |
 
 ## Surface
 
@@ -110,8 +106,6 @@ Search has no entry point of its own; [Agent interface](../agent-interface/READM
 - [Engine failures are not an empty result](../../adr/0105-engine-failures-are-not-an-empty-result.md)
 - [SearXNG requests carry a loopback client address](../../adr/0106-searxng-requests-carry-a-loopback-client-address.md)
 - [The SearXNG limiter passes the container address range](../../adr/0107-the-searxng-limiter-passes-the-container-range.md)
-- [The query planner is optional and passes the query through by default](../../adr/0108-the-query-planner-is-optional.md)
-- [A planner contributes at most three sub-queries](../../adr/0109-a-planner-contributes-at-most-three-sub-queries.md)
 - [The URL count is capped before crawling](../../adr/0110-the-url-count-is-capped-before-crawling.md)
 - [A missing score becomes a rank score](../../adr/0111-a-missing-score-becomes-a-rank-score.md)
 - [The merge keeps the best upstream score](../../adr/0112-the-merge-keeps-the-best-upstream-score.md)
@@ -152,7 +146,6 @@ Search has no entry point of its own; [Agent interface](../agent-interface/READM
 
 ## Topics
 
-- [Query planning](query-planning.md): how a query becomes sub-queries, and when the query stands alone.
 - [Discovery and engines](discovery-and-engines.md): the sources, their pauses and rests, the steps of discovery, the off-topic rule and the merge of results.
 - [Browser backup](browser-backup.md): when DuckDuckGo is opened in a real browser, what is read from its result page, and what a refusal does.
 - [URL selection](url-selection.md): which URLs are read, the per-domain limit and the URL diagnostics.

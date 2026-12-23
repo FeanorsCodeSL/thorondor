@@ -35,11 +35,10 @@ A caller on the same network reaches the orchestrator at `http://thorondor:8080`
 ## Limits
 
 - Every container on the shared network can call the orchestrator and the chunking service, and neither checks who calls. Attach only containers that you trust.
-- The orchestrator is not on `thorondor-egress`. A model or chat endpoint must be reachable through the shared network.
+- The orchestrator is not on `thorondor-egress`. A model endpoint must be reachable through the shared network.
 - `.env.production` is loaded last. It repeats keys of `.env`, `CRAWLER_USER_AGENT` among them, and its value wins ([the full list](configuration.md#production-template)).
 - `ORCHESTRATOR_HOST`, `ORCHESTRATOR_PORT`, `THORONDOR_TEI_IMAGE`, `EMBEDDING_MODEL_REVISION` and `RERANKER_MODEL_REVISION` have no effect in this file.
-- The project name is `thorondor`, as in the other stacks, and its volume `thorondor-page-cache` has the same name as in the base stack.
-- Run one replica of the orchestrator when crawl jobs are on ([site crawl](../site-crawl/README.md)).
+- The project name is `thorondor`, as in the other stacks, and its volume `thorondor-state` has the same name as in the base stack.
 
 ## Decision
 

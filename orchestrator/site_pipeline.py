@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import time
 from collections import Counter, deque
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from functools import partial
 from inspect import isawaitable
@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 
 from .crawl_policy import CrawlFrontier, CrawlPolicy, FrontierRecord
 from .discovery_stage import GENERAL_GROUPS, ask_sources, source_names
-from .fetch_pipeline import materialize_fetch_result
+from .fetch_pipeline import wire_fetch_result
 from .models import (
     CrawlRequest,
     CrawlResponse,
@@ -29,7 +29,6 @@ from .outcome_codes import FetchOutcomeCode
 from .politeness import parse_retry_after
 from .resource_policy import RouteDeadlineExceeded
 from .robots_policy import RobotsSnapshot, robots_body, robots_text
-from .schema_extraction import apply_schema_extraction
 from .sitemap_policy import SitemapDocument, parse_sitemap
 from .types import FetchIdentity, FetchOptions, FetchStageOutcome
 
@@ -42,15 +41,10 @@ MAP_CAPABILITIES = frozenset({"markdown", "javascript", "links", "metadata", "ra
 SITE_FETCH_OPTIONS = FetchOptions(identity=FetchIdentity.SITE_CRAWLER)
 
 
-class CrawlOperationCancelled(Exception):
-    pass
-
-
 @dataclass(frozen=True)
 class _SitePage:
     outcome: FetchStageOutcome
     result: FetchResult | None = None
-    markdown: str | None = None
 
 
 def _elapsed_ms(started: float) -> int:
@@ -108,17 +102,11 @@ class _SiteOperation:
         *,
         return_content: bool,
         time_limit_s: float,
-        on_result: Callable[[FetchResult], Awaitable[None]] | None = None,
-        on_failure: Callable[[str, str], Awaitable[None]] | None = None,
-        cancel_requested: Callable[[], bool] | None = None,
     ) -> None:
         self.request = request
         self.deps = deps
         self.return_content = return_content
         self.time_limit_s = time_limit_s
-        self.on_result = on_result
-        self.on_failure = on_failure
-        self.cancel_requested = cancel_requested
         self.started = time.perf_counter()
         self.requested_origin = _origin(request.url)
         self.effective_url: str | None = None
@@ -150,18 +138,6 @@ class _SiteOperation:
         if value not in self.warnings and len(self.warnings) < 32:
             self.warnings.append(value)
 
-    def _check_cancelled(self) -> None:
-        if self.cancel_requested is not None and self.cancel_requested():
-            raise CrawlOperationCancelled
-
-    async def _emit_result(self, result: FetchResult) -> None:
-        if self.on_result is not None:
-            await self.on_result(result)
-
-    async def _emit_failure(self, url: str, reason: str) -> None:
-        if self.on_failure is not None:
-            await self.on_failure(url, reason)
-
     async def _is_safe(self, url: str) -> bool:
         try:
             result = self.deps.crawl_url_safety(url)
@@ -177,7 +153,6 @@ class _SiteOperation:
         capabilities: frozenset[str],
         robots: RobotsSnapshot | None = None,
     ) -> FetchStageOutcome:
-        self._check_cancelled()
         host = canonical_host(urlsplit(url).hostname)
         await self.deps.site_politeness.wait(
             host,
@@ -187,11 +162,7 @@ class _SiteOperation:
             outcomes = await self.deps.extractor.fetch(
                 [url],
                 capabilities,
-                "raw_html" in capabilities
-                or any(
-                    format_name != "json_schema"
-                    for format_name in getattr(self.request, "structured_formats", ())
-                ),
+                "raw_html" in capabilities,
                 SITE_FETCH_OPTIONS,
             )
         except asyncio.CancelledError:
@@ -464,7 +435,6 @@ class _SiteOperation:
             and self.sitemap_candidates_examined
             < self.deps.resource_policy.max_internal_fanout
         ):
-            self._check_cancelled()
             if clock() >= ends_at:
                 self._warning("sitemap_time_limit_reached")
                 return
@@ -479,7 +449,6 @@ class _SiteOperation:
         self._finish_sitemap_loading(queue)
 
     async def _augment_search(self) -> None:
-        self._check_cancelled()
         host = canonical_host(urlsplit(self.effective_url).hostname)
         ends_at = (
             asyncio.get_running_loop().time()
@@ -516,7 +485,6 @@ class _SiteOperation:
             self.frontier.pop()
             self.frontier.mark_failed(record, outcome.code.value)
         self.page_codes.append(outcome.code)
-        await self._emit_failure(self.request.url, outcome.code.value)
         return _site_reason(outcome.code, seed=True)
 
     async def _reconcile_final(
@@ -579,30 +547,22 @@ class _SiteOperation:
         outcome = await self._fetch_target(url, capabilities, robots)
         if not self.return_content or outcome.code != FetchOutcomeCode.CONTENT:
             return _SitePage(outcome)
-        result, markdown, _source_html = materialize_fetch_result(
+        result = wire_fetch_result(
             outcome,
             frozenset(self.request.capabilities),
             self.deps,
-            tuple(self.request.structured_formats),
         )
         if result.outcome == FetchOutcomeCode.CONTENT_TOO_LARGE.value:
             return _SitePage(
                 replace(outcome, code=FetchOutcomeCode.CONTENT_TOO_LARGE, page=None)
             )
-        return _SitePage(outcome, result, markdown)
+        return _SitePage(outcome, result)
 
-    async def _append_content_result(self, page: _SitePage) -> None:
+    def _append_content_result(self, page: _SitePage) -> None:
         if page.result is None:
             return
-        result = await apply_schema_extraction(
-            page.result,
-            page.markdown,
-            self.request.extraction_schema,
-            self.deps,
-        )
-        self.results.append(result)
-        await self._emit_result(result)
-        self.page_codes[-1] = FetchOutcomeCode(result.outcome)
+        self.results.append(page.result)
+        self.page_codes[-1] = FetchOutcomeCode(page.result.outcome)
 
     async def _prepare_seed(
         self,
@@ -613,7 +573,6 @@ class _SiteOperation:
         MapResponse | CrawlResponse | None,
     ]:
         if not await self._is_safe(self.request.url):
-            await self._emit_failure(self.request.url, "unsafe_seed")
             return None, None, None, self._response("unsafe_seed")
         seed_capabilities = self._seed_capabilities()
         seed_page = await self._fetch_page(self.request.url, seed_capabilities)
@@ -638,7 +597,7 @@ class _SiteOperation:
         self.frontier.pop()
         self.frontier.mark_fetched(seed_record)
         self.page_codes.append(seed.code)
-        await self._append_content_result(seed_page)
+        self._append_content_result(seed_page)
         return seed_capabilities, seed, robots, None
 
     async def _process_page(
@@ -650,7 +609,6 @@ class _SiteOperation:
         record_robots = await self._robots_for(record.url)
         if not record_robots.allows(record.url):
             self.frontier.mark_failed(record, "robots_refused")
-            await self._emit_failure(record.url, "robots_refused")
             return page_attempts
         page = await self._fetch_page(record.url, seed_capabilities, record_robots)
         outcome = page.outcome
@@ -658,18 +616,12 @@ class _SiteOperation:
         self.page_codes.append(outcome.code)
         if outcome.code != FetchOutcomeCode.CONTENT or outcome.page is None:
             self.frontier.mark_failed(record, outcome.code.value)
-            await self._emit_failure(record.url, outcome.code.value)
             return page_attempts
         final_record = await self._reconcile_final(record, outcome)
         if final_record is None:
-            if record.reason != "duplicate_final_url":
-                await self._emit_failure(
-                    record.url,
-                    record.reason or "local_processing_failure",
-                )
             return page_attempts
         self.frontier.mark_fetched(final_record)
-        await self._append_content_result(page)
+        self._append_content_result(page)
         if self.request.sitemap != "only" and final_record.depth < self.request.max_depth:
             for link in outcome.link_targets:
                 await self._admit(
@@ -682,7 +634,6 @@ class _SiteOperation:
     async def _crawl_pages(self, seed_capabilities: frozenset[str]) -> None:
         page_attempts = 1
         while True:
-            self._check_cancelled()
             record = self.frontier.pop()
             if record is None:
                 break
@@ -709,7 +660,6 @@ class _SiteOperation:
         return "completed"
 
     async def run(self) -> MapResponse | CrawlResponse:
-        self._check_cancelled()
         seed_capabilities, seed, robots, early_response = await self._prepare_seed()
         if early_response is not None:
             return early_response
@@ -856,30 +806,6 @@ async def run_crawl(req: CrawlRequest, deps: PipelineDeps) -> CrawlResponse:
             async with asyncio.timeout(time_limit_s):
                 return await _SiteOperation(
                     req, deps, return_content=True, time_limit_s=time_limit_s
-                ).run()
-        except TimeoutError as exc:
-            raise RouteDeadlineExceeded("crawl") from exc
-
-
-async def run_crawl_job(
-    req: CrawlRequest,
-    deps: PipelineDeps,
-    on_result: Callable[[FetchResult], Awaitable[None]],
-    on_failure: Callable[[str, str], Awaitable[None]],
-    cancel_requested: Callable[[], bool],
-    attempt_deadline_s: float,
-) -> CrawlResponse:
-    async with deps.admission.crawl_slot():
-        try:
-            async with asyncio.timeout(attempt_deadline_s):
-                return await _SiteOperation(
-                    req,
-                    deps,
-                    return_content=True,
-                    time_limit_s=attempt_deadline_s,
-                    on_result=on_result,
-                    on_failure=on_failure,
-                    cancel_requested=cancel_requested,
                 ).run()
         except TimeoutError as exc:
             raise RouteDeadlineExceeded("crawl") from exc

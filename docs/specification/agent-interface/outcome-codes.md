@@ -62,22 +62,6 @@ In `stats.reason`: the stage that left no evidence. [Search](../search/README.md
 - `no_evidence_after_quality_gate`
 - `no_evidence_after_output_budget`
 
-## Crawl-job states
-
-- `queued`
-- `running`
-- `completed`
-- `partial`
-- `failed`
-- `cancelled`
-- `expired`
-
-A job in `queued` or `running` still changes. The other states are final, except that a finished job becomes `expired` when its results are deleted.
-
-## Crawl-job outcomes
-
-In `outcome` of [`CrawlJobStatus`](crawl-job-responses.md#crawljobstatus); `null` until the job ends. The list holds every [site outcome](#site-outcomes) and two more: `failed` and `capacity_unavailable`.
-
 ## Adding a code
 
 1. Add the value to the `Literal` in `orchestrator/models.py`, and to the enum in `orchestrator/outcome_codes.py` when a pipeline sets it.

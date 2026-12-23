@@ -15,7 +15,6 @@
         "token_budget": null,
         "max_urls": null,
         "max_passages": null,
-        "decompose": true,
         "freshness": null,
         "domains": null,
         "exclude_domains": null,
@@ -41,7 +40,6 @@
         "token_budget": null,
         "max_urls": null,
         "max_passages": null,
-        "decompose": true,
         "freshness": null,
         "domains": null,
         "exclude_domains": null,
@@ -57,7 +55,6 @@
         "token_budget": 320,
         "max_urls": 2,
         "max_passages": 2,
-        "decompose": false,
         "freshness": "week",
         "domains": [
           "docs.fixture.test"
@@ -73,7 +70,6 @@
         "token_budget": 320,
         "max_urls": 2,
         "max_passages": 2,
-        "decompose": false,
         "freshness": "week",
         "domains": [
           "docs.fixture.test"

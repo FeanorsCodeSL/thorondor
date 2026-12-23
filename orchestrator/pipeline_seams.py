@@ -8,22 +8,11 @@ from .assembly import ResultAssemblerImpl
 from .clients.browser_discovery import BrowserDiscovery
 from .clients.chunker_client import ChunkerClient
 from .clients.crawl4ai_client import Crawl4aiExtractor
-from .clients.planner import IdentityPlanner, LlmPlanner
 from .clients.reranker_client import RerankerClient
 from .clients.searxng_client import SearxngDiscovery
-from .clients.structured_extractor import DisabledStructuredExtractor, LlmStructuredExtractor
-from .crawl_job_store import SqliteCrawlJobStore
-from .crawl_jobs import CrawlJobManager, FailureSink, ResultSink, disabled_crawl_jobs
-from .interfaces import DiscoveryBackup, PageCacheRepository, QueryPlanner, StructuredDataExtractor
+from .interfaces import DiscoveryBackup
 from .markdown_cleaner import MarkdownCleanerImpl
-from .models import (
-    MAX_JOB_FAILURE_SUMMARIES,
-    MAX_JOB_FAILURE_SUMMARY_CHARS,
-    CrawlRequest,
-    CrawlResponse,
-)
 from .normalize import canonical_host, host_for
-from .page_cache import DisabledPageCache, PageRefreshCoordinator, SqlitePageCache
 from .pipeline import PipelineDeps
 from .politeness import HostPoliteness
 from .prefilter import CandidatePrefilterImpl
@@ -31,7 +20,6 @@ from .resource_policy import ResourcePolicy, RuntimeAdmission
 from .robots_policy import RobotsCache
 from .selection import SelectionPolicyImpl
 from .settings import Settings
-from .site_pipeline import run_crawl_job
 from .source_schedule import BROWSER_SOURCE, SourceSchedule, configured_sources
 from .types import DiscoveryResult
 from .url_safety import filter_safe_discovery_results_async, is_safe_crawl_url_async
@@ -69,17 +57,6 @@ async def _crawl_url_safety(settings: Settings, url: str) -> bool:
 
 async def _result_page_url_safety(settings: Settings, url: str) -> bool:
     return await is_safe_crawl_url_async(url, settings.url_safety_policy)
-
-
-def _planner(settings: Settings) -> QueryPlanner:
-    if not settings.llm_endpoint or not settings.llm_model:
-        return IdentityPlanner()
-    return LlmPlanner(
-        settings.llm_endpoint,
-        settings.llm_model,
-        api_key=settings.llm_api_key,
-        timeout_s=settings.discovery_timeout_s,
-    )
 
 
 def _discovery(settings: Settings) -> SearxngDiscovery:
@@ -140,27 +117,15 @@ def _discovery_backup(settings: Settings) -> DiscoveryBackup | None:
     )
 
 
-def _structured_extractor(settings: Settings) -> StructuredDataExtractor:
-    if not settings.llm_endpoint or not settings.llm_model:
-        return DisabledStructuredExtractor()
-    return LlmStructuredExtractor(
-        settings.llm_endpoint,
-        settings.llm_model,
-        api_key=settings.llm_api_key,
-    )
-
-
 def _markdown_cleaner(settings: Settings) -> MarkdownCleanerImpl:
-    if settings.markdown_extractor.lower() != "trafilatura":
-        raise RuntimeError("MARKDOWN_EXTRACTOR must be trafilatura")
     try:
         trafilatura = import_module("trafilatura")
         extractor_version = version("trafilatura")
     except ImportError as exc:
-        raise RuntimeError("MARKDOWN_EXTRACTOR=trafilatura requires the trafilatura package") from exc
+        raise RuntimeError("trafilatura is required for markdown cleaning") from exc
     return MarkdownCleanerImpl(
         extractor=trafilatura.extract,
-        extractor_name=settings.markdown_extractor,
+        extractor_name="trafilatura",
         extractor_version=extractor_version,
         favor_recall=settings.markdown_extractor_favor_recall,
         include_comments=settings.markdown_extractor_include_comments,
@@ -230,59 +195,11 @@ def _site_politeness(settings: Settings) -> HostPoliteness:
     )
 
 
-def _page_cache(settings: Settings) -> PageCacheRepository:
-    if not settings.page_cache_enabled:
-        return DisabledPageCache()
-    return SqlitePageCache(settings.page_cache_path)
-
-
-def _enabled_crawl_jobs(settings: Settings, deps: PipelineDeps) -> CrawlJobManager:
-    async def run_job(
-        request: CrawlRequest,
-        on_result: ResultSink,
-        on_failure: FailureSink,
-        cancel_requested: Callable[[], bool],
-    ) -> CrawlResponse:
-        return await run_crawl_job(
-            request,
-            deps,
-            on_result,
-            on_failure,
-            cancel_requested,
-            settings.crawl_job_attempt_deadline_s,
-        )
-
-    return CrawlJobManager(
-        enabled=True,
-        store=SqliteCrawlJobStore(
-            settings.crawl_job_path,
-            retention_s=settings.crawl_job_retention_s,
-            tombstone_s=settings.crawl_job_expired_tombstone_s,
-            max_failure_summaries=MAX_JOB_FAILURE_SUMMARIES,
-            max_failure_summary_chars=MAX_JOB_FAILURE_SUMMARY_CHARS,
-            max_result_item_bytes=settings.crawl_job_result_page_max_bytes,
-            max_records=settings.crawl_job_max_records,
-        ),
-        runner=run_job,
-        synchronous_max_pages=settings.crawl_sync_max_pages,
-        max_attempts=settings.crawl_job_max_attempts,
-        retry_base_s=settings.crawl_job_retry_base_s,
-        max_page_items=settings.crawl_job_result_page_max_items,
-        max_page_bytes=settings.crawl_job_result_page_max_bytes,
-        raw_html_enabled=settings.crawl_job_raw_html_enabled,
-        max_inflight_requests=settings.crawl_job_max_inflight_requests,
-        admission_wait_s=settings.admission_wait_s,
-        admission_retry_after_s=settings.admission_retry_after_s,
-        poll_interval_s=60,
-    )
-
-
 def build_deps_from_settings(settings: Settings) -> PipelineDeps:
     markdown_cleaner = _markdown_cleaner(settings)
     crawl_url_safety = partial(_crawl_url_safety, settings)
     resource_policy = _resource_policy(settings)
-    deps = PipelineDeps(
-        planner=_planner(settings),
+    return PipelineDeps(
         discovery=_discovery(settings),
         source_schedule=build_source_schedule(settings),
         discovery_backup=_discovery_backup(settings),
@@ -293,7 +210,6 @@ def build_deps_from_settings(settings: Settings) -> PipelineDeps:
             concurrency=settings.crawl_concurrency,
             per_host_concurrency=settings.crawl_per_host_concurrency,
         ),
-        structured_extractor=_structured_extractor(settings),
         markdown_cleaner=markdown_cleaner,
         chunker=_chunker(settings),
         candidate_prefilter=CandidatePrefilterImpl(),
@@ -301,7 +217,6 @@ def build_deps_from_settings(settings: Settings) -> PipelineDeps:
         assembler=ResultAssemblerImpl(),
         default_token_budget=settings.default_token_budget,
         default_max_urls=settings.max_urls,
-        max_subqueries=settings.max_subqueries,
         profile_defaults=_profile_defaults(settings),
         blocklist=settings.domain_blocklist,
         relevance_score_floor=settings.relevance_score_floor,
@@ -320,17 +235,4 @@ def build_deps_from_settings(settings: Settings) -> PipelineDeps:
         max_sitemap_bytes=settings.max_sitemap_bytes,
         max_sitemap_entries=settings.max_sitemap_entries,
         max_sitemap_documents=settings.max_sitemap_documents,
-        page_cache=_page_cache(settings),
-        page_refresh=PageRefreshCoordinator(),
-        page_cache_ttl_s=settings.page_cache_ttl_s,
-        page_cache_stale_s=settings.page_cache_stale_s,
-        page_cache_retention_s=settings.page_cache_retention_s,
-        page_cache_raw_html_enabled=settings.page_cache_raw_html_enabled,
-        page_diff_max_input_lines=settings.page_diff_max_input_lines,
-        page_diff_max_operations=settings.page_diff_max_operations,
-        page_diff_max_output_lines=settings.page_diff_max_output_lines,
-        crawl_jobs=disabled_crawl_jobs(),
     )
-    if settings.crawl_jobs_enabled:
-        deps.crawl_jobs = _enabled_crawl_jobs(settings, deps)
-    return deps

@@ -24,7 +24,7 @@ Other capabilities own what the stack does: [URL safety](../url-safety/README.md
 - [Model servers](model-servers.md): every model is an HTTP endpoint that the operator configures. The llama.cpp profile needs two local model files.
 - [Production slice](production-slice.md): published images only, no host port, and the model servers on an external network.
 - [Images and releases](images-and-releases.md): third-party images are pinned by digest, and a version tag publishes the three first-party images.
-- [Upgrades](upgrades.md): new keys first, then images. SearXNG updates itself when the scheduler of the host starts its script: the newest version is tried beside the running one with real questions, and the previous one returns when a search fails. Newer images and packages arrive as a weekly pull request that a person accepts. A page cache or a job database written by a newer version is refused.
+- [Upgrades](upgrades.md): new keys first, then images. SearXNG updates itself when the scheduler of the host starts its script: the newest version is tried beside the running one with real questions, and the previous one returns when a search fails. Newer images and packages arrive as a weekly pull request that a person accepts.
 - [Troubleshooting](troubleshooting.md): the usual reasons a stack does not start or a search is degraded.
 
 ## Where to change it
@@ -52,14 +52,14 @@ Other capabilities own what the stack does: [URL safety](../url-safety/README.md
 | [Model servers](model-servers.md) | `orchestrator/clients/reranker_client.py`, `semantic-chunking-service/chunking/embedding_function.py` | `orchestrator/tests/test_reranker_client.py`, `semantic-chunking-service/tests/test_embedding_function.py`, `thorondor_cli/tests/test_models.py` |
 | [Secrets](secrets.md), [deploy scripts](deploy-scripts.md) and [smoke check](smoke-check.md) | `scripts/deploy.ps1`, `scripts/deploy.sh`, `scripts/deploy-llamacpp.ps1`, `scripts/deploy-llamacpp.sh`, `scripts/smoke.ps1`, `scripts/smoke.sh` | None. The [full stack check](../../agents/verify.md#full-stack) runs `deploy-llamacpp.ps1` |
 | [Images and releases](images-and-releases.md) | `.github/workflows/publish-images.yml` | The release guard, `orchestrator/tests/test_compose_egress.py`, `thorondor_cli/tests/test_requirement_locks.py` |
-| [Upgrades](upgrades.md) | `scripts/update-searxng.sh`, `orchestrator/discovery_check.py`, `scripts/propose_updates.py`, `orchestrator/page_cache.py`, `orchestrator/crawl_job_store.py` | `thorondor_cli/tests/test_update_searxng.py`, `orchestrator/tests/test_discovery_check.py`, `thorondor_cli/tests/test_propose_updates.py`, `orchestrator/tests/test_page_cache.py`, `orchestrator/tests/test_crawl_jobs.py` |
+| [Upgrades](upgrades.md) | `scripts/update-searxng.sh`, `orchestrator/discovery_check.py`, `scripts/propose_updates.py` | `thorondor_cli/tests/test_update_searxng.py`, `orchestrator/tests/test_discovery_check.py`, `thorondor_cli/tests/test_propose_updates.py` |
 
 ## Outcomes to preserve
 
 | Outcome | How to check it | Proving test |
 |---|---|---|
 | The orchestrator does not start without a required variable, and the error names it | Remove `MAX_URLS` from the environment and start it | `test_missing_required_var_raises` and `test_blank_required_var_raises` in `orchestrator/tests/test_settings.py` |
-| An optional key may be blank and must be present | Start with a blank `LLM_ENDPOINT`, then without the key | `test_optional_vars_must_exist_but_can_be_blank` in `orchestrator/tests/test_settings.py` |
+| An optional key may be blank and must be present | Start with a blank `SEARXNG_API_KEY`, then without the key | `test_optional_vars_must_exist_but_can_be_blank` in `orchestrator/tests/test_settings.py` |
 | A limit outside its range is refused at the start | Set `MAX_URLS=21` | `test_invalid_resource_policy_rejected` in `orchestrator/tests/test_settings.py` |
 | A limit in the template reaches the orchestrator in every stack | Render each Compose file and read the `environment` of the orchestrator | `test_compose_manifests_forward_resource_policy` in `orchestrator/tests/test_settings.py` |
 | The chunking service does not start without its embedding configuration | Start it without `EMBEDDING_ENDPOINT` | `test_load_settings_requires_explicit_embedding_config` in `semantic-chunking-service/tests/test_settings.py` |
@@ -73,7 +73,6 @@ Other capabilities own what the stack does: [URL safety](../url-safety/README.md
 | The SearXNG update changes one line of the env file and prints no other value | Compare the env file before and after an update, and search the log for a secret | `test_newer_version_takes_over_after_both_checks`, `test_env_file_of_windows_keeps_its_line_endings` and `test_env_file_keeps_its_mode_and_owner` in `thorondor_cli/tests/test_update_searxng.py` |
 | The shipped sources, pauses and rests are the designed ones | Load the settings from `.env.example` | `test_shipped_discovery_settings_are_the_designed_ones` in `orchestrator/tests/test_settings.py` |
 | A model file with another SHA-256 is not installed | Run `thorondor download-models` against a changed file | `test_download_model_rejects_checksum_mismatch_without_installing_file` in `thorondor_cli/tests/test_models.py` |
-| The orchestrator refuses a database from a newer version | Raise the schema version in the file and start it | `test_sqlite_cache_initializes_schema_and_rejects_future_version` in `orchestrator/tests/test_page_cache.py`, `test_future_job_schema_fails_closed_without_quarantine` in `orchestrator/tests/test_crawl_jobs.py` |
 
 ## Surface
 

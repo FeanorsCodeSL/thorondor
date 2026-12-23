@@ -232,16 +232,6 @@ class DashboardScreen(Screen[None]):
                 "host rewritten" if draft.host_rewritten else "",
             )
         )
-        llm_endpoint = env.get("LLM_ENDPOINT", "")
-        rows.append(
-            (
-                "llm planner",
-                self._truncate(llm_endpoint or "—", endpoint_width),
-                self._truncate(env.get("LLM_MODEL", ""), model_width),
-                "enabled" if llm_endpoint else "disabled",
-                "optional",
-            )
-        )
         return rows
 
     def _populate_action_menu(self, draft: Draft) -> None:

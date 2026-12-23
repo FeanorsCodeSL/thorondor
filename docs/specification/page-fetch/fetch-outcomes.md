@@ -38,7 +38,7 @@ Of the status codes of a page, only `429` decides the outcome by itself. A `404`
 5. The Markdown cleaner of [Search](../search/README.md) turns the HTML into Markdown. When cleaning gives nothing, the Markdown that Crawl4AI returned is used.
 6. A page without text becomes `extraction_empty`, a page above [`MAX_CONTENT_BYTES`](capabilities-and-content-limits.md#limits) `content_too_large`, and a cleaning error `local_processing_failure`. Any other page is `content`.
 
-Only a `content` result carries Markdown, raw HTML or a structured payload.
+Only a `content` result carries Markdown or raw HTML.
 
 ## Classification of a received page
 

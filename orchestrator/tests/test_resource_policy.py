@@ -70,14 +70,14 @@ def test_map_and_crawl_admission_are_independent_and_release_slots():
 def test_search_route_deadline_cancels_work_and_releases_admission():
     cancelled = asyncio.Event()
 
-    class BlockingPlanner:
-        async def plan(self, _query):
+    class BlockingDiscovery(fakes.FakeDiscovery):
+        async def search(self, _subquery, _sources, _freshness=None):
             try:
                 await asyncio.Event().wait()
             finally:
                 cancelled.set()
 
-    deps = fakes.deps(planner=BlockingPlanner())
+    deps = fakes.deps(discovery=BlockingDiscovery())
     deps.resource_policy = _policy(search_route_deadline_s=0.01)
     deps.admission = RuntimeAdmission(deps.resource_policy)
 
@@ -96,15 +96,15 @@ def test_caller_cancellation_releases_search_admission():
     started = asyncio.Event()
     cancelled = asyncio.Event()
 
-    class BlockingPlanner:
-        async def plan(self, _query):
+    class BlockingDiscovery(fakes.FakeDiscovery):
+        async def search(self, _subquery, _sources, _freshness=None):
             started.set()
             try:
                 await asyncio.Event().wait()
             finally:
                 cancelled.set()
 
-    deps = fakes.deps(planner=BlockingPlanner())
+    deps = fakes.deps(discovery=BlockingDiscovery())
 
     async def exercise():
         task = asyncio.create_task(run_search(SearchRequest(query="x"), deps))

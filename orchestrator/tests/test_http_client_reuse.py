@@ -5,7 +5,6 @@ import httpx
 
 from orchestrator.clients.chunker_client import ChunkerClient
 from orchestrator.clients.crawl4ai_client import Crawl4aiExtractor
-from orchestrator.clients.planner import LlmPlanner
 from orchestrator.clients.reranker_client import RerankerClient
 from orchestrator.clients.searxng_client import SearxngDiscovery
 from orchestrator.types import Chunk, Page
@@ -49,11 +48,6 @@ def test_stage_clients_reuse_one_async_client_per_instance(monkeypatch):
             )
         if path == "/rerank":
             return httpx.Response(200, json={"results": [{"index": 0, "score": 1.0}]})
-        if path == "/v1/chat/completions":
-            return httpx.Response(
-                200,
-                json={"choices": [{"message": {"content": json.dumps(["q1", "q2", "q3", "q4"])}}]},
-            )
         return httpx.Response(404, json={})
 
     transport = httpx.MockTransport(handler)
@@ -85,18 +79,16 @@ def test_stage_clients_reuse_one_async_client_per_instance(monkeypatch):
             batch_size=32,
             timeout_s=30.0,
         )
-        planner = LlmPlanner("http://llm:80", "m")
 
         for _ in range(2):
             await discovery.search("q", ["bing"])
             await extractor.extract(["https://a.test"])
             await chunker.chunk([Page("https://a.test", "T", "content")])
             await reranker.rerank("q", [Chunk("chunk", 1, "https://a.test", "T", 0)])
-            await planner.plan("q")
 
-        for client in (discovery, extractor, chunker, reranker, planner):
+        for client in (discovery, extractor, chunker, reranker):
             await client.aclose()
 
     anyio.run(exercise)
 
-    assert created == 5
+    assert created == 4

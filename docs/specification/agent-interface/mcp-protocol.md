@@ -49,7 +49,7 @@ The two are told apart by the envelope: a request that carries the protocol vers
 
 - Thorondor registers tools only. The SDK also answers the prompt and resource methods, with empty lists.
 - The server sends no list-change notification. A client reads the lists again when it needs them.
-- Every cacheable method answers with `ttlMs` set to `0` and `cacheScope` set to `private`. The hints say nothing about the page cache.
+- Every cacheable method answers with `ttlMs` set to `0` and `cacheScope` set to `private`.
 
 ## Decision
 

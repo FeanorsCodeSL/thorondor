@@ -1,7 +1,7 @@
 # Discovery and engines
 [Search](README.md) · [System specification](../README.md)
 
-How sub-queries become candidate URLs through SearXNG: which sources are asked, how their requests are spaced, when a source rests, which answers are dropped, and how the results are read and merged. [Browser backup](browser-backup.md) describes the one source that is not reached through SearXNG. Read this page before you change `searxng/settings.yml`, the source schedule, the discovery stage, the SearXNG client or the merge.
+How a query becomes candidate URLs through SearXNG: which sources are asked, how their requests are spaced, when a source rests, which answers are dropped, and how the results are read and merged. [Browser backup](browser-backup.md) describes the one source that is not reached through SearXNG. Read this page before you change `searxng/settings.yml`, the source schedule, the discovery stage, the SearXNG client or the merge.
 
 ## SearXNG
 
@@ -26,8 +26,8 @@ A source is one SearXNG engine that Thorondor asks by name, or the browser backu
 
 | Group | Sources | Asked for | Pause | Allowance |
 |---|---|---|---|---|
-| `open`, a program interface | `DISCOVERY_OPEN_SOURCES`: `mwmbl` | Every sub-query | 1 s | `mwmbl` 1,000 requests in 30 days, `keenable` 1,000 in an hour |
-| `engine` | `DISCOVERY_ENGINES`: `duckduckgo`, `yahoo`, `seznam` | Every sub-query: at most two, those that were asked least recently first | `DISCOVERY_ENGINE_PAUSE_S`, plus up to 4 s at random | None |
+| `open`, a program interface | `DISCOVERY_OPEN_SOURCES`: `mwmbl` | Every query | 1 s | `mwmbl` 1,000 requests in 30 days, `keenable` 1,000 in an hour |
+| `engine` | `DISCOVERY_ENGINES`: `duckduckgo`, `yahoo`, `seznam` | Every query: at most two, those that were asked least recently first | `DISCOVERY_ENGINE_PAUSE_S`, plus up to 4 s at random | None |
 | `code` | `stackoverflow`, `github`, `mdn` | The topic `code` | 6 s | `stackoverflow` 300 requests in a day |
 | `science` | `arxiv`, `wikipedia` | The topic `science` | 3 s | None |
 | `backup` | `duckduckgo-browser`, the [browser backup](browser-backup.md), while `DISCOVERY_BROWSER_BACKUP_ENABLED` is `true` | Step 3 of the [flow](#flow) | 30 s | None |
@@ -72,8 +72,8 @@ The schedule keeps its state in the SQLite database `DISCOVERY_STATE_PATH`, one 
 
 `discover` in `orchestrator/discovery_stage.py` runs three steps under the one deadline `DISCOVERY_TIMEOUT_S`, and keeps every result that arrived before it:
 
-1. Each [sub-query](query-planning.md) asks its free sources, all sub-queries at the same time. A sub-query waits while none of its sources is free, and up to one pause for an [engine](#schedule).
-2. With too few URLs, the caller's query goes to the next two free engines, without those that got exactly this query in step 1 and, while the backup is not resting, without those of its provider. The step needs more than one second of remaining time.
+1. The query asks its free sources. It waits while none of its sources is free, and up to one pause for an [engine](#schedule).
+2. With too few URLs, the caller's query goes to the next two free engines, without those that got it in step 1 and, while the backup is not resting, without those of its provider. The step needs more than one second of remaining time.
 3. With still too few, the [browser backup](browser-backup.md) is asked once with the caller's query. While it is not resting, steps 1 and 2 end 10 seconds before the deadline, or a third of `DISCOVERY_TIMEOUT_S` when that is less.
 
 Too few means fewer than five different URLs, or fewer than `max_urls` when that is smaller, that pass the URL check, the operator's domain lists and the domains of the request.
@@ -92,19 +92,19 @@ One request of steps 1 and 2 is:
 
 ## Off-topic answers
 
-An engine can answer with unrelated pages instead of refusing. The results of each source are compared with the sub-query that it got:
+An engine can answer with unrelated pages instead of refusing. The results of each source are compared with the query that it got:
 
 - The results of a source are those that list it as a contributing engine, in its own order. The first ten count.
-- The words of the sub-query with four or more letters are searched in title, snippet and URL, without case and accents. A result matches when it has one of them.
+- The words of the query with four or more letters are searched in title, snippet and URL, without case and accents. A result matches when it has one of them.
 - An answer of at least five results with fewer than two matches is off topic. A result that only off-topic sources contributed is dropped, and `stats.unresponsive_engines` names each such source with the reason `off_topic`. The source does not rest.
-- Nothing is dropped when the sub-query has no such word, or when every source that got the same text in this search is off topic. The sources of all steps count, so a later answer can show that an earlier one was off topic. Words of a script without upper and lower case do not count, because such a script can write a sentence without spaces.
+- Nothing is dropped when the query has no such word, or when every source that got the same text in this search is off topic. The sources of all steps count, so a later answer can show that an earlier one was off topic. Words of a script without upper and lower case do not count, because such a script can write a sentence without spaces.
 
 An answer about a single word of the question matches, so it is not off topic.
 
 ## Merge
 
 - Two results are the same when `normalize_url` in `orchestrator/normalize.py` gives the same key. The key lower-cases the scheme and host and drops the default port, `utm_` parameters, the fragment, path parameters and trailing slashes. `www.` and the bare domain stay different.
-- The merged result keeps the title, snippet, date and original URL of the copy with the highest score. A URL that several engines or sub-queries report gets no bonus; its contributions stay visible in `stats.url_diagnostics`.
+- The merged result keeps the title, snippet, date and original URL of the copy with the highest score. A URL that several engines or discovery steps report gets no bonus; its contributions stay visible in `stats.url_diagnostics`.
 - Results are ordered by score, then by key.
 
 ## Limits
@@ -113,7 +113,7 @@ An answer about a single word of the question matches, so it is not off topic.
 - A result without a URL, or with one that cannot be parsed, is dropped. A malformed field makes the whole request fail with `malformed_response`; an invalid engine position becomes unknown instead.
 - Each result keeps at most 16 engines and 16 positions.
 - SearXNG calls the engines, except in the browser backup. Thorondor has no other engine adapter and reports no latency per engine; `elapsed_ms` of a diagnostic covers the wait for a source and the whole SearXNG request.
-- The text of each sub-query reaches the public search engines that are asked.
+- The text of the query reaches the public search engines that are asked.
 - Category and safe search are SearXNG defaults; `searxng/settings.yml` does not set them.
 - The bundled SearXNG has no authentication. `SEARXNG_API_KEY` serves an instance behind an authenticating proxy.
 

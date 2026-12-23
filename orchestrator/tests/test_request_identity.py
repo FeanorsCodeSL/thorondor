@@ -2,15 +2,13 @@ import asyncio
 from urllib.parse import urlsplit
 
 import anyio
-import anyio.lowlevel
 import pytest
 
 from orchestrator import fakes
 from orchestrator.fetch_pipeline import run_fetch
 from orchestrator.models import CrawlRequest, FetchRequest, MapRequest, SearchRequest
-from orchestrator.page_cache import DisabledPageCache, SqlitePageCache
 from orchestrator.pipeline import run_search
-from orchestrator.site_pipeline import run_crawl, run_crawl_job, run_map
+from orchestrator.site_pipeline import run_crawl, run_map
 from orchestrator.tests.crawl4ai_stub import (
     BROWSER,
     SITE_API_HOSTS,
@@ -69,35 +67,12 @@ async def _crawl(deps, seed=SEED):
     return response, [(record.url, record.reason) for record in response.urls if record.reason]
 
 
-async def _crawl_job(deps, seed=SEED):
-    failures = []
-
-    async def on_result(_result):
-        await anyio.lowlevel.checkpoint()
-
-    async def on_failure(url, reason):
-        failures.append((url, reason))
-
-    response = await run_crawl_job(
-        CrawlRequest(url=seed, max_pages=5), deps, on_result, on_failure, lambda: False, 120
-    )
-    failures += [(record.url, record.reason) for record in response.urls if record.reason]
-    return response, failures
-
-
 each_robots_setting = pytest.mark.parametrize(
     "respects_robots", (True, False), ids=("robots-respected", "robots-ignored")
 )
 each_site_operation = pytest.mark.parametrize(
-    "site_operation", (_map, _crawl, _crawl_job), ids=("map", "crawl", "job")
+    "site_operation", (_map, _crawl), ids=("map", "crawl")
 )
-
-
-@pytest.fixture(params=(False, True), ids=("no-page-cache", "page-cache"))
-def page_cache(request, tmp_path):
-    if request.param:
-        return SqlitePageCache(str(tmp_path / "pages.sqlite3"))
-    return DisabledPageCache()
 
 
 @each_robots_setting
@@ -113,13 +88,13 @@ def test_search_opens_the_pages_it_found_like_a_browser(respects_robots):
 
 
 @each_robots_setting
-def test_fetch_opens_its_pages_like_a_browser(respects_robots, page_cache):
+def test_fetch_opens_its_pages_like_a_browser(respects_robots):
     crawl4ai = StubbedCrawl4ai()
 
     response = anyio.run(
         run_fetch,
         FetchRequest(urls=FOUND_PAGES),
-        _deps(crawl4ai, respects_robots, page_cache=page_cache),
+        _deps(crawl4ai, respects_robots),
     )
 
     assert response.stats.succeeded == 2
@@ -157,30 +132,6 @@ def test_site_operation_reads_a_page_when_it_has_loaded(site_operation):
     anyio.run(site_operation, _deps(crawl4ai))
 
     assert _waits(crawl4ai) == {None}
-
-
-def test_refresh_of_a_stored_page_in_the_background_opens_it_like_a_browser(tmp_path):
-    crawl4ai = StubbedCrawl4ai()
-    deps = _deps(
-        crawl4ai,
-        page_cache=SqlitePageCache(str(tmp_path / "pages.sqlite3")),
-        page_cache_ttl_s=0,
-    )
-
-    async def exercise():
-        await run_fetch(FetchRequest(urls=[PAGE]), deps)
-        stale = await run_fetch(FetchRequest(urls=[PAGE], stale_while_revalidate=True), deps)
-        for _ in range(100):
-            if len(crawl4ai.payloads) > 1:
-                break
-            await asyncio.sleep(0.001)
-        await deps.page_refresh.aclose()
-        return stale.results[0]
-
-    stale = anyio.run(exercise)
-
-    assert (stale.outcome, stale.cache.reason) == ("content", "refresh_started")
-    assert crawl4ai.urls_by_identity() == {BROWSER: [PAGE, PAGE]}
 
 
 @each_robots_setting
@@ -235,11 +186,11 @@ def test_site_operation_never_reads_a_site_api(site_operation, seed):
     assert set(crawl4ai.urls_by_identity()) == {crawler()}
 
 
-def test_fetch_reads_a_page_that_is_closed_to_robots(page_cache):
+def test_fetch_reads_a_page_that_is_closed_to_robots():
     crawl4ai = StubbedCrawl4ai(closed_to_robots={PAGE})
 
     response = anyio.run(
-        run_fetch, FetchRequest(urls=[PAGE]), _deps(crawl4ai, page_cache=page_cache)
+        run_fetch, FetchRequest(urls=[PAGE]), _deps(crawl4ai)
     )
 
     assert response.results[0].outcome == "content"

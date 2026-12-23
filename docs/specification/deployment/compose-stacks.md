@@ -11,9 +11,8 @@ Which Compose file starts which services, in what order, with which volumes and 
 | `docker-compose.llamacpp.yml`, an overlay on the base stack | `LLAMACPP_IMAGE` | The profile `llamacpp-models` starts `embedding` and `reranker` as llama.cpp servers |
 | `docker-compose.production.yml` | Published images only | The [production slice](production-slice.md), without model servers |
 | `thorondor_cli/assets/docker-compose.yml` | Published images only | The project the [configurator](../configurator/README.md) manages |
-| `docker-compose.crawl-jobs-test.yml` | Builds the orchestrator image | One test container of [site crawl](../site-crawl/README.md) |
 
-The first four name their project `thorondor`. Two of them on one Docker host therefore act on the same containers and networks, unless `COMPOSE_PROJECT_NAME` or `docker compose -p` selects another project.
+All four name their project `thorondor`. Two of them on one Docker host therefore act on the same containers and networks, unless `COMPOSE_PROJECT_NAME` or `docker compose -p` selects another project.
 
 ## Services of the base stack
 
@@ -56,7 +55,7 @@ Put them after `docker compose` and before `config -q`, `build`, `pull`, `up -d`
 
 | Source | Container path | Mode |
 |---|---|---|
-| Volume `thorondor-page-cache` | `/var/lib/thorondor` in the orchestrator | Holds the page cache, the crawl jobs and the [discovery state](../search/discovery-and-engines.md#state). `docker compose down` keeps it. `docker compose down -v` deletes it, and with it the memory of which search engine rests |
+| Volume `thorondor-state` | `/var/lib/thorondor` in the orchestrator | Holds the [discovery state](../search/discovery-and-engines.md#state). `docker compose down` keeps it. `docker compose down -v` deletes it, and with it the memory of which search engine rests |
 | `./searxng` | `/etc/searxng` in `searxng` | Read-write in the base stack; `THORONDOR_SEARXNG_CONFIG_DIR` read-only in the two image-only stacks |
 | `./models` | `/models` in both llama.cpp servers | Read-only |
 

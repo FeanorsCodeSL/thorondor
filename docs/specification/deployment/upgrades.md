@@ -132,7 +132,7 @@ A new model file or revision follows the same steps: `EMBEDDING_MODEL_REVISION` 
 
 ## Go back to an older version
 
-The page cache and the crawl-job database store a schema version, and an orchestrator refuses a database with a newer version than it knows: it stops with `newer than supported`. When that happens with `PAGE_CACHE_ENABLED` or `CRAWL_JOBS_ENABLED` on, move or delete the file that `PAGE_CACHE_PATH` or `CRAWL_JOB_PATH` names. The older version then starts with an empty database. The [discovery state](../search/discovery-and-engines.md#state) has no version: an orchestrator that cannot read it starts with an empty one.
+The [discovery state](../search/discovery-and-engines.md#state) has no version: an orchestrator that cannot read it starts with an empty one.
 
 ## Decision
 

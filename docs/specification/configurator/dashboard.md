@@ -9,11 +9,11 @@ The dashboard is the full-screen terminal interface that `thorondor` opens. This
 |---|---|
 | Heading | The product name and, below it, the project folder, whether `.env` is present, the [mode](model-modes.md) and the Compose profile |
 | `Actions` | The menu, and below it `yes` or `no` for each agent client ([detection](agent-client-wiring.md#detection)) |
-| `Stack` | One row for each of `searxng`, `crawl4ai`, `chunker`, `embedding`, `reranker` and `llm planner`, with endpoint, model, status and notes |
+| `Stack` | One row for each of `searxng`, `crawl4ai`, `chunker`, `embedding` and `reranker`, with endpoint, model, status and notes |
 | `Status` | The [open issues](configuration-checks.md), at most four lines and then `+N more`; `✓ ready` when there is none |
 
 - Every value in the `Stack` table comes from the environment files. The dashboard contacts no service, so `configured` does not mean that the service runs.
-- The status of `embedding` is `overlay` when the project needs the [host overlay](endpoints-and-host-overlay.md). `host rewritten` in the notes of `embedding` and `reranker` means that at least one of the two addresses names `host.docker.internal`. `llm planner` is `enabled` when `LLM_ENDPOINT` has a value.
+- The status of `embedding` is `overlay` when the project needs the [host overlay](endpoints-and-host-overlay.md). `host rewritten` in the notes of `embedding` and `reranker` means that at least one of the two addresses names `host.docker.internal`.
 - Endpoints and models that do not fit their column are cut and end in `...`.
 - When `docker-compose.yml`, `docker-compose.llamacpp.yml` or `searxng/settings.yml` is missing, the menu offers only `Wire MCP` and `Quit`.
 

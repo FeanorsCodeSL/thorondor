@@ -1,7 +1,7 @@
 # Model servers
 [Deployment](README.md) · [System specification](../README.md)
 
-Where the embedding model, the reranker and the optional chat model run, and what a server must speak. Read this page before you point Thorondor at your own server or change a model profile. No first-party image contains a model: each model is an HTTP endpoint that the operator configures.
+Where the embedding model and the reranker run, and what a server must speak. Read this page before you point Thorondor at your own server or change a model profile. No first-party image contains a model: each model is an HTTP endpoint that the operator configures.
 
 ## Endpoint contracts
 
@@ -9,10 +9,8 @@ Where the embedding model, the reranker and the optional chat model run, and wha
 |---|---|---|---|
 | Embedding | Chunking service | `POST` with `model` and `input`, a list of texts | `data`, a list of items with `index` and `embedding` |
 | Reranker | Orchestrator | `POST <RERANKER_ENDPOINT><RERANKER_PATH>` with `query`, `documents` and `model` | An object with `results` or `data`, a list of items with `index` and `score`, `relevance_score` or `rank_score` |
-| Chat, optional | Orchestrator | `POST <LLM_ENDPOINT>/v1/chat/completions` | OpenAI chat completion |
 
 - The embedding URL is `EMBEDDING_ENDPOINT` when its path ends in `/embeddings`, `EMBEDDING_ENDPOINT` plus `/embeddings` when it ends in `/v1`, and `EMBEDDING_ENDPOINT` plus `/v1/embeddings` otherwise.
-- `LLM_ENDPOINT` is the address without `/v1`.
 - Each API key that is set is sent as `Authorization: Bearer`.
 - When the embedding server fails, [chunking](../chunking/README.md) uses its fallback and a search answers with `stats.embedding_degraded` `true`. When the reranker fails, a [search](../search/README.md) answers with `stats.reranked` `false`.
 
@@ -20,7 +18,7 @@ Where the embedding model, the reranker and the optional chat model run, and wha
 
 1. Set `EMBEDDING_ENDPOINT`, `EMBEDDING_MODEL`, `RERANKER_ENDPOINT`, `RERANKER_MODEL` and `RERANKER_PATH` in `.env`, and the API keys the servers ask for.
 2. Start the base stack without a profile: `scripts/deploy.ps1 -Profile ""`, or `docker compose up -d`. The Bash scripts always select a profile.
-3. Give the chunking service a route to an embedding server outside the stack. In the base stack it has no access to other networks ([URL safety](../url-safety/README.md)), so it needs a Compose file that adds `egress` to its networks. The [configurator](../configurator/README.md) writes such a file, `docker-compose.host-endpoints.yml`. The orchestrator, which calls the reranker and the chat model, already has that route.
+3. Give the chunking service a route to an embedding server outside the stack. In the base stack it has no access to other networks ([URL safety](../url-safety/README.md)), so it needs a Compose file that adds `egress` to its networks. The [configurator](../configurator/README.md) writes such a file, `docker-compose.host-endpoints.yml`. The orchestrator, which calls the reranker, already has that route.
 
 `localhost` in an endpoint means the container itself. A server on the Docker host is reachable from a container at `host.docker.internal`, which Docker on Linux resolves only when the service maps that name to `host-gateway`.
 

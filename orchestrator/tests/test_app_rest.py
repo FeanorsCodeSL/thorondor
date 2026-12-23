@@ -12,7 +12,6 @@ import orchestrator.app as appmod
 from orchestrator import fakes
 import orchestrator.url_safety as url_safety
 from orchestrator.tests.crawl4ai_stub import StubbedCrawl4ai, stubbed_extractor
-from orchestrator.tests.test_page_cache import SequenceFetcher, _cache_deps, _outcome
 from orchestrator.types import DiscoveryOutcome, DiscoveryResult, Page
 
 
@@ -236,34 +235,87 @@ def test_v1_fetch_returns_typed_outcome(monkeypatch):
         "failed": 0,
         "outcomes": [{"outcome": "content", "count": 1}],
         "elapsed_ms": body["stats"]["elapsed_ms"],
-        "cache_fresh": 0,
-        "cache_stale": 0,
-        "cache_revalidated": 0,
-        "cache_bypassed": 1,
     }
 
 
-def test_v1_fetch_exposes_enabled_cache_hit(monkeypatch, tmp_path):
-    runtime_deps = _cache_deps(
-        tmp_path,
-        SequenceFetcher([_outcome("Body", "<main>Body</main>")]),
-    )
-    monkeypatch.setattr(appmod, "deps", runtime_deps)
-
+@pytest.mark.parametrize(
+    ("method", "path", "body"),
+    [
+        ("POST", "/v1/crawl/jobs", {"url": "https://a.test/article"}),
+        ("GET", "/v1/crawl/jobs/0123456789abcdef0123456789abcdef", None),
+        ("GET", "/v1/crawl/jobs/0123456789abcdef0123456789abcdef/results", None),
+        ("POST", "/v1/crawl/jobs/0123456789abcdef0123456789abcdef/cancel", None),
+    ],
+)
+def test_crawl_job_routes_return_404(monkeypatch, method, path, body):
+    monkeypatch.setattr(appmod, "deps", fakes.deps())
     client = TestClient(appmod.app)
-    first = client.post(
-        "/v1/fetch",
-        json={"urls": ["https://shop.test/product"]},
-    ).json()
-    cached = client.post(
-        "/v1/fetch",
-        json={"urls": ["https://shop.test/product"]},
-    ).json()
-    client.close()
 
-    assert first["results"][0]["cache"]["reason"] == "miss"
-    assert cached["results"][0]["cache"]["state"] == "fresh"
-    assert cached["results"][0]["change"]["state"] == "same"
+    response = client.request(method, path, json=body)
+
+    assert response.status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("path", "payload"),
+    [
+        ("/v1/search", {"query": "x", "decompose": True}),
+        ("/search", {"query": "x", "decompose": False}),
+        ("/v1/fetch", {"urls": ["https://a.test/article"], "structured_formats": ["links"]}),
+        (
+            "/v1/fetch",
+            {
+                "urls": ["https://a.test/article"],
+                "extraction_schema": {"type": "object", "properties": {}},
+            },
+        ),
+        ("/v1/fetch", {"urls": ["https://a.test/article"], "force_refresh": True}),
+        ("/v1/fetch", {"urls": ["https://a.test/article"], "stale_while_revalidate": True}),
+        (
+            "/v1/fetch",
+            {
+                "urls": ["https://a.test/article"],
+                "watch": {"target": {"css": "#price"}, "desired": {"text": "in stock"}},
+            },
+        ),
+        ("/v1/crawl", {"url": "https://a.test/article", "structured_formats": ["links"]}),
+        (
+            "/v1/crawl",
+            {
+                "url": "https://a.test/article",
+                "extraction_schema": {"type": "object", "properties": {}},
+            },
+        ),
+        ("/v1/map", {"url": "https://a.test/article", "unexpected_field": True}),
+    ],
+)
+def test_removed_and_unknown_request_arguments_return_422(monkeypatch, path, payload):
+    monkeypatch.setattr(appmod, "deps", fakes.deps())
+
+    response = TestClient(appmod.app).post(path, json=payload)
+
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("path", "payload"),
+    [
+        (
+            "/v1/fetch",
+            {"urls": ["https://a.test/article"], "capabilities": ["markdown", "markdown"]},
+        ),
+        (
+            "/v1/crawl",
+            {"url": "https://a.test/article", "capabilities": ["markdown", "markdown"]},
+        ),
+    ],
+)
+def test_duplicate_capabilities_return_422(monkeypatch, path, payload):
+    monkeypatch.setattr(appmod, "deps", fakes.deps())
+
+    response = TestClient(appmod.app).post(path, json=payload)
+
+    assert response.status_code == 422
 
 
 @pytest.mark.parametrize(
@@ -296,14 +348,13 @@ def test_site_routes_return_bounded_typed_contracts(monkeypatch, path, schema_ve
 
 
 RESULT_FIELDS = """
-    cache capabilities change content_type diff elapsed_ms final_url links markdown metadata
+    capabilities content_type elapsed_ms final_url links markdown metadata
     outcome provenance raw_html requested_url response_headers retrieval_method retryable
-    status_code structured title trust watch
+    status_code title trust
 """.split()
 URL_FIELDS = "depth modified_at priority provenance reason sources states trust url".split()
 FETCH_STATS_FIELDS = """
-    cache_bypassed cache_fresh cache_revalidated cache_stale elapsed_ms failed outcomes requested
-    succeeded
+    elapsed_ms failed outcomes requested succeeded
 """.split()
 SITE_STATS_FIELDS = """
     admitted cancelled discovered discovery_limit_omitted elapsed_ms failed fetch_outcomes fetched
@@ -426,15 +477,15 @@ def test_capacity_returns_429_with_retry_after_and_health_remains_available(monk
 
 
 def test_search_route_deadline_returns_closed_504(monkeypatch):
-    class BlockingPlanner:
-        async def plan(self, _query):
+    class BlockingDiscovery(fakes.FakeDiscovery):
+        async def search(self, _subquery, _sources, _freshness=None):
             await asyncio.Event().wait()
 
     policy = appmod.ResourcePolicy(search_route_deadline_s=0.01)
     monkeypatch.setattr(
         appmod,
         "deps",
-        fakes.deps(planner=BlockingPlanner(), resource_policy=policy),
+        fakes.deps(discovery=BlockingDiscovery(), resource_policy=policy),
     )
 
     response = TestClient(appmod.app).post("/v1/search", json={"query": "x"})

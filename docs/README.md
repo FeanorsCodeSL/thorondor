@@ -40,8 +40,6 @@ Routes by need. Every page is reachable from [AGENTS.md](../AGENTS.md); [README.
 | Know who can reach the service before you publish its port | [Access](specification/agent-interface/access.md) |
 | Know which networks a container joins and which port is published | [Networks](specification/url-safety/networks.md) |
 | Know why a URL is refused, or change that rule | [Address policy](specification/url-safety/address-policy.md), [domain lists](specification/url-safety/domain-lists.md) |
-| Turn on, inspect or clear the page cache | [Page cache](specification/page-fetch/page-cache.md), [cache maintenance command](specification/page-fetch/cache-maintenance.md) |
-| Run crawl jobs, or know why one process owns the job database | [Job storage and recovery](specification/site-crawl/job-storage-and-recovery.md) |
 | Follow one request through the logs | [Logging and request IDs](specification/agent-interface/logging-and-request-ids.md) |
 
 ## Change Thorondor

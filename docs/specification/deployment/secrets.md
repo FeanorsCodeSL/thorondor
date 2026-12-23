@@ -9,7 +9,7 @@ Which secrets the stacks use, where they are stored, who creates them and how to
 |---|---|---|
 | `SEARXNG_SECRET` | SearXNG's `server.secret_key` | The deploy scripts, when it is blank |
 | `CRAWL4AI_API_KEY` | The orchestrator sends it to Crawl4AI, which requires it as `CRAWL4AI_API_TOKEN` | The deploy scripts, when it is blank |
-| `EMBEDDING_API_KEY`, `RERANKER_API_KEY`, `LLM_API_KEY` | Bearer tokens of your own model endpoints | You |
+| `EMBEDDING_API_KEY`, `RERANKER_API_KEY` | Bearer tokens of your own model endpoints | You |
 | `SEARXNG_API_KEY`, `CHUNKER_API_KEY` | Bearer tokens for a server that checks them. The bundled `searxng` and `chunker` services do not | You |
 | `SONAR_TOKEN` | Upload of the analysis by `scripts/sonar.ps1` | You, in the shell |
 | `GITHUB_TOKEN` | Push of the images and the release by `publish-images` | GitHub Actions |

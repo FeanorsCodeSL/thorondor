@@ -21,7 +21,6 @@ from orchestrator.tests.discovery_stub import (
     REFUSAL,
     REST_S,
     STAGE_DEADLINE_S,
-    FixedPlanner,
     assert_waited,
     discovery_deps,
     make_schedule,
@@ -156,15 +155,14 @@ def test_search_with_enough_results_never_opens_the_browser(searxng, crawl4ai, d
     assert contributions(response) == {"yahoo": 5}
 
 
-def test_too_few_results_open_the_browser_once_with_the_question(searxng, crawl4ai, start_service):
+def test_too_few_results_open_the_browser_once_with_the_question(searxng, crawl4ai, deps):
     give(searxng, yahoo=1, seznam=2)
-    deps = start_service(planner=FixedPlanner(OTHER_QUERY))
 
     response, _ = run_in_virtual_time(run_search, SEARCH, deps)
 
     assert questions_of_the_browser(crawl4ai) == [QUESTION]
     assert found_urls(response) == urls_of(
-        [*on_topic("yahoo", OTHER_QUERY, 1), *on_topic("seznam", QUESTION, 2), *FOUND]
+        [*on_topic("yahoo", QUESTION, 1), *on_topic("seznam", QUESTION, 2), *FOUND]
     )
     assert contributions(response) == {"yahoo": 1, "seznam": 2, BROWSER_BACKUP: 5}
     assert response.stats.discovery_status == "ok"
@@ -194,22 +192,19 @@ def test_browser_answers_at_once_when_searxng_is_stopped(searxng, crawl4ai, deps
     assert {item.requested_url for item in response.stats.fetch_outcomes} == urls_of(FOUND)
 
 
-def test_slow_first_step_leaves_the_browser_ten_seconds_and_its_results_stay(
-    searxng, crawl4ai, start_service
+def test_slow_second_step_leaves_the_browser_ten_seconds_and_its_results_stay(
+    searxng, crawl4ai, deps
 ):
     give(searxng, yahoo=2)
     searxng.engines["seznam"].seconds = searxng.engines["bing"].seconds = NEVER
     crawl4ai.seconds = {RESULT_PAGE_ADDRESS: 9}
-    deps = start_service(planner=FixedPlanner(QUESTION, OTHER_QUERY))
 
     response, _ = run_in_virtual_time(run_search, SEARCH, deps)
 
     assert crawl4ai.sent_at[RESULT_PAGE_ADDRESS] == pytest.approx(
         BEFORE_THE_BROWSER_S, abs=CLOCK_TOLERANCE_S
     )
-    assert found_urls(response) in [
-        urls_of([*on_topic("yahoo", query, 2), *FOUND]) for query in (QUESTION, OTHER_QUERY)
-    ]
+    assert found_urls(response) == urls_of([*on_topic("yahoo", QUESTION, 2), *FOUND])
 
 
 @each_answer_without_results

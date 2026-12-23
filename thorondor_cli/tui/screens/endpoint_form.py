@@ -9,8 +9,8 @@ from textual.containers import Horizontal, Vertical
 from textual.screen import Screen
 from textual.widgets import Button, Input, Static
 
-from ...probe import probe_embedding, probe_reranker, rewrite_host_for_docker
-from ...state import ConfigAnswers, load_draft, persist_env_changes
+from ...probe import probe_embedding, probe_reranker
+from ...state import ConfigAnswers, load_draft, persist_env_changes, rewrite_host_for_docker
 from .navigation import ARROW_NAV_BINDINGS, ArrowNavigationMixin
 
 ENDPOINT_FIELDS: tuple[tuple[str, str, str], ...] = (
@@ -21,14 +21,11 @@ ENDPOINT_FIELDS: tuple[tuple[str, str, str], ...] = (
     ("reranker_model", "Reranker model", ""),
     ("reranker_path", "Rerank path", ""),
     ("reranker_api_key", "Reranker token", "password"),
-    ("llm_endpoint", "Optional LLM base URL", ""),
-    ("llm_model", "Optional LLM model", ""),
-    ("llm_api_key", "Optional LLM token", "password"),
 )
 
 
 class EndpointFormScreen(ArrowNavigationMixin, Screen[None]):
-    """Edit embedding, reranker, and LLM endpoints."""
+    """Edit embedding and reranker endpoints."""
 
     BINDINGS = [*ARROW_NAV_BINDINGS, ("escape", "cancel", "Cancel")]
 
@@ -119,9 +116,6 @@ class EndpointFormScreen(ArrowNavigationMixin, Screen[None]):
             reranker_model=_value("reranker_model"),
             reranker_path=_value("reranker_path") or "/rerank",
             reranker_api_key=_value("reranker_api_key"),
-            llm_endpoint=_value("llm_endpoint"),
-            llm_model=_value("llm_model"),
-            llm_api_key=_value("llm_api_key"),
             orchestrator_host=draft.env.get("ORCHESTRATOR_HOST", "127.0.0.1"),
             orchestrator_port=draft.env.get("ORCHESTRATOR_PORT", "8080"),
         )
