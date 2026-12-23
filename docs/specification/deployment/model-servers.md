@@ -7,7 +7,7 @@ Where the embedding model and the reranker run, and what a server must speak. Re
 
 | Role | Caller | Request | Answer the caller reads |
 |---|---|---|---|
-| Embedding | Chunking service | `POST` with `model` and `input`, a list of texts | `data`, a list of items with `index` and `embedding` |
+| Embedding | Orchestrator | `POST` with `model` and `input`, a list of texts | `data`, a list of items with `index` and `embedding` |
 | Reranker | Orchestrator | `POST <RERANKER_ENDPOINT><RERANKER_PATH>` with `query`, `documents` and `model` | An object with `results` or `data`, a list of items with `index` and `score`, `relevance_score` or `rank_score` |
 
 - The embedding URL is `EMBEDDING_ENDPOINT` when its path ends in `/embeddings`, `EMBEDDING_ENDPOINT` plus `/embeddings` when it ends in `/v1`, and `EMBEDDING_ENDPOINT` plus `/v1/embeddings` otherwise.
@@ -18,7 +18,7 @@ Where the embedding model and the reranker run, and what a server must speak. Re
 
 1. Set `EMBEDDING_ENDPOINT`, `EMBEDDING_MODEL`, `RERANKER_ENDPOINT`, `RERANKER_MODEL` and `RERANKER_PATH` in `.env`, and the API keys the servers ask for.
 2. Start the base stack without a profile: `scripts/deploy.ps1 -Profile ""`, or `docker compose up -d`. The Bash scripts always select a profile.
-3. Give the chunking service a route to an embedding server outside the stack. In the base stack it has no access to other networks ([URL safety](../url-safety/README.md)), so it needs a Compose file that adds `egress` to its networks. The [configurator](../configurator/README.md) writes such a file, `docker-compose.host-endpoints.yml`. The orchestrator, which calls the reranker, already has that route.
+3. For a model server running on the Docker host, add the generated overlay `docker-compose.host-endpoints.yml` so `orchestrator` maps `host.docker.internal` to `host-gateway` ([configurator](../configurator/README.md)). The orchestrator already joins `egress` in the base stack ([URL safety](../url-safety/README.md)), so remote model servers need no overlay.
 
 `localhost` in an endpoint means the container itself. A server on the Docker host is reachable from a container at `host.docker.internal`, which Docker on Linux resolves only when the service maps that name to `host-gateway`.
 
@@ -37,7 +37,7 @@ The profile `llamacpp-models` of `docker-compose.llamacpp.yml` starts the same t
 
 Before the first start, both model files must be in `models/`, under the names that `LLAMACPP_EMBEDDING_MODEL` and `LLAMACPP_RERANKER_MODEL` give after `/models/`. `thorondor --project-dir . download-models` downloads the two files of the template and checks their SHA-256. Another GGUF file works when you place it there and change the variable.
 
-The overlay sets the endpoints, the model names and the rerank path `/reranking` itself. The orchestrator and the chunking service see the names in `LLAMACPP_RERANKER_ALIAS` and `LLAMACPP_EMBEDDING_ALIAS`. The servers do not receive these names.
+The overlay sets the endpoints, the model names and the rerank path `/reranking` on `orchestrator`. The orchestrator sees the names in `LLAMACPP_RERANKER_ALIAS` and `LLAMACPP_EMBEDDING_ALIAS`. The servers do not receive these names.
 
 ## Licenses
 

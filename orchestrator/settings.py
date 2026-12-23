@@ -6,6 +6,7 @@ import re
 from dataclasses import dataclass
 from urllib.parse import urlparse
 
+from .chunking.strategies import registered_strategies
 from .models import (
     MAX_SELECTED_URLS,
     MAX_SITE_DISCOVERED_URLS,
@@ -128,7 +129,15 @@ class Settings:
     log_level: str
     searxng_url: str
     crawl4ai_url: str
-    chunker_url: str
+    chunker_default_strategy_version: str
+    chunker_max_segments_dp: int
+    reward_cache_max_size: int
+    embedding_endpoint: str
+    embedding_model: str
+    embedding_api_key: str | None
+    embedding_batch_size: int
+    embedding_concurrency: int
+    embedding_timeout_s: float
     reranker_endpoint: str
     reranker_model: str
     reranker_path: str
@@ -151,7 +160,6 @@ class Settings:
     crawler_robots_user_agent: str
     searxng_api_key: str | None
     crawl4ai_api_key: str | None
-    chunker_api_key: str | None
     reranker_api_key: str | None
     markdown_extractor_favor_recall: bool
     markdown_extractor_include_comments: bool
@@ -306,6 +314,24 @@ class Settings:
                 "MAX_SITEMAP_DOCUMENTS must not exceed MAX_INTERNAL_FANOUT"
             )
 
+    def _validate_chunking(self) -> None:
+        strategies = registered_strategies()
+        if self.chunker_default_strategy_version not in strategies:
+            raise RuntimeError(
+                "CHUNKER_DEFAULT_STRATEGY_VERSION must be one of "
+                f"{sorted(strategies)}, got {self.chunker_default_strategy_version!r}"
+            )
+        if self.chunker_max_segments_dp < 1:
+            raise RuntimeError("CHUNKER_MAX_SEGMENTS_DP must be >= 1")
+        if self.reward_cache_max_size < 1:
+            raise RuntimeError("REWARD_CACHE_MAX_SIZE must be >= 1")
+        if self.embedding_batch_size < 1:
+            raise RuntimeError("EMBEDDING_BATCH_SIZE must be >= 1")
+        if self.embedding_concurrency < 1:
+            raise RuntimeError("EMBEDDING_CONCURRENCY must be >= 1")
+        if not math.isfinite(self.embedding_timeout_s) or self.embedding_timeout_s <= 0:
+            raise RuntimeError("EMBEDDING_TIMEOUT_S must be a finite number > 0")
+
     def _validate_discovery(self) -> None:
         if (
             not math.isfinite(self.discovery_engine_pause_s)
@@ -328,6 +354,7 @@ class Settings:
     def __post_init__(self) -> None:
         self._validate_crawler_identity()
         self._validate_service_limits()
+        self._validate_chunking()
         self._validate_resource_policy()
         self._validate_site_limits()
         self._validate_discovery()
@@ -360,7 +387,15 @@ def load_settings() -> Settings:
         log_level=_required("LOG_LEVEL").upper(),
         searxng_url=_required("SEARXNG_URL"),
         crawl4ai_url=_required("CRAWL4AI_URL"),
-        chunker_url=_required("CHUNKER_URL"),
+        chunker_default_strategy_version=_required("CHUNKER_DEFAULT_STRATEGY_VERSION"),
+        chunker_max_segments_dp=_int_env("CHUNKER_MAX_SEGMENTS_DP"),
+        reward_cache_max_size=_int_env("REWARD_CACHE_MAX_SIZE"),
+        embedding_endpoint=_required("EMBEDDING_ENDPOINT"),
+        embedding_model=_required("EMBEDDING_MODEL"),
+        embedding_api_key=_configured_optional("EMBEDDING_API_KEY"),
+        embedding_batch_size=_int_env("EMBEDDING_BATCH_SIZE"),
+        embedding_concurrency=_int_env("EMBEDDING_CONCURRENCY"),
+        embedding_timeout_s=_float_env("EMBEDDING_TIMEOUT_S"),
         reranker_endpoint=_required("RERANKER_ENDPOINT"),
         reranker_model=_required("RERANKER_MODEL"),
         reranker_path=_required("RERANKER_PATH"),
@@ -383,7 +418,6 @@ def load_settings() -> Settings:
         crawler_robots_user_agent=_required("CRAWLER_ROBOTS_USER_AGENT"),
         searxng_api_key=_configured_optional("SEARXNG_API_KEY"),
         crawl4ai_api_key=_configured_optional("CRAWL4AI_API_KEY"),
-        chunker_api_key=_configured_optional("CHUNKER_API_KEY"),
         reranker_api_key=_configured_optional("RERANKER_API_KEY"),
         markdown_extractor_favor_recall=_bool_env("MARKDOWN_EXTRACTOR_FAVOR_RECALL"),
         markdown_extractor_include_comments=_bool_env("MARKDOWN_EXTRACTOR_INCLUDE_COMMENTS"),

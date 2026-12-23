@@ -8,8 +8,8 @@ This page owns what each quality check of the repository verifies and where it r
 | Check | By hand | In a workflow |
 |---|---|---|
 | [Release guard](#release-guard), with the [lock check](#lock-check), the documentation checker and the [egress check](#egress-check) | Gate 1 | Job `release-guard` of `release-guard`, job `validate` of `publish-images` |
-| Service suites and configurator suite | Gate 1 | Job `test` of `release-guard`, job `validate` of `publish-images` |
-| `python -m compileall` over `orchestrator`, `semantic-chunking-service`, `ssrf-proxy` and `thorondor_cli` | No | Job `test` of `release-guard`, job `validate` of `publish-images` |
+| Orchestrator suite and configurator suite | Gate 1 | Job `test` of `release-guard`, job `validate` of `publish-images` |
+| `python -m compileall` over `orchestrator`, `ssrf-proxy` and `thorondor_cli` | No | Job `test` of `release-guard`, job `validate` of `publish-images` |
 | Compose renders of the bundled-models and llama.cpp stacks | Gate 1 | Job `test` of `release-guard` |
 | Compose render of the production slice | Gate 1 | Job `test` of `release-guard`, job `validate` of `publish-images` |
 | MCP conformance profile | [Agent interface](../agent-interface/README.md) | Job `mcp-conformance` of `release-guard` |
@@ -17,7 +17,7 @@ This page owns what each quality check of the repository verifies and where it r
 | [SonarQube](#sonarqube) | `scripts/sonar.ps1`, which needs the owner's authorization | Job `scan` of `SonarQube` |
 | [Endurance check](../../agents/verify.md#endurance-check) of a running deployment | `scripts/endurance.py`, which needs the owner's authorization | No |
 
-The job `prepare` of `propose-updates` also runs the release guard, the three suites and the three Compose renders, on the versions it proposes ([update proposals](#update-proposals)).
+The job `prepare` of `propose-updates` also runs the release guard, both suites and the three Compose renders, on the versions it proposes ([update proposals](#update-proposals)).
 
 ## Release guard
 
@@ -28,7 +28,7 @@ The guard verifies, in this order:
 1. No Compose file or environment template of the root uses the tag `:latest` or an interpolation with a fallback value, such as `${NAME:-value}`.
 2. `docker-compose.yml` does not build SearXNG and pins Crawl4AI by digest. `.env.example` pins SearXNG by digest.
 3. `docker-compose.production.yml` builds nothing. `.env.production.example` names the first-party images of this project by tag or digest and pins SearXNG and Crawl4AI by digest.
-4. The Dockerfiles of the orchestrator, the chunking service and `ssrf-proxy` have a `USER` instruction.
+4. The Dockerfiles of the orchestrator and `ssrf-proxy` have a `USER` instruction.
 5. The [lock check](#lock-check) passes.
 6. `scripts/docs/check_knowledge_base.py` passes. [Documentation governance](../../DOCUMENTATION_GOVERNANCE.md#enforcement) says what it fails on.
 7. `scripts/deploy.ps1` and `scripts/deploy.sh` compare the health status with `ok`, and the deploy and smoke scripts name neither `/livez` nor `/healthz`.
@@ -52,7 +52,7 @@ Change a rule in both scripts in the same commit.
 
 ## Lock check
 
-`scripts/check_requirement_locks.py` checks `orchestrator/` and `semantic-chunking-service/`:
+`scripts/check_requirement_locks.py` checks `orchestrator/`:
 
 - `requirements.lock` and `requirements-dev.lock` exist and are not empty.
 - Each package that `requirements.txt` names is in `requirements.lock`, and each package that `requirements.txt` or `requirements-dev.txt` names is in `requirements-dev.lock`, at the declared version when one is declared.
@@ -77,10 +77,10 @@ It reads `name` and `name[extra]`, each with an optional `==version` and an opti
 | Job | Installs | Runs |
 |---|---|---|
 | `release-guard` | The `thorondor` package | `scripts/check-release-guard.sh` |
-| `test` | The package with its `dev` extra and both development locks | `compileall`, the three suites, and the Compose renders of the bundled-models, llama.cpp and production stacks |
+| `test` | The package with its `dev` extra and `orchestrator/requirements-dev.lock` | `compileall`, both suites, and the Compose renders of the bundled-models, llama.cpp and production stacks |
 | `mcp-conformance` | The same as `test`, and the runner that `tools/mcp-conformance/package-lock.json` pins | `scripts/run_mcp_conformance.py`; the job uploads the evidence even when the run fails |
 
-The `validate` job of `.github/workflows/publish-images.yml` runs the Bash release guard, `compileall`, the three suites and the production render before any image is built. [Deployment](../deployment/README.md) owns the rest of that workflow.
+The `validate` job of `.github/workflows/publish-images.yml` runs the Bash release guard, `compileall`, both suites and the production render before any image is built. [Deployment](../deployment/README.md) owns the rest of that workflow.
 
 `.github/workflows/sonar.yml` runs on a push to the branch `dev` and by hand. `.github/workflows/propose-updates.yml` has [its own section](#update-proposals).
 
@@ -99,8 +99,8 @@ The `validate` job of `.github/workflows/publish-images.yml` runs the Bash relea
 
 | Part | New version | Changed in |
 |---|---|---|
-| Direct Python packages | The newest set that `uv` resolves for both services and the `thorondor` package together, with today's pins as the lower limit and without pre-releases | `requirements.txt` of both services, `==` and `>=` in `pyproject.toml` |
-| Locks | The same set. A lock with equal versions keeps its text | The four service locks, `uv.lock` |
+| Direct Python packages | The newest set that `uv` resolves for the orchestrator and the `thorondor` package together, with today's pins as the lower limit and without pre-releases | `orchestrator/requirements.txt`, `==` and `>=` in `pyproject.toml` |
+| Locks | The same set. A lock with equal versions keeps its text | `orchestrator/requirements.lock`, `orchestrator/requirements-dev.lock`, `uv.lock` |
 | Python base image | The digest of the tag `3.13-slim` | Every tracked file that names the image by digest, except Markdown, lock files, `docs/`, `plans/` and `.github/workflows/` |
 | SearXNG | The digest of the tag `latest`, whose image label has the dated version. It is the default of new deployments; a running one [updates SearXNG itself](../deployment/upgrades.md#let-searxng-update-itself) | The same |
 | Crawl4AI, Text Embeddings Inference | The highest tag `<major>.<minor>.<patch>` | The same |
@@ -135,10 +135,10 @@ In each case the job summary and the artifact keep the proposal.
 
 The workflow and `scripts/sonar.ps1` do the same analysis:
 
-1. Run `semantic-chunking-service/tests` and `orchestrator/tests` under `coverage` and write `coverage.xml`.
+1. Run `orchestrator/tests` under `coverage` and write `coverage.xml`.
 2. Run the SonarScanner CLI with `sonar-project.properties` and wait for the quality gate. A failed gate fails the run.
 
-- `sonar-project.properties` analyzes `orchestrator`, `semantic-chunking-service/chunking`, `ssrf-proxy` and `scripts`. It leaves `thorondor_cli` out, and `scripts/docs/check_knowledge_base.py`, because that file is a byte-identical copy whose original belongs to another repository. `scripts` does not count for coverage.
+- `sonar-project.properties` analyzes `orchestrator`, `ssrf-proxy` and `scripts`. It leaves `thorondor_cli` out, and `scripts/docs/check_knowledge_base.py`, because that file is a byte-identical copy whose original belongs to another repository. `scripts` does not count for coverage.
 - Both read the server and the token from `SONAR_HOST_URL` and `SONAR_TOKEN` and stop when one is missing. The script reads the process environment first and then the user environment.
 - The workflow downloads the scanner. The script needs `sonar-scanner` on `PATH` or in the folder that `SONAR_SCANNER_HOME` names.
 - `scripts/sonar.ps1 -SkipTests` skips step 1 and sends the `coverage.xml` that is already there.

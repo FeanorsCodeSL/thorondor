@@ -10,8 +10,8 @@ Where each image reference is kept, what `publish-images` publishes and what use
 | SearXNG | `THORONDOR_SEARXNG_IMAGE` in `.env.example` and `.env.production.example`, which every stack reads | Digest |
 | Crawl4AI and Text Embeddings Inference | `docker-compose.yml`, `.env.example`, `.env.production.example` | Digest |
 | llama.cpp | `.env.llamacpp.example` | Tag `server-v<version>` with a digest |
-| Python base image | `orchestrator/Dockerfile`, `semantic-chunking-service/Dockerfile`, `ssrf-proxy/Dockerfile` | Digest |
-| `thorondor-orchestrator`, `thorondor-chunker` and `thorondor-egress-proxy` | `.env.example`, `.env.production.example` | Tag `0.1.0` at `ghcr.io/feanorscodesl` |
+| Python base image | `orchestrator/Dockerfile`, `ssrf-proxy/Dockerfile` | Digest |
+| `thorondor-orchestrator` and `thorondor-egress-proxy` | `.env.example`, `.env.production.example` | Tag `0.1.0` at `ghcr.io/feanorscodesl` |
 
 `thorondor_cli/templates/` holds a copy of each `.env*.example` file. The release guard rejects `:latest` in the Compose files and templates, a copy that differs, a Crawl4AI image without a digest in `docker-compose.yml`, a SearXNG image without a digest in `.env.example`, and a SearXNG or Crawl4AI image without a digest in `.env.production.example`. It does not check the digest of the other references.
 
@@ -21,9 +21,9 @@ The SearXNG digest of the templates is the start of a new deployment. The env fi
 
 `.github/workflows/publish-images.yml` runs on a pushed tag `v*.*.*`, or by hand with the inputs `image_tag` and `create_release`.
 
-1. The job `validate` runs the Bash release guard, compiles the Python sources, runs the three test suites and renders `docker-compose.production.yml`.
-2. The job `images` builds the three first-party images for `linux/amd64` and `linux/arm64`, pushes them to `ghcr.io/feanorscodesl` and stores one artifact `image-digest-<image>` per image, with its digest reference and tags.
-3. The job `release` runs for a tag, or by hand with `create_release`. It joins the three files into `THORONDOR_IMAGE_DIGESTS.md` and attaches it to the GitHub release of the tag, which it creates when it is missing.
+1. The job `validate` runs the Bash release guard, compiles the Python sources, runs the two test suites and renders `docker-compose.production.yml`.
+2. The job `images` builds the two first-party images for `linux/amd64` and `linux/arm64`, pushes them to `ghcr.io/feanorscodesl` and stores one artifact `image-digest-<image>` per image, with its digest reference and tags.
+3. The job `release` runs for a tag, or by hand with `create_release`. It joins the digest files into `THORONDOR_IMAGE_DIGESTS.md` and attaches it to the GitHub release of the tag, which it creates when it is missing.
 
 | Tag of an image | Written when |
 |---|---|

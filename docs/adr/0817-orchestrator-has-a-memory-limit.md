@@ -1,0 +1,5 @@
+# The orchestrator has an explicit memory limit
+
+In-process semantic chunking allocates a `float32` similarity matrix up to `CHUNKER_MAX_SEGMENTS_DP` segments (~381 MiB at 10,000 segments) serialized to at most one active matrix at a time inside the orchestrator container. Every Compose stack therefore sets `mem_limit: "${ORCHESTRATOR_MEM_LIMIT:?}"` on `orchestrator` (and `thorondor` in production), defaulting to `1536m` in `.env.example` so the container holds the peak matrix with over 1 GiB of headroom and fails Compose immediately if the variable is blank. Keeping a separate `CHUNKER_MEM_LIMIT` on a dedicated container or omitting a memory limit on the orchestrator was rejected because chunking runs in-process and unbounded memory risks host instability.
+
+Governs [Deployment](../specification/deployment/README.md), [Compose stacks](../specification/deployment/compose-stacks.md), [Chunking](../specification/chunking/README.md), `docker-compose.yml`, `docker-compose.production.yml`, `thorondor_cli/assets/docker-compose.yml` and `.env.example`.

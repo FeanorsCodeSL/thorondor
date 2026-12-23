@@ -15,7 +15,7 @@ Question → the material that answers it. The documents of this repository come
 | Which search engines does Thorondor use, and how is one added? | [Discovery and engines](search/discovery-and-engines.md#sources) |
 | What does a code in `stats.reason` mean? | [Degraded modes](search/degraded-modes.md#empty-responses) |
 | How are `document_id` and `evidence_id` computed? | [Evidence identity](search/evidence-identity.md) |
-| What does `POST /chunk` accept and return? | [Chunk request and response](chunking/chunk-request-and-response.md) |
+| How does in-process chunking split text and call the embedding server? | [Chunking](chunking/README.md) |
 | When does a change to chunking need a new strategy version, and how are the golden files regenerated? | [Strategy versions and golden files](chunking/strategy-versions-and-golden-files.md) |
 | Which checks decide whether a URL is requested, and where do they run? | [Address policy](url-safety/address-policy.md) |
 | Which services can reach the crawler, and how does it reach target sites? | [Networks](url-safety/networks.md) |

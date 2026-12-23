@@ -1,12 +1,12 @@
 # Health
 [Agent interface](README.md) · [System specification](../README.md)
 
-This page owns the rule for `GET /health` on every Thorondor service: it reports only that its own process answers.
+This page owns the rule for `GET /health` on the orchestrator: it reports only that its own process answers.
 
-- The orchestrator and the chunking service both return `200` with `{"status":"ok"}`.
-- The orchestrator's handler reads no settings and calls no other service. It takes no slot, so it answers while every route is full.
-- `/health` is the only health route. `/livez` and `/healthz` are `404` on the orchestrator.
-- The container health check of each image requests its own `/health` every 30 seconds.
+- The orchestrator returns `200` with `{"status":"ok"}`.
+- The handler reads no settings and calls no other service. It takes no slot, so it answers while every route is full.
+- `/health` is the only health route. `/livez` and `/healthz` are `404`.
+- The container health check of `orchestrator/Dockerfile` requests `/health` every 30 seconds.
 
 ## How a failed dependency shows
 

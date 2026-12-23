@@ -10,7 +10,6 @@ The file is an image-only slice: it contains no `build:` section, publishes no h
 | Service | Image variable | Networks |
 |---|---|---|
 | `thorondor`, the orchestrator | `THORONDOR_ORCHESTRATOR_IMAGE` | `thorondor-internal`, `thorondor-crawl-control`, `app-network` |
-| `thorondor-chunker` | `THORONDOR_CHUNKER_IMAGE` | `thorondor-internal`, `app-network` |
 | `thorondor-egress-proxy` | `THORONDOR_EGRESS_PROXY_IMAGE` | `thorondor-internal`, `thorondor-egress` |
 | `searxng` | `THORONDOR_SEARXNG_IMAGE` | `thorondor-internal`, `thorondor-egress` |
 | `crawl4ai` | `THORONDOR_CRAWL4AI_IMAGE` | `thorondor-crawl-control`, `thorondor-crawl-egress` |
@@ -22,7 +21,7 @@ The file is an image-only slice: it contains no `build:` section, publishes no h
 1. Create the network that `THORONDOR_APP_NETWORK` names, or start the stack that owns it.
 2. Copy `.env.example` to `.env` and `.env.production.example` to `.env.production`. Set `SEARXNG_SECRET` and `CRAWL4AI_API_KEY` in `.env`, because no script generates them here.
 3. Copy the folder `searxng/` to the host and set `THORONDOR_SEARXNG_CONFIG_DIR` to the copy. It is mounted read-only.
-4. Set the three first-party images to digest references ([images and releases](images-and-releases.md)). When the host cannot pull from Docker Hub, copy the pinned SearXNG and Crawl4AI images to your own registry and set `THORONDOR_SEARXNG_IMAGE` and `THORONDOR_CRAWL4AI_IMAGE` to the copies.
+4. Set the two first-party images to digest references ([images and releases](images-and-releases.md)). When the host cannot pull from Docker Hub, copy the pinned SearXNG and Crawl4AI images to your own registry and set `THORONDOR_SEARXNG_IMAGE` and `THORONDOR_CRAWL4AI_IMAGE` to the copies.
 5. Attach an embedding server and a reranker to the network, under the names in `EMBEDDING_ENDPOINT` and `RERANKER_ENDPOINT`. Their [contracts](model-servers.md#endpoint-contracts) are the same as in every stack.
 6. Start the slice:
 
@@ -34,7 +33,7 @@ A caller on the same network reaches the orchestrator at `http://thorondor:8080`
 
 ## Limits
 
-- Every container on the shared network can call the orchestrator and the chunking service, and neither checks who calls. Attach only containers that you trust.
+- Every container on the shared network can call the orchestrator, which does not check who calls. Attach only containers that you trust.
 - The orchestrator is not on `thorondor-egress`. A model endpoint must be reachable through the shared network.
 - `.env.production` is loaded last. It repeats keys of `.env`, `CRAWLER_USER_AGENT` among them, and its value wins ([the full list](configuration.md#production-template)).
 - `ORCHESTRATOR_HOST`, `ORCHESTRATOR_PORT`, `THORONDOR_TEI_IMAGE`, `EMBEDDING_MODEL_REVISION` and `RERANKER_MODEL_REVISION` have no effect in this file.

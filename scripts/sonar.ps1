@@ -73,8 +73,8 @@ if (-not $SkipTests) {
     }
 
     & $python -m coverage run `
-        --source=orchestrator,semantic-chunking-service/chunking,ssrf-proxy `
-        -m pytest semantic-chunking-service\tests orchestrator\tests -v -p no:cacheprovider
+        --source=orchestrator,ssrf-proxy `
+        -m pytest orchestrator\tests -v -p no:cacheprovider
     if ($LASTEXITCODE -ne 0) {
         exit $LASTEXITCODE
     }

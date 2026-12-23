@@ -51,7 +51,6 @@ fi
 
 first_party_images=(
   'THORONDOR_ORCHESTRATOR_IMAGE=ghcr.io/feanorscodesl/thorondor-orchestrator'
-  'THORONDOR_CHUNKER_IMAGE=ghcr.io/feanorscodesl/thorondor-chunker'
   'THORONDOR_EGRESS_PROXY_IMAGE=ghcr.io/feanorscodesl/thorondor-egress-proxy'
 )
 
@@ -71,7 +70,7 @@ for image_var in THORONDOR_SEARXNG_IMAGE THORONDOR_CRAWL4AI_IMAGE; do
   fi
 done
 
-for dockerfile in orchestrator/Dockerfile semantic-chunking-service/Dockerfile ssrf-proxy/Dockerfile; do
+for dockerfile in orchestrator/Dockerfile ssrf-proxy/Dockerfile; do
   if ! grep -Eq '^USER[[:space:]]+' "$dockerfile"; then
     echo "$dockerfile: first-party images must run as a non-root user." >&2
     exit 1

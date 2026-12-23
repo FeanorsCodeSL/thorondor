@@ -22,8 +22,6 @@ jobs:
           cache-dependency-path: |
             orchestrator/requirements*.txt
             orchestrator/requirements*.lock
-            semantic-chunking-service/requirements*.txt
-            semantic-chunking-service/requirements*.lock
 
       - name: Validate SonarQube environment
         shell: bash
@@ -40,15 +38,13 @@ jobs:
       - name: Install Python dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install \
-            -r orchestrator/requirements-dev.lock \
-            -r semantic-chunking-service/requirements-dev.lock
+          python -m pip install -r orchestrator/requirements-dev.lock
 
       - name: Run tests with coverage
         run: |
           python -m coverage run \
-            --source=orchestrator,semantic-chunking-service/chunking,ssrf-proxy \
-            -m pytest semantic-chunking-service/tests orchestrator/tests -v -p no:cacheprovider
+            --source=orchestrator,ssrf-proxy \
+            -m pytest orchestrator/tests -v -p no:cacheprovider
           python -m coverage xml -o coverage.xml
           rm -rf .pytest_cache .scannerwork
 

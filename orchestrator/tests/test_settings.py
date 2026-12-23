@@ -1,11 +1,14 @@
 import re
 from ipaddress import ip_address
 from pathlib import Path
+from string import Template
 
 import anyio
 import httpx
 import pytest
+import yaml
 
+from orchestrator.chunking.service import InProcessSemanticChunker
 from orchestrator.outcome_codes import FetchOutcomeCode
 from orchestrator.pipeline_seams import build_deps_from_settings
 from orchestrator.resource_policy import ResourcePolicy
@@ -49,7 +52,15 @@ REQUIRED = [
     "LOG_LEVEL",
     "SEARXNG_URL",
     "CRAWL4AI_URL",
-    "CHUNKER_URL",
+    "CHUNKER_DEFAULT_STRATEGY_VERSION",
+    "CHUNKER_MAX_SEGMENTS_DP",
+    "REWARD_CACHE_MAX_SIZE",
+    "EMBEDDING_ENDPOINT",
+    "EMBEDDING_MODEL",
+    "EMBEDDING_API_KEY",
+    "EMBEDDING_BATCH_SIZE",
+    "EMBEDDING_CONCURRENCY",
+    "EMBEDDING_TIMEOUT_S",
     "RERANKER_ENDPOINT",
     "RERANKER_MODEL",
     "RERANKER_PATH",
@@ -73,7 +84,6 @@ REQUIRED = [
     "CRAWLER_ROBOTS_USER_AGENT",
     "SEARXNG_API_KEY",
     "CRAWL4AI_API_KEY",
-    "CHUNKER_API_KEY",
     "RERANKER_API_KEY",
     "MARKDOWN_EXTRACTOR_FAVOR_RECALL",
     "MARKDOWN_EXTRACTOR_INCLUDE_COMMENTS",
@@ -133,7 +143,15 @@ def set_required_env(monkeypatch):
         "LOG_LEVEL": "INFO",
         "SEARXNG_URL": "http://searxng:8080",
         "CRAWL4AI_URL": "http://crawl4ai:11235",
-        "CHUNKER_URL": "http://chunker:8000",
+        "CHUNKER_DEFAULT_STRATEGY_VERSION": "cluster-semantic@2",
+        "CHUNKER_MAX_SEGMENTS_DP": "10000",
+        "REWARD_CACHE_MAX_SIZE": "100000",
+        "EMBEDDING_ENDPOINT": "http://embedding:80",
+        "EMBEDDING_MODEL": "bge-m3",
+        "EMBEDDING_API_KEY": "",
+        "EMBEDDING_BATCH_SIZE": "64",
+        "EMBEDDING_CONCURRENCY": "16",
+        "EMBEDDING_TIMEOUT_S": "30",
         "RERANKER_ENDPOINT": "http://reranker:80",
         "RERANKER_MODEL": "rerank",
         "RERANKER_PATH": "/rerank",
@@ -157,7 +175,6 @@ def set_required_env(monkeypatch):
         "CRAWLER_ROBOTS_USER_AGENT": "ThorondorBot",
         "SEARXNG_API_KEY": "",
         "CRAWL4AI_API_KEY": "",
-        "CHUNKER_API_KEY": "",
         "RERANKER_API_KEY": "",
         "MARKDOWN_EXTRACTOR_FAVOR_RECALL": "true",
         "MARKDOWN_EXTRACTOR_INCLUDE_COMMENTS": "false",
@@ -392,6 +409,10 @@ def test_shipped_environment_keeps_the_time_limits_that_the_relay_assumes(
         "ALLOWLIST_ONLY",
         "MCP_ALLOWED_HOSTS",
         "MCP_ALLOWED_ORIGINS",
+        "CHUNKER_DEFAULT_STRATEGY_VERSION",
+        "EMBEDDING_ENDPOINT",
+        "EMBEDDING_MODEL",
+        "EMBEDDING_TIMEOUT_S",
     ],
 )
 def test_blank_required_var_raises(monkeypatch, name):
@@ -443,7 +464,7 @@ def test_optional_vars_must_exist_but_can_be_blank(monkeypatch):
     assert settings.domain_blocklist == set()
     assert settings.searxng_api_key is None
     assert settings.crawl4ai_api_key is None
-    assert settings.chunker_api_key is None
+    assert settings.embedding_api_key is None
     assert settings.reranker_api_key is None
 
 
@@ -546,11 +567,102 @@ def test_compose_manifests_use_thorondor_state_volume(path):
     assert "thorondor-page-cache" not in manifest
 
 
+@pytest.mark.parametrize("path", COMPOSE_MANIFESTS)
+def test_compose_manifests_inline_chunker_settings_and_limit_orchestrator_memory(path):
+    manifest = Path(path).read_text(encoding="utf-8")
+    compose = yaml.safe_load(manifest)
+    services = compose["services"]
+
+    assert "chunker" not in services
+    assert "thorondor-chunker" not in services
+
+    service_name = "thorondor" if "thorondor" in services else "orchestrator"
+    service = services[service_name]
+    assert service["mem_limit"] == "${ORCHESTRATOR_MEM_LIMIT:?}"
+    assert _template_values().get("ORCHESTRATOR_MEM_LIMIT") == "1536m"
+
+    environment = service["environment"]
+    assert "CHUNKER_URL" not in environment
+    assert "CHUNKER_API_KEY" not in environment
+    for name in (
+        "CHUNKER_DEFAULT_STRATEGY_VERSION",
+        "CHUNKER_MAX_SEGMENTS_DP",
+        "REWARD_CACHE_MAX_SIZE",
+        "EMBEDDING_ENDPOINT",
+        "EMBEDDING_MODEL",
+        "EMBEDDING_BATCH_SIZE",
+        "EMBEDDING_CONCURRENCY",
+        "EMBEDDING_TIMEOUT_S",
+    ):
+        assert environment[name] == f"${{{name}}}"
+    assert environment["EMBEDDING_API_KEY"] == "${EMBEDDING_API_KEY?}"
+
+
+@pytest.mark.parametrize(
+    ("compose_file", "service", "env_files", "expected_concurrency"),
+    [
+        ("docker-compose.yml", "orchestrator", [".env.example"], 16),
+        ("docker-compose.yml", "orchestrator", [".env.example", ".env.llamacpp.example"], 1),
+        (
+            "docker-compose.production.yml",
+            "thorondor",
+            [".env.example", ".env.production.example"],
+            16,
+        ),
+        (
+            "thorondor_cli/assets/docker-compose.yml",
+            "orchestrator",
+            ["thorondor_cli/templates/env.example"],
+            16,
+        ),
+        (
+            "thorondor_cli/assets/docker-compose.yml",
+            "orchestrator",
+            ["thorondor_cli/templates/env.example", "thorondor_cli/templates/env.llamacpp.example"],
+            1,
+        ),
+    ],
+    ids=["base", "llamacpp", "production", "packaged", "packaged-llamacpp"],
+)
+def test_shipped_stack_starts_orchestrator_with_embedding_limits_and_v2_strategy(
+    monkeypatch, compose_file, service, env_files, expected_concurrency
+):
+    lines = [
+        line
+        for name in env_files
+        for line in Path(name).read_text(encoding="utf-8").splitlines()
+    ]
+    values = dict(line.split("=", 1) for line in lines if line and not line.startswith("#"))
+    compose = yaml.safe_load(Path(compose_file).read_text(encoding="utf-8"))
+    environment = compose["services"][service]["environment"]
+    rendered = {
+        name: Template(value.replace("?}", "}")).substitute(values)
+        for name, value in environment.items()
+    }
+    for name, value in rendered.items():
+        monkeypatch.setenv(name, value)
+
+    settings = load_settings()
+
+    assert settings.chunker_default_strategy_version == "cluster-semantic@2"
+    assert settings.embedding_concurrency == expected_concurrency
+    assert settings.embedding_timeout_s == 30.0
+    assert settings.embedding_timeout_s < settings.chunk_timeout_s
+
+
 @pytest.mark.parametrize(
     ("name", "value", "match"),
     [
         ("CRAWL_PAGE_TIMEOUT_S", "0", "(?i)crawl_page_timeout_s"),
         ("CRAWL_TIMEOUT_S", "1", "CRAWL_TIMEOUT_S"),
+        ("CHUNKER_DEFAULT_STRATEGY_VERSION", "cluster-semantic@1", "CHUNKER_DEFAULT_STRATEGY_VERSION"),
+        ("CHUNKER_DEFAULT_STRATEGY_VERSION", "unknown@9", "CHUNKER_DEFAULT_STRATEGY_VERSION"),
+        ("CHUNKER_MAX_SEGMENTS_DP", "0", "CHUNKER_MAX_SEGMENTS_DP"),
+        ("REWARD_CACHE_MAX_SIZE", "0", "REWARD_CACHE_MAX_SIZE"),
+        ("EMBEDDING_BATCH_SIZE", "0", "EMBEDDING_BATCH_SIZE"),
+        ("EMBEDDING_CONCURRENCY", "0", "EMBEDDING_CONCURRENCY"),
+        ("EMBEDDING_TIMEOUT_S", "0", "EMBEDDING_TIMEOUT_S"),
+        ("EMBEDDING_TIMEOUT_S", "-1", "EMBEDDING_TIMEOUT_S"),
         ("RERANKER_STAGE_TIMEOUT_S", "0", "RERANKER_STAGE_TIMEOUT_S"),
         ("RERANKER_STAGE_TIMEOUT_S", "-1", "RERANKER_STAGE_TIMEOUT_S"),
         ("RERANKER_STAGE_TIMEOUT_S", "29", "RERANKER_STAGE_TIMEOUT_S must be >= RERANKER_TIMEOUT_S"),
@@ -592,6 +704,7 @@ def test_invalid_resource_policy_rejected(monkeypatch, name, value, match):
 @pytest.mark.parametrize(
     "name",
     [
+        "EMBEDDING_TIMEOUT_S",
         "RERANKER_STAGE_TIMEOUT_S",
         "RELEVANCE_SCORE_FLOOR",
         "SEARCH_ROUTE_DEADLINE_S",
@@ -619,7 +732,7 @@ def test_non_finite_float_settings_are_rejected(monkeypatch, name, value):
         load_settings()
 
 
-def test_build_deps_wires_reranker_stage_timeout_into_policy_and_client(monkeypatch):
+def test_build_deps_wires_reranker_stage_timeout_and_in_process_chunker(monkeypatch):
     set_required_env(monkeypatch)
     monkeypatch.setenv("RERANKER_TIMEOUT_S", "20")
     monkeypatch.setenv("RERANKER_STAGE_TIMEOUT_S", "55.5")
@@ -632,6 +745,7 @@ def test_build_deps_wires_reranker_stage_timeout_into_policy_and_client(monkeypa
         assert deps.reranker.timeout_s == 20
         assert deps.reranker.stage_timeout_s == 55.5
         assert deps.reranker.enforces_stage_deadline is True
+        assert isinstance(deps.chunker, InProcessSemanticChunker)
     finally:
         anyio.run(deps.aclose)
 
@@ -651,53 +765,6 @@ def test_invalid_crawler_identity_rejected(monkeypatch, name, value, match):
 
     with pytest.raises(RuntimeError, match=match):
         load_settings()
-
-
-@pytest.mark.parametrize(
-    "name",
-    [
-        "RERANKER_STAGE_TIMEOUT_S",
-        "RELEVANCE_SCORE_FLOOR",
-        "SEARCH_ROUTE_DEADLINE_S",
-        "FETCH_ROUTE_DEADLINE_S",
-        "MAP_ROUTE_DEADLINE_S",
-        "SITE_CRAWL_ROUTE_DEADLINE_S",
-        "DISCOVERY_TIMEOUT_S",
-        "DISCOVERY_ENGINE_PAUSE_S",
-        "DISCOVERY_REST_S",
-        "CHUNK_TIMEOUT_S",
-        "ADMISSION_WAIT_S",
-        "SITE_DEFAULT_DELAY_S",
-        "SITE_MAX_JITTER_S",
-    ],
-)
-@pytest.mark.parametrize("value", ["NaN", "inf", "-inf"])
-def test_non_finite_float_settings_are_rejected(monkeypatch, name, value):
-    set_required_env(monkeypatch)
-    monkeypatch.setenv(
-        name,
-        f"3600,{value},86400" if name == "DISCOVERY_REST_S" else value,
-    )
-
-    with pytest.raises(RuntimeError, match=name):
-        load_settings()
-
-
-def test_build_deps_wires_reranker_stage_timeout_into_policy_and_client(monkeypatch):
-    set_required_env(monkeypatch)
-    monkeypatch.setenv("RERANKER_TIMEOUT_S", "20")
-    monkeypatch.setenv("RERANKER_STAGE_TIMEOUT_S", "55.5")
-
-    settings = load_settings()
-    deps = build_deps_from_settings(settings)
-
-    try:
-        assert deps.resource_policy.rerank_stage_deadline_s == 55.5
-        assert deps.reranker.timeout_s == 20
-        assert deps.reranker.stage_timeout_s == 55.5
-        assert deps.reranker.enforces_stage_deadline is True
-    finally:
-        anyio.run(deps.aclose)
 
 
 def _template_values() -> dict[str, str]:

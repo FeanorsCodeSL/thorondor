@@ -218,7 +218,7 @@ def test_stdio_server_starts_no_pipeline_in_a_container_environment(tmp_path):
                 {
                     "SEARXNG_URL": dependency.url,
                     "CRAWL4AI_URL": dependency.url,
-                    "CHUNKER_URL": dependency.url,
+                    "EMBEDDING_ENDPOINT": dependency.url,
                     "RERANKER_ENDPOINT": dependency.url,
                     "DISCOVERY_STATE_PATH": str(tmp_path / "discovery-state.sqlite3"),
                 }

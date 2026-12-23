@@ -5,8 +5,11 @@ from importlib import import_module
 from importlib.metadata import version
 
 from .assembly import ResultAssemblerImpl
+from .chunking.cluster_semantic import ClusterSemanticChunker
+from .chunking.embedding_client import EmbeddingClient
+from .chunking.service import InProcessSemanticChunker
+from .chunking.strategies import resolve_strategy
 from .clients.browser_discovery import BrowserDiscovery
-from .clients.chunker_client import ChunkerClient
 from .clients.crawl4ai_client import Crawl4aiExtractor
 from .clients.reranker_client import RerankerClient
 from .clients.searxng_client import SearxngDiscovery
@@ -133,12 +136,31 @@ def _markdown_cleaner(settings: Settings) -> MarkdownCleanerImpl:
     )
 
 
-def _chunker(settings: Settings) -> ChunkerClient:
-    return ChunkerClient(
-        settings.chunker_url,
-        api_key=settings.chunker_api_key,
+def _chunker(settings: Settings) -> InProcessSemanticChunker:
+    params = resolve_strategy(settings.chunker_default_strategy_version)
+    embedder = EmbeddingClient(
+        endpoint=settings.embedding_endpoint,
+        model=settings.embedding_model,
+        batch_size=settings.embedding_batch_size,
+        timeout_s=settings.embedding_timeout_s,
+        concurrency=settings.embedding_concurrency,
+        api_key=settings.embedding_api_key,
+    )
+    chunker = ClusterSemanticChunker(
+        embedder=embedder,
+        max_chunk_size=params.max_chunk_tokens,
+        min_chunk_size=params.min_chunk_tokens,
+        initial_segment_size=params.initial_segment_tokens,
+        length_function=params.length_function,
+        separators=params.separators,
+        max_segments_dp=settings.chunker_max_segments_dp,
+        reward_cache_max_size=settings.reward_cache_max_size,
+    )
+    return InProcessSemanticChunker(
+        chunker=chunker,
         concurrency=settings.chunk_concurrency,
         timeout_s=settings.chunk_timeout_s,
+        embedder=embedder,
     )
 
 

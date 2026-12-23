@@ -22,7 +22,7 @@ WORKFLOW = ".github/workflows/propose-updates.yml"
 OLD, NEW, PRERELEASE = "1.0.0", "1.1.0", "1.2.0rc1"
 LOCKS = tuple(
     f"{service}/{name}"
-    for service in ("orchestrator", "semantic-chunking-service")
+    for service in ("orchestrator",)
     for name in ("requirements.lock", "requirements-dev.lock")
 )
 COPIED = (
@@ -409,7 +409,7 @@ def test_every_copy_of_a_digest_changes_together(repository: Path):
     assert {tag for tag, _ in references(repository, "ghcr.io/ggml-org/llama.cpp")} == {
         ":server-v3.1.0"
     }
-    assert {tag for tag, _ in references(repository, "python")} == {"", ":3.13-slim"}
+    assert {tag for tag, _ in references(repository, "python")} == {""}
     assert (repository / ".env").read_bytes() == private
 
 
@@ -442,7 +442,7 @@ def test_direct_pins_and_locks_rise_together(repository: Path):
 
     assert code == 0
     assert validate(repository) == []
-    for service in ("orchestrator", "semantic-chunking-service"):
+    for service in ("orchestrator",):
         direct = pins((repository / service / "requirements.txt").read_text(encoding="utf-8"))
         assert direct and set(direct.values()) == {NEW}
     for name in LOCKS:
@@ -463,10 +463,10 @@ def test_direct_pins_and_locks_rise_together(repository: Path):
     } == {NEW}
 
 
-def test_packages_of_both_services_stay_at_one_version(repository: Path):
+def test_packages_of_service_and_project_stay_at_one_version(repository: Path):
     upstreams = Upstreams()
     rewrite(
-        repository / "semantic-chunking-service/requirements.txt",
+        repository / "orchestrator/requirements.txt",
         lambda text: text.replace(f"httpx=={OLD}", "httpx==1.0.5"),
     )
     upstreams.packages["httpx"] = [OLD, "1.0.5", "1.0.9"]
@@ -477,6 +477,8 @@ def test_packages_of_both_services_stay_at_one_version(repository: Path):
     assert {pins((repository / name).read_text(encoding="utf-8"))["httpx"] for name in LOCKS} == {
         "1.0.9"
     }
+    project = tomllib.loads((repository / "pyproject.toml").read_text(encoding="utf-8"))
+    assert "httpx==1.0.9" in project["project"]["dependencies"]
 
 
 def test_the_proposal_lists_the_changes_and_what_to_confirm(repository: Path):

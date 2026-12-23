@@ -89,7 +89,7 @@ The text of a page after menus and other repeated parts are removed; passages qu
 _Avoid_: raw Markdown (the text before cleaning), page content
 
 **Verbatim**:
-Said of a passage that equals, character by character, the slice of cleaned Markdown its offsets name, and of a chunk that equals the same kind of slice of the text sent to the chunking service.
+Said of a passage or chunk that equals, character by character, the slice of cleaned Markdown its offsets name.
 _Avoid_: exact match (a search method), quoted, approximate (offsets that only point near the text)
 
 **Evidence span**:
@@ -183,11 +183,11 @@ A small piece of a text, at most 50 tokens by default, that the chunker cuts fir
 _Avoid_: chunk (the finished passage), sentence (a segment can hold several or a part of one)
 
 **Chunk**:
-A run of adjacent segments of one text that the chunking service returns as one passage, with its size and its offsets.
+A run of adjacent segments of one text that in-process chunking produces as one passage candidate, with its token count and its offsets.
 _Avoid_: segment (the smaller piece a chunk is made of), block
 
 **Token**:
-In every chunk size, count and token budget, one word between whitespace. It is not a token of a model.
+In every chunk size, count and token budget, one Unicode non-whitespace word or one CJK, Kana or Hangul character as counted by `orchestrator/text_tokens.py`. It is not a token of a model.
 _Avoid_: model token (the unit of a model's tokenizer), character
 
 **Semantic reward**:
@@ -195,7 +195,7 @@ The sum of the similarities of every pair of segments inside a chunk. The chunke
 _Avoid_: score (the relevance that the reranker gives to a passage)
 
 **Strategy version**:
-A named, fixed set of chunk sizes, such as `cluster-semantic@1`, that a caller can store to tell whether two chunkings are comparable.
+A named, fixed set of chunk sizes, separators and token counter, such as `cluster-semantic@2`, that tells whether two chunkings are comparable.
 _Avoid_: chunk strategy (the path that made a chunk), model version
 
 **Chunk strategy**:
@@ -369,7 +369,7 @@ The address of a model server that a person runs outside the stack. The dashboar
 _Avoid_: custom endpoint, external provider (a hosted service)
 
 **Host overlay**:
-The generated Compose file that lets the chunker reach an embedding server outside the stack.
+The generated Compose file that maps `host.docker.internal` to the host for the orchestrator when a person's own embedding or reranker endpoint runs on the local host.
 _Avoid_: override file, production slice (the image-only Compose file)
 
 **Host rewrite**:
@@ -403,7 +403,7 @@ _Avoid_: transport (the protocol term), mode
 ### Deployment
 
 **Base stack**:
-The Compose services that `docker-compose.yml` starts without a profile: the orchestrator, the chunking service, the egress proxy, SearXNG and Crawl4AI.
+The Compose services that `docker-compose.yml` starts without a profile: the orchestrator, the egress proxy, SearXNG and Crawl4AI.
 _Avoid_: core stack, default stack (for the services without model servers)
 
 **Model server**:
@@ -427,8 +427,8 @@ The existing Docker network that the production slice joins and that `THORONDOR_
 _Avoid_: app network (outside the Compose file), internal network (for a network that Compose creates)
 
 **First-party image**:
-The image of the orchestrator, the chunking service or the egress proxy, built from this repository.
-_Avoid_: Thorondor image (without saying which of the three)
+The image of the orchestrator or the egress proxy, built from this repository.
+_Avoid_: Thorondor image (without saying which of the two)
 
 **Digest reference**:
 An image name followed by `@sha256:` and a hash. It names one build for good, while a tag can move to another build.

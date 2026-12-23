@@ -10,7 +10,7 @@ What Thorondor does, one capability per folder. A capability's `README.md` says 
 2. The orchestrator [discovers URLs](search/discovery-and-engines.md) for the query through SearXNG and, when that brings too few, in a [real browser](search/browser-backup.md) ([Search](search/README.md)).
 3. It drops every URL whose address is blocked ([Address policy](url-safety/address-policy.md)).
 4. It selects the URLs to read ([URL selection](search/url-selection.md)) and has Crawl4AI fetch the pages ([Page fetch](page-fetch/README.md)).
-5. The chunking service splits the cleaned Markdown into chunks ([Chunking](chunking/README.md)).
+5. The in-process semantic chunker splits the cleaned Markdown into chunks ([Chunking](chunking/README.md)).
 6. The orchestrator [reranks the chunks](search/passage-selection-and-reranking.md) against the query and returns [passages with their citations](search/response-assembly.md).
 
 ### An agent reads pages it knows
@@ -42,7 +42,7 @@ A request that cannot run gets a [closed error code](agent-interface/errors-and-
 | [Search](search/README.md) | Turning a query into ranked, cited passages from the live web |
 | [Page fetch](page-fetch/README.md) | Reading known URLs live: typed outcomes, capabilities, content limits and machine-readable site addresses |
 | [Site crawl](site-crawl/README.md) | Mapping and crawling one site within limits, robots policy included |
-| [Chunking](chunking/README.md) | The standalone service that splits text into semantic chunks |
+| [Chunking](chunking/README.md) | In-process semantic chunking inside the orchestrator: segmentation, DP grouping, fallbacks and embedding requests |
 | [URL safety](url-safety/README.md) | Which addresses may be contacted, how a URL is identified, and the isolated egress of the crawler |
 | [Agent interface](agent-interface/README.md) | The REST and MCP contracts, error shapes, request limits, health, logging and MCP conformance |
 | [Configurator](configurator/README.md) | The `thorondor` command and dashboard a person uses to configure, deploy and connect the stack |

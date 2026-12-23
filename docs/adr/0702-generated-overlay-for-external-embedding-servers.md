@@ -1,5 +1,0 @@
-# A generated overlay gives the chunker egress only for an external embedding server
-
-The base Compose file attaches the chunker only to the `internal` network, and the chunker is the service that calls the embedding server. When that server is outside the stack, the command generates `docker-compose.host-endpoints.yml`, which attaches the chunker to `egress` too. For an address rewritten from `localhost` it also maps `host.docker.internal` to the host for the chunker and the orchestrator, because Docker Engine on Linux does not define that name. Letting the chunker open connections to external hosts is a deliberate change of its position in the network, so it happens only for such an endpoint, is visible in the dashboard, and leaves the base Compose files unchanged. The modes that run the embedding server inside the stack use no overlay.
-
-Governs [Configurator](../specification/configurator/README.md), [Endpoints and host overlay](../specification/configurator/endpoints-and-host-overlay.md) and `thorondor_cli/state.py`.

@@ -1,7 +1,7 @@
 # Evidence identity
 [Search](README.md) · [System specification](../README.md)
 
-How a passage identifies the exact text it quotes, and which parts of the system make that exact. Read this page before you change text between cleaning and the response, an ID, or the offsets of the chunking service.
+How a passage identifies the exact text it quotes, and which parts of the system make that exact. Read this page before you change text between cleaning and the response, an ID, or the offsets produced by chunking.
 
 ## Rule
 
@@ -18,9 +18,9 @@ A **verbatim** passage is a slice of the cleaned Markdown of one page: `cleaned_
 
 ## Flow
 
-1. [Cleaning](cleaning-and-deduplication.md) fixes the Markdown of the page. `ChunkerClient._chunk_page` in `orchestrator/clients/chunker_client.py` computes `document_id` and the digest from it.
-2. The client sends the text, [cut](cleaning-and-deduplication.md#flow) when it is too long for the service, with `source_type` `ORCHESTRATOR_MARKDOWN`. For this type the chunking service does not pre-clean the text and returns slices with `start_index`, `end_index` and `verbatim` `true`. When its own offset check fails, it returns `verbatim` `false`. [Chunking](../chunking/README.md) owns that side.
-3. `_exact_span` in the client trusts no offset without a check: `verbatim` must be `true`, the offsets must be integers inside the text, and the slice must equal the chunk's text.
+1. [Cleaning](cleaning-and-deduplication.md) fixes the Markdown of the page. `InProcessSemanticChunker._chunk_page` in `orchestrator/chunking/service.py` computes `document_id` and the digest from the full cleaned Markdown.
+2. `InProcessSemanticChunker` passes the text, [shortened](cleaning-and-deduplication.md#flow) when it exceeds 200,000 characters, to `ClusterSemanticChunker.split_text_with_metadata(..., preserve_offsets=True)`. The chunker returns exact slices with `start_index`, `end_index` and `verbatim` `true`, or marks chunks `verbatim` `false` if its own contiguity check fails ([Chunking](../chunking/README.md)).
+3. `_exact_span` in `orchestrator/chunking/service.py` trusts no offset without a check: `verbatim` must be `true`, the offsets must be integers inside `page.markdown`, and `page.markdown[start_index:end_index]` must equal the chunk's text.
 4. A chunk that passes gets its `evidence_id` and the nearest heading above it as `section_heading`. Headings inside fenced code do not count, and a heading is cut at 512 bytes.
 5. A chunk that fails keeps its text and `document_id`, has `verbatim` `false`, and has no offsets and no `evidence_id`.
 6. When [response assembly](response-assembly.md) shortens a verbatim passage, it recomputes `end_index` and `evidence_id` for the shorter slice.

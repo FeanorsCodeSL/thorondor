@@ -42,7 +42,6 @@ The packaged `docker-compose.yml` has no `build:` block: every service takes its
 | Variable | Image |
 |---|---|
 | `THORONDOR_ORCHESTRATOR_IMAGE` | `ghcr.io/feanorscodesl/thorondor-orchestrator:0.1.0` |
-| `THORONDOR_CHUNKER_IMAGE` | `ghcr.io/feanorscodesl/thorondor-chunker:0.1.0` |
 | `THORONDOR_EGRESS_PROXY_IMAGE` | `ghcr.io/feanorscodesl/thorondor-egress-proxy:0.1.0` |
 | `THORONDOR_SEARXNG_IMAGE`, `THORONDOR_CRAWL4AI_IMAGE`, `THORONDOR_TEI_IMAGE` | Upstream images, each pinned by digest |
 

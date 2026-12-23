@@ -1,21 +1,20 @@
 import asyncio
-import json
 
 import anyio
 from fastapi.testclient import TestClient
-import httpx
 import pytest
 
 import orchestrator.app as appmod
 from orchestrator import fakes
-from orchestrator.clients.chunker_client import ChunkerClient
+from orchestrator.chunking.base import ChunkResult
+from orchestrator.chunking.service import MAX_CHUNK_TEXT_CHARS, InProcessSemanticChunker
 from orchestrator.models import SearchRequest
 from orchestrator.pipeline import SearchDependencyUnavailable, run_search
 from orchestrator.tests.virtual_time import run_in_virtual_time
+from orchestrator.text_tokens import count_tokens
 from orchestrator.types import DiscoveryOutcome, DiscoveryResult, Page
 from orchestrator.url_identity import build_document_identity
 
-MAX_SENT_CHARS = 200_000
 CHUNK_TIMEOUT_S = 45.0
 
 
@@ -36,38 +35,28 @@ class _PagesByName(fakes.FakeDiscovery):
         return [Page(url, url, self._texts[url]) for url in urls]
 
 
-async def _never():
-    await asyncio.Event().wait()
-
-
-async def _answer_by_text(request):
-    text = json.loads(request.content)["text"]
-    if text.startswith("slow"):
-        await _never()
-    if text.startswith("refused"):
-        return httpx.Response(500)
-    if text.startswith("lost"):
-        raise httpx.RemoteProtocolError("connection lost")
-    if text.startswith("malformed"):
-        return httpx.Response(200, json={"chunks": [{"token_count": 1}]})
-    excerpt = text[:20].rstrip()
-    return httpx.Response(
-        200,
-        json={
-            "chunks": [
-                {
-                    "text": excerpt,
-                    "token_count": len(excerpt.split()),
-                    "position": 0,
-                    "start_index": 0,
-                    "end_index": len(excerpt),
-                    "verbatim": True,
-                }
-            ],
-            "chunk_strategy": "cluster-semantic-dp",
-            "embedding_degraded": False,
-        },
-    )
+class _BehaviorChunker:
+    async def split_text_with_metadata(self, text: str, *, preserve_offsets: bool = False):
+        if text.startswith("slow"):
+            await asyncio.Event().wait()
+        if text.startswith("refused"):
+            raise RuntimeError("page refused")
+        if text.startswith("lost"):
+            raise RuntimeError("worker failed")
+        if text.startswith("malformed"):
+            return [{"token_count": 1}]
+        excerpt = text[:20].rstrip()
+        return [
+            ChunkResult(
+                text=excerpt,
+                start_index=0,
+                end_index=len(excerpt),
+                token_count=count_tokens(excerpt),
+                chunk_strategy="cluster-semantic-dp",
+                embedding_degraded=False,
+                verbatim=preserve_offsets,
+            )
+        ]
 
 
 def _deps(texts, timeout_s=CHUNK_TIMEOUT_S):
@@ -75,9 +64,9 @@ def _deps(texts, timeout_s=CHUNK_TIMEOUT_S):
     return fakes.deps(
         discovery=pages,
         extractor=pages,
-        chunker=ChunkerClient(
-            "http://chunker:8000",
-            client=httpx.AsyncClient(transport=httpx.MockTransport(_answer_by_text)),
+        chunker=InProcessSemanticChunker(
+            chunker=_BehaviorChunker(),
+            concurrency=4,
             timeout_s=timeout_s,
         ),
     )
@@ -139,7 +128,7 @@ def test_pages_that_differ_only_after_the_cut_stay_two_pages():
 
     response = anyio.run(run_search, SearchRequest(query="x"), _deps(texts))
 
-    assert len(shared) > MAX_SENT_CHARS
+    assert len(shared) > MAX_CHUNK_TEXT_CHARS
     assert response.stats.pages_after_dedup == 2
     assert response.stats.pages_deduped == 0
     assert response.stats.pages_shortened == 2

@@ -9,7 +9,7 @@ import pytest
 
 from orchestrator import fakes, pipeline, pipeline_seams
 from orchestrator import types as pipeline_types
-from orchestrator.clients.chunker_client import ChunkerClient, ChunkerUnavailable
+from orchestrator.chunking.service import ChunkerUnavailable, InProcessSemanticChunker
 from orchestrator.clients.reranker_client import RerankerClient
 from orchestrator.clients.searxng_client import DiscoveryUnavailable
 from orchestrator.models import (
@@ -196,17 +196,18 @@ def test_search_reads_a_page_over_the_content_limit():
 def test_chunk_stage_timeout_is_attributed_and_cancels_work():
     cancelled = asyncio.Event()
 
-    async def never_answer(_request):
-        try:
-            await asyncio.Event().wait()
-        finally:
-            cancelled.set()
+    class BlockingTextChunker:
+        async def split_text_with_metadata(self, _text: str, *, preserve_offsets: bool = False):
+            try:
+                await asyncio.Event().wait()
+            finally:
+                cancelled.set()
 
     deps = fakes.deps(
         discovery=_StaticDiscovery(["https://a.test/article"]),
-        chunker=ChunkerClient(
-            "http://chunker:8000",
-            client=httpx.AsyncClient(transport=httpx.MockTransport(never_answer)),
+        chunker=InProcessSemanticChunker(
+            chunker=BlockingTextChunker(),
+            concurrency=4,
             timeout_s=0.01,
         ),
     )

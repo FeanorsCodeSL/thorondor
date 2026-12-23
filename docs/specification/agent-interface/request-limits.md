@@ -33,7 +33,7 @@ This page owns the limits that hold for a whole request: body size, response siz
 
 ## Validation at startup
 
-Every byte limit, slot count, `ADMISSION_RETRY_AFTER_S`, `MAX_INTERNAL_FANOUT` and `CHUNK_CONCURRENCY` is at least `1`. Every deadline is finite and above `0`, `CRAWL_TIMEOUT_S` is at least `2`, `RERANKER_STAGE_TIMEOUT_S` is at least `RERANKER_TIMEOUT_S`, and `ADMISSION_WAIT_S` is finite and at least `0`. `MAX_CONTENT_BYTES` does not exceed `MAX_RESPONSE_BODY_BYTES`. `MAX_INTERNAL_FANOUT` is not below the configured URL, crawl, chunk and profile limits. Another value stops the process at startup.
+Every byte limit, slot count, `ADMISSION_RETRY_AFTER_S`, `MAX_INTERNAL_FANOUT`, `CHUNK_CONCURRENCY`, `CHUNKER_MAX_SEGMENTS_DP`, `REWARD_CACHE_MAX_SIZE`, `EMBEDDING_BATCH_SIZE` and `EMBEDDING_CONCURRENCY` is at least `1`. Every deadline (including `EMBEDDING_TIMEOUT_S`) is finite and above `0`, `CRAWL_TIMEOUT_S` is at least `2`, `RERANKER_STAGE_TIMEOUT_S` is at least `RERANKER_TIMEOUT_S`, and `ADMISSION_WAIT_S` is finite and at least `0`. `MAX_CONTENT_BYTES` does not exceed `MAX_RESPONSE_BODY_BYTES`. `MAX_INTERNAL_FANOUT` is not below the configured URL, crawl, chunk and profile limits. Another value stops the process at startup.
 
 ## Limits
 

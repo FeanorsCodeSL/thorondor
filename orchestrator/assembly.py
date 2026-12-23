@@ -1,8 +1,8 @@
 """Assemble scored chunks into passages and citations."""
-import re
 from dataclasses import replace
 
 from .normalize import normalize_url
+from .text_tokens import count_tokens, iter_token_spans
 from .types import AssembledCitation, AssembledPassage, EvidenceSpan, ScoredChunk
 from .url_identity import evidence_id_for
 
@@ -52,7 +52,7 @@ def truncate_to_char_count(item: ScoredChunk, char_count: int) -> ScoredChunk | 
     if char_count < 1:
         return None
     text = item.chunk.text[:char_count].rstrip()
-    token_count = len(re.findall(r"\S+", text))
+    token_count = count_tokens(text)
     if not text or token_count < 1:
         return None
     return _truncate(item, len(text), token_count)
@@ -63,10 +63,10 @@ def _truncate_to_budget(item: ScoredChunk, token_budget: int) -> ScoredChunk | N
         return item
     if token_budget < 1:
         return None
-    matches = list(re.finditer(r"\S+", item.chunk.text))
-    if len(matches) != item.chunk.token_count or len(matches) < token_budget:
+    spans = list(iter_token_spans(item.chunk.text))
+    if len(spans) != item.chunk.token_count or len(spans) < token_budget:
         return None
-    return _truncate(item, matches[token_budget - 1].end(), token_budget)
+    return _truncate(item, spans[token_budget - 1][1], token_budget)
 
 
 def _citation_id_for(

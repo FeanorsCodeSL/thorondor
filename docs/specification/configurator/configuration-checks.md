@@ -17,7 +17,7 @@ Each issue has a label, a severity and the action that solves it. The checks rea
 | A key of `INTEGER_KEYS`, `FLOAT_KEYS` or `BOOL_KEYS` has a value of another type | `Search/crawl` | error |
 | The mode is `byo` and `EMBEDDING_ENDPOINT` is blank | `Endpoints` | error |
 | The mode is `byo` and `RERANKER_ENDPOINT` is blank | `Endpoints` | error |
-| The embedding server is outside the stack, so a deployment adds the [host overlay](endpoints-and-host-overlay.md) | `Validate` | warning |
+| A BYO model endpoint names `host.docker.internal`, so a deployment adds the [host overlay](endpoints-and-host-overlay.md) | `Validate` | warning |
 | The mode is `llamacpp` and a model file is missing | `Mode` | error |
 | No agent client is wired; only the dashboard checks this | `MCP` | info |
 
