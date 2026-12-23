@@ -15,7 +15,7 @@ concurrency:
 
 env:
   BASE_BRANCH: ${{ github.event_name == 'push' && github.ref_name || 'dev' }}
-  HEAD_BRANCH: updates/${{ github.event_name == 'push' && github.ref_name || 'dev' }}
+  HEAD_BRANCH: updates/${{ github.event_name == 'push' && 'test' || 'dev' }}
 
 defaults:
   run:
