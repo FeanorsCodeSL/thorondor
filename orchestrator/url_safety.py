@@ -1,9 +1,13 @@
 """Impure URL safety checks for crawl candidates."""
 import asyncio
+from collections import deque
 from collections.abc import Iterable
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 import ipaddress
+import math
 import socket
+import threading
 from urllib.parse import urlparse
 
 from .types import DiscoveryResult
@@ -27,12 +31,127 @@ class UrlSafetyPolicy:
     nat64_networks: list[ipaddress.IPv6Network]
     six_to_four_networks: list[ipaddress.IPv6Network]
     ipv4_compat_networks: list[ipaddress.IPv6Network]
+    dns_lookup_timeout_s: float
 
     def __post_init__(self) -> None:
         invalid_categories = self.blocked_ip_categories - set(IP_CATEGORY_CHECKS)
         if invalid_categories:
             names = ", ".join(sorted(invalid_categories))
             raise RuntimeError(f"URL_SAFETY_BLOCKED_IP_CATEGORIES contains unsupported categories: {names}")
+        if (
+            isinstance(self.dns_lookup_timeout_s, bool)
+            or not math.isfinite(self.dns_lookup_timeout_s)
+            or self.dns_lookup_timeout_s <= 0
+        ):
+            raise RuntimeError("DNS_LOOKUP_TIMEOUT_S must be a finite number > 0")
+
+
+class _PermitWaiter:
+    __slots__ = ("loop", "future", "granted", "abandoned")
+
+    def __init__(self, loop: asyncio.AbstractEventLoop) -> None:
+        self.loop = loop
+        self.future: asyncio.Future[None] = loop.create_future()
+        self.granted = False
+        self.abandoned = False
+
+
+class _TrackedExecutor:
+    def __init__(
+        self,
+        executor: ThreadPoolExecutor,
+        on_done: object,
+    ) -> None:
+        self._executor = executor
+        self._on_done = on_done
+
+    def submit(self, fn, /, *args, **kwargs) -> Future[object]:
+        cf_future = self._executor.submit(fn, *args, **kwargs)
+        cf_future.add_done_callback(self._on_done)
+        return cf_future
+
+
+class _DnsLookupPool:
+    def __init__(self, max_workers: int) -> None:
+        self._executor = ThreadPoolExecutor(
+            max_workers=max_workers,
+            thread_name_prefix="url-safety-dns",
+        )
+        self._tracked_executor = _TrackedExecutor(
+            self._executor,
+            self._release_on_done,
+        )
+        self._lock = threading.Lock()
+        self._available = max_workers
+        self._waiters: deque[_PermitWaiter] = deque()
+
+    async def _acquire(self) -> None:
+        loop = asyncio.get_running_loop()
+        with self._lock:
+            if self._available > 0:
+                self._available -= 1
+                return
+            waiter = _PermitWaiter(loop)
+            self._waiters.append(waiter)
+        try:
+            await waiter.future
+        except BaseException:
+            release_now = False
+            with self._lock:
+                if waiter.granted:
+                    release_now = True
+                else:
+                    waiter.abandoned = True
+            if release_now:
+                self.release()
+            raise
+
+    def _resolve_waiter(self, waiter: _PermitWaiter) -> None:
+        if not waiter.future.done():
+            waiter.future.set_result(None)
+
+    def release(self) -> None:
+        while True:
+            with self._lock:
+                while self._waiters:
+                    waiter = self._waiters.popleft()
+                    if waiter.abandoned or waiter.loop.is_closed():
+                        continue
+                    waiter.granted = True
+                    break
+                else:
+                    self._available += 1
+                    return
+            try:
+                waiter.loop.call_soon_threadsafe(self._resolve_waiter, waiter)
+                return
+            except RuntimeError:
+                with self._lock:
+                    waiter.granted = False
+                    waiter.abandoned = True
+
+    def _release_on_done(self, _future: Future[object]) -> None:
+        self.release()
+
+    async def resolve(
+        self,
+        host: str,
+    ) -> list[ipaddress.IPv4Address | ipaddress.IPv6Address]:
+        await self._acquire()
+        loop = asyncio.get_running_loop()
+        try:
+            future = loop.run_in_executor(
+                self._tracked_executor,
+                resolve_host_ips,
+                host,
+            )
+        except BaseException:
+            self.release()
+            raise
+        return await future
+
+
+_DNS_POOL = _DnsLookupPool(MAX_URL_SAFETY_CONCURRENCY)
 
 
 def filter_safe_discovery_results(
@@ -65,17 +184,19 @@ async def filter_safe_discovery_results_async(
     return [result for result, is_safe in zip(candidates, safe) if is_safe]
 
 
-def is_safe_crawl_url(url: str, policy: UrlSafetyPolicy) -> bool:
+def _parse_url_host(url: str) -> str | None:
     try:
         parsed = urlparse(url)
     except Exception:
-        return False
-
+        return None
     if parsed.scheme not in {"http", "https"}:
-        return False
+        return None
+    return parsed.hostname or None
 
-    host = parsed.hostname
-    if not host:
+
+def is_safe_crawl_url(url: str, policy: UrlSafetyPolicy) -> bool:
+    host = _parse_url_host(url)
+    if host is None:
         return False
 
     literal = parse_ip_literal(host)
@@ -91,10 +212,21 @@ def is_safe_crawl_url(url: str, policy: UrlSafetyPolicy) -> bool:
 
 
 async def is_safe_crawl_url_async(url: str, policy: UrlSafetyPolicy) -> bool:
+    host = _parse_url_host(url)
+    if host is None:
+        return False
+
+    literal = parse_ip_literal(host)
+    if literal is not None:
+        return _is_safe_ip(literal, policy)
+
     try:
-        return await asyncio.to_thread(is_safe_crawl_url, url, policy)
+        async with asyncio.timeout(policy.dns_lookup_timeout_s):
+            resolved = await _DNS_POOL.resolve(host)
     except Exception:
         return False
+
+    return bool(resolved) and all(_is_safe_ip(ip, policy) for ip in resolved)
 
 
 def resolve_host_ips(host: str) -> list[ipaddress.IPv4Address | ipaddress.IPv6Address]:

@@ -76,17 +76,9 @@ if ($productionBuildHits.Count -gt 0) {
 }
 
 $productionEnvText = Get-Content (Join-Path $Root ".env.production.example") -Raw
-$requiredFirstPartyImages = @{
-    "THORONDOR_ORCHESTRATOR_IMAGE" = "ghcr.io/feanorscodesl/thorondor-orchestrator"
-    "THORONDOR_CHUNKER_IMAGE" = "ghcr.io/feanorscodesl/thorondor-chunker"
-    "THORONDOR_EGRESS_PROXY_IMAGE" = "ghcr.io/feanorscodesl/thorondor-egress-proxy"
-}
-foreach ($entry in $requiredFirstPartyImages.GetEnumerator()) {
-    $pattern = "(?m)^$($entry.Key)=$([regex]::Escape($entry.Value))(:|@sha256:)"
-    if ($productionEnvText -notmatch $pattern) {
-        Write-Error ".env.production.example: $($entry.Key) must point at $($entry.Value) by tag or digest."
-        exit 1
-    }
+if ($productionEnvText -notmatch "(?m)^THORONDOR_ORCHESTRATOR_IMAGE=ghcr\.io/feanorscodesl/thorondor-orchestrator(:|@sha256:)") {
+    Write-Error ".env.production.example: THORONDOR_ORCHESTRATOR_IMAGE must point at ghcr.io/feanorscodesl/thorondor-orchestrator by tag or digest."
+    exit 1
 }
 
 foreach ($imageVar in @("THORONDOR_SEARXNG_IMAGE", "THORONDOR_CRAWL4AI_IMAGE")) {
@@ -96,20 +88,72 @@ foreach ($imageVar in @("THORONDOR_SEARXNG_IMAGE", "THORONDOR_CRAWL4AI_IMAGE")) 
     }
 }
 
-foreach ($dockerfile in @("orchestrator/Dockerfile", "semantic-chunking-service/Dockerfile", "ssrf-proxy/Dockerfile")) {
-    $path = Join-Path $Root $dockerfile
-    if ((Get-Content $path -Raw) -notmatch "(?m)^USER\s+") {
-        Write-Error "${dockerfile}: first-party images must run as a non-root user."
-        exit 1
-    }
+$dockerfilePath = Join-Path $Root "orchestrator/Dockerfile"
+if ((Get-Content $dockerfilePath -Raw) -notmatch "(?m)^USER\s+") {
+    Write-Error "orchestrator/Dockerfile: first-party image must run as a non-root user."
+    exit 1
 }
 
-& $Python scripts/check_requirement_locks.py
+$dockerfileHygieneScript = @'
+import shlex
+import sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+dockerfile_text = (root / "orchestrator/Dockerfile").read_text(encoding="utf-8")
+dockerignore_lines = {
+    line.strip()
+    for line in (root / ".dockerignore").read_text(encoding="utf-8").splitlines()
+    if line.strip() and not line.strip().startswith("#")
+}
+errors = []
+for required_ignore in ("orchestrator/fakes.py", "orchestrator/tests"):
+    if required_ignore not in dockerignore_lines:
+        errors.append(f".dockerignore must exclude {required_ignore}")
+
+for instruction in dockerfile_text.replace("\\\n", " ").splitlines():
+    stripped = instruction.strip()
+    if not stripped.startswith("COPY "):
+        continue
+    positional = [part for part in shlex.split(stripped)[1:] if not part.startswith("--")]
+    for pattern in positional[:-1]:
+        matches = sorted(root.glob(pattern))
+        for source in matches:
+            candidates = [source] if source.is_file() else [
+                child for child in source.rglob("*") if child.is_file()
+            ]
+            for item in candidates:
+                rel = item.relative_to(root).as_posix()
+                if (
+                    rel == "orchestrator/fakes.py"
+                    or rel.startswith("orchestrator/tests/")
+                    or rel == "orchestrator/mcp_conformance_profile.py"
+                    or rel.startswith("scripts/")
+                ):
+                    errors.append(f"orchestrator/Dockerfile COPY includes excluded path: {rel}")
+
+if errors:
+    for error in errors:
+        print(error, file=sys.stderr)
+    raise SystemExit(1)
+'@
+
+& $Python -c $dockerfileHygieneScript $Root
 if ($LASTEXITCODE -ne 0) {
     exit $LASTEXITCODE
 }
 
-& $Python scripts/docs/check_knowledge_base.py
+& $Python (Join-Path $Root "scripts/check_compose_parity.py")
+if ($LASTEXITCODE -ne 0) {
+    exit $LASTEXITCODE
+}
+
+& $Python (Join-Path $Root "scripts/check_requirement_locks.py")
+if ($LASTEXITCODE -ne 0) {
+    exit $LASTEXITCODE
+}
+
+& $Python (Join-Path $Root "scripts/docs/check_knowledge_base.py")
 if ($LASTEXITCODE -ne 0) {
     exit $LASTEXITCODE
 }
@@ -127,6 +171,8 @@ if ((Get-Content (Join-Path $Root "scripts/deploy.sh") -Raw) -notmatch 'd\.get\(
 $automaticHealthScripts = @(
     "scripts/deploy.ps1",
     "scripts/deploy.sh",
+    "scripts/deploy-llamacpp.ps1",
+    "scripts/deploy-llamacpp.sh",
     "scripts/smoke.ps1",
     "scripts/smoke.sh"
 )
@@ -153,8 +199,7 @@ foreach ($pair in $templatePairs) {
 
 $assetPairs = @(
     @("docker-compose.llamacpp.yml", "thorondor_cli/assets/docker-compose.llamacpp.yml"),
-    @("searxng/settings.yml", "thorondor_cli/assets/searxng/settings.yml"),
-    @("searxng/limiter.toml", "thorondor_cli/assets/searxng/limiter.toml")
+    @("searxng/settings.yml", "thorondor_cli/assets/searxng/settings.yml")
 )
 foreach ($pair in $assetPairs) {
     $left = Join-Path $Root $pair[0]
@@ -171,18 +216,31 @@ if (Select-String -Path (Join-Path $Root "thorondor_cli/assets/docker-compose.ym
 }
 
 $composeJson = docker compose `
-    --env-file thorondor_cli/templates/env.example `
-    -f thorondor_cli/assets/docker-compose.yml `
+    --env-file (Join-Path $Root "thorondor_cli/templates/env.example") `
+    -f (Join-Path $Root "thorondor_cli/assets/docker-compose.yml") `
     config --format json
-$composeJson | & $Python scripts/check_compose_egress.py --crawl-service crawl4ai --control-peer-service orchestrator --provider-service searxng
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+$composeJson | & $Python (Join-Path $Root "scripts/check_compose_egress.py") --crawl-service crawl4ai --control-peer-service orchestrator --provider-service searxng
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+$llamacppJson = docker compose `
+    --env-file (Join-Path $Root ".env.example") `
+    --env-file (Join-Path $Root ".env.llamacpp.example") `
+    -f (Join-Path $Root "docker-compose.yml") `
+    -f (Join-Path $Root "docker-compose.llamacpp.yml") `
+    --profile llamacpp-models `
+    config --format json
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+$llamacppJson | & $Python (Join-Path $Root "scripts/check_compose_egress.py") --crawl-service crawl4ai --control-peer-service orchestrator --provider-service searxng
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 $productionJson = docker compose `
-    --env-file .env.example `
-    --env-file .env.production.example `
-    -f docker-compose.production.yml `
+    --env-file (Join-Path $Root ".env.example") `
+    --env-file (Join-Path $Root ".env.production.example") `
+    -f (Join-Path $Root "docker-compose.production.yml") `
     config --format json
-$productionJson | & $Python scripts/check_compose_egress.py --crawl-service crawl4ai --control-peer-service thorondor --provider-service searxng
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+$productionJson | & $Python (Join-Path $Root "scripts/check_compose_egress.py") --crawl-service crawl4ai --control-peer-service thorondor --provider-service searxng
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 $installCommand = "uv tool install --force git+https://github.com/FeanorsCodeSL/thorondor"
@@ -203,7 +261,8 @@ if ((Get-Content (Join-Path $Root "scripts/install.ps1") -Raw) -match "checkout"
     exit 1
 }
 if (Get-Command sh -ErrorAction SilentlyContinue) {
-    sh -n scripts/install.sh
+    sh -n (Join-Path $Root "scripts/install.sh")
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 
 $overlayDir = Join-Path ([System.IO.Path]::GetTempPath()) ([System.Guid]::NewGuid().ToString())
@@ -211,8 +270,10 @@ $overlay = Join-Path $overlayDir "docker-compose.host-endpoints.yml"
 try {
     New-Item -ItemType Directory -Force $overlayDir | Out-Null
     & $Python -c "import sys; from thorondor_cli.state import write_host_endpoints_overlay; write_host_endpoints_overlay(sys.argv[1], host_rewritten=True)" $overlayDir
-    $localJson = docker compose --env-file .env.example -f docker-compose.yml -f $overlay config --format json
-    $localJson | & $Python scripts/check_compose_egress.py --crawl-service crawl4ai --control-peer-service orchestrator --provider-service searxng
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    $localJson = docker compose --env-file (Join-Path $Root ".env.example") -f (Join-Path $Root "docker-compose.yml") -f $overlay config --format json
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    $localJson | & $Python (Join-Path $Root "scripts/check_compose_egress.py") --crawl-service crawl4ai --control-peer-service orchestrator --provider-service searxng
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 finally {

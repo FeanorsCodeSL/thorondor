@@ -3,13 +3,10 @@
   "user_facing": true,
   "source_areas": [
     "orchestrator/*.py",
+    "orchestrator/chunking/*.py",
     "orchestrator/clients/*.py",
     "orchestrator/Dockerfile",
     "orchestrator/tests",
-    "semantic-chunking-service/chunking",
-    "semantic-chunking-service/tests",
-    "semantic-chunking-service/Dockerfile",
-    "ssrf-proxy",
     "searxng",
     "thorondor_cli/*",
     "thorondor_*.py",
@@ -19,7 +16,7 @@
     ".env*.example",
     ".github/workflows/*"
   ],
-  "test_roots": ["orchestrator/tests", "semantic-chunking-service/tests", "thorondor_cli/tests"],
+  "test_roots": ["orchestrator/tests", "thorondor_cli/tests"],
   "story_citation_patterns": [],
   "external_state": ["docs/specification/deployment/upstream-components.md"],
   "history_homes": ["docs/adr/**", "CHANGELOG.md", "plans/**"],

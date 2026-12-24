@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 
-SERVICES = ("orchestrator", "semantic-chunking-service")
+SERVICES = ("orchestrator",)
 REQUIREMENT_PATTERN = re.compile(
     r"^(?P<name>[A-Za-z0-9_.-]+)(?:\[[^\]]+\])?(?:==(?P<version>[^;\s]+))?(?:\s*;.*)?$"
 )

@@ -19,7 +19,7 @@ from packaging.version import InvalidVersion, Version
 
 Run = Callable[[Sequence[str], Path], str]
 
-SERVICES = ("orchestrator", "semantic-chunking-service")
+SERVICES = ("orchestrator",)
 RUNTIME_REQUIREMENTS = "requirements.txt"
 DEVELOPMENT_REQUIREMENTS = "requirements-dev.txt"
 REQUIREMENT_FILES = tuple(
@@ -127,13 +127,6 @@ IMAGES = (
     ),
     TrackedImage(
         "Crawl4AI", "Crawl4AI", "unclecode/crawl4ai", VERSION_PLACEHOLDER, "c4ai.version"
-    ),
-    TrackedImage(
-        "Text Embeddings Inference",
-        "Hugging Face Text Embeddings Inference",
-        "ghcr.io/huggingface/text-embeddings-inference",
-        VERSION_PLACEHOLDER,
-        IMAGE_VERSION_LABEL,
     ),
     TrackedImage(
         "llama.cpp",

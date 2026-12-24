@@ -181,6 +181,17 @@ def _validate_providers(
     return errors
 
 
+def _validate_control_peer(
+    services: dict[str, Service], networks: dict[str, object], control_peer_name: str
+) -> list[str]:
+    peer_networks = _networks(services.get(control_peer_name, {}))
+    if not any(not _is_internal(networks, name) for name in peer_networks):
+        return [
+            f"{control_peer_name} must join at least one network not declared internal for DNS resolution"
+        ]
+    return []
+
+
 def _validate_searxng_health(services: dict[str, Service]) -> list[str]:
     healthcheck = services.get("searxng", {}).get("healthcheck", {})
     health_test = healthcheck.get("test") if isinstance(healthcheck, dict) else None
@@ -197,6 +208,7 @@ def validate(
     crawl = services.get(crawl_name, {})
     return [
         *_validate_networks(services, networks, crawl, crawl_name, control_peer_name),
+        *_validate_control_peer(services, networks, control_peer_name),
         *_validate_environment(crawl, crawl_name),
         *_validate_hardening(crawl, crawl_name),
         *_validate_providers(services, networks, provider_names),

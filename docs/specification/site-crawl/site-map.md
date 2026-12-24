@@ -11,9 +11,9 @@ The traversal that a map and a crawl share, the URL records it returns and its o
 4. Unless `sitemap` is `skip`, the [sitemaps](sitemaps.md) are read and their URLs admitted at depth 0.
 5. With `include_search`, one search for `site:<host>` asks the free general sources, as step 1 of [discovery](../search/discovery-and-engines.md#flow) does, within `DISCOVERY_TIMEOUT_S` and without the off-topic check. Its URLs are admitted at depth 0.
 6. Unless `sitemap` is `only`, the links of the seed page are admitted at depth 1: first all links that Crawl4AI reports as internal, then the external ones.
-7. Admitted URLs are fetched one at a time, in the order in which they were admitted. Unless `sitemap` is `only`, the links of each fetched page are admitted in the same way one level deeper, up to `max_depth`.
-8. The traversal ends when the queue is empty or `max_pages` pages have been attempted.
-9. The URLs from steps 4 to 7 that the [crawl scope](crawl-scope.md) refuses, such as links to other sites, get their records now, in the order in which they were found. So they never take the place of a page of the site in `max_discovered_urls`.
+7. Admitted URLs are fetched in deterministic concurrent waves of up to `min(CRAWL_CONCURRENCY, remaining page budget)` total pages and at most `CRAWL_PER_HOST_CONCURRENCY` per host, wired through `ResourcePolicy.crawl_concurrency` and `ResourcePolicy.crawl_per_host_concurrency`. Each page-attempt slot is reserved synchronously before launching the wave so `max_pages` is never exceeded, and a URL refused by robots before launch does not consume a page-attempt slot. Every wave awaits all of its fetches and commits its results, same-wave redirect fallbacks and discovered links (unless `sitemap` is `only`, up to `max_depth`) in deterministic launch order before the next wave pops from the frontier.
+8. The traversal ends when no queued or in-flight pages remain or `max_pages` page attempts have completed; any remaining unattempted queued URLs are cancelled with the reason `page_limit_reached`.
+9. The URLs from steps 4 to 7 that the [crawl scope](crawl-scope.md) refuses, such as links to other sites, get their records in the order in which they were found, after in-scope pages so they never take the place of a page of the site in `max_discovered_urls`.
 
 A map fetches pages for the same reason a crawl does, to find their links, and returns no page content.
 
@@ -26,7 +26,7 @@ Each URL has one record with its sources (`seed`, `sitemap`, `link`, `search`), 
 | `discovered`, `filtered` | Not admitted; `reason` says why ([Crawl scope](crawl-scope.md)) |
 | `discovered`, `admitted`, `queued`, `fetched` | The page was fetched |
 | `discovered`, `admitted`, `queued`, `failed` | The fetch failed, or its final URL was refused; `reason` names the fetch outcome or the refusal |
-| `discovered`, `admitted`, `queued`, `cancelled` | The page limit came first. The first such record has the reason `page_limit_reached`, the others `cancelled` |
+| `discovered`, `admitted`, `queued`, `cancelled` | The page limit came first; unattempted queued records carry the reason `page_limit_reached` |
 
 Links whose scheme is not `http` or `https` get no record and are counted in `stats.non_http_urls_skipped`.
 

@@ -71,14 +71,6 @@ async def refuse(schedule: SourceSchedule, *names: str) -> None:
         await schedule.release(reservation, [DiscoveryEngineFailure(name, REFUSAL)])
 
 
-class FixedPlanner:
-    def __init__(self, *subqueries: str) -> None:
-        self._subqueries = list(subqueries)
-
-    async def plan(self, _query: str) -> list[str]:
-        return self._subqueries
-
-
 def discovery_deps(
     searxng: StubbedSearxng,
     schedule: SourceSchedule,

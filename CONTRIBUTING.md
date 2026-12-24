@@ -12,7 +12,7 @@ You need Python 3.13, and Docker with Compose for the checks that read the Compo
   ```bash
   python3.13 -m venv .venv
   source .venv/bin/activate
-  python -m pip install -r semantic-chunking-service/requirements-dev.lock -r orchestrator/requirements-dev.lock
+  python -m pip install -r orchestrator/requirements-dev.lock
   python -m pip install -e ".[dev]"
   ```
 

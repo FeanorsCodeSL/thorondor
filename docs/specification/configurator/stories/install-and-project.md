@@ -43,16 +43,17 @@ What you can do to install Thorondor, choose the folder it works in, read its he
 
 ### Remove
 
-#### PRJ-05 — Delete the project and keep the command
+#### PRJ-05 — Delete the managed project safely and keep the command
 
-**Story.** As a person who wants to start again from nothing, I want to delete the project and keep the command, so that I can set Thorondor up again.
+**Story.** As a person uninstalling Thorondor, I want uninstall to verify ownership of both the project folder and the active Docker deployment before stopping containers or deleting volumes, abort preserving all files if Docker is unavailable or shutdown fails, delete only files Thorondor created, and report what was removed and kept.
 
-- **AC1:** Given a project folder that Thorondor created and Docker on this computer, when I uninstall and choose to keep the command, then Thorondor asks Docker to stop everything and to delete the stored data, and the project folder is gone.
-- **AC2:** Given the same removal, when it ends, then I read that the project files were removed and that the `thorondor` command was kept.
+- **AC1:** Given an unmanaged directory, a source checkout, or a folder whose `.thorondor-managed` lacks an ownership manifest, when I run `thorondor uninstall`, then Thorondor refuses immediately without calling Docker and exits `1`.
+- **AC2:** Given a managed project where Docker is unavailable, where the running Compose project belongs to a different working directory, or where `docker compose down --volumes --remove-orphans` returns non-zero, when I run `thorondor uninstall`, then Thorondor aborts with exit code `1` and leaves all files untouched.
+- **AC3:** Given a managed project containing an unrelated user file (or a pre-existing file not created by Thorondor) beside Thorondor's created files and matching Docker ownership, when I run `thorondor uninstall --keep-tool`, then Docker stops the stack (including `llama.cpp` and host overlays when present) and deletes its volumes, only Thorondor-created files are deleted (rejecting symlinks/path escapes), unrelated files remain intact, and the output confirms the managed files were removed and the `thorondor` command was kept.
 
 ## Test contract
 
-The tests call the Python functions behind the commands. `PRJ-05` replaces Docker with a function that records the command, so it proves which command is run, not what Docker deletes.
+The tests call the Python functions behind the commands. `PRJ-05` replaces Docker with a stubbed command runner, so it proves which Docker commands run and how uninstall reacts to their results without touching a live Docker daemon.
 
 | Story | Criterion | Test |
 |---|---|---|
@@ -64,4 +65,6 @@ The tests call the Python functions behind the commands. `PRJ-05` replaces Docke
 | PRJ-04 | AC1 | `test_help_prints_both_commands` in `thorondor_cli/tests/test_app_cli.py` |
 | PRJ-04 | AC2 | `test_unknown_subcommand_returns_nonzero` in `thorondor_cli/tests/test_app_cli.py` |
 | PRJ-04 | AC3 | `test_download_models_subcommand_rejects_unknown_args` in `thorondor_cli/tests/test_app_cli.py` |
-| PRJ-05 | AC1, AC2 | `test_uninstall_removes_managed_project_without_removing_tool` in `thorondor_cli/tests/test_app_cli.py`, which calls `uninstall(keep_tool=True)` |
+| PRJ-05 | AC1 | `test_uninstall_refuses_unmanaged_directory_and_checkout_without_calling_docker` and `test_uninstall_refuses_legacy_unmanifested_marker_without_calling_docker` in `thorondor_cli/tests/test_app_cli.py`; `test_read_managed_manifest_rejects_legacy_and_malformed_manifests` and `test_read_managed_manifest_rejects_missing_and_symlinked_marker` in `thorondor_cli/tests/test_project.py` |
+| PRJ-05 | AC2 | `test_uninstall_aborts_when_docker_is_unavailable_preserving_files`, `test_uninstall_aborts_when_compose_ps_or_inspect_fails_preserving_files`, `test_uninstall_aborts_when_container_working_dir_differs_preserving_files`, and `test_uninstall_aborts_when_compose_down_fails_preserving_files` in `thorondor_cli/tests/test_app_cli.py` |
+| PRJ-05 | AC3 | `test_uninstall_removes_managed_project_without_removing_tool`, `test_uninstall_includes_llamacpp_and_host_overlays_and_preserves_unrelated_files`, `test_uninstall_refuses_symlink_escape_without_calling_docker`, and `test_uninstall_full_removes_command_and_prints_confirmation` in `thorondor_cli/tests/test_app_cli.py`; `test_ensure_managed_project_excludes_preexisting_files_and_preserves_them_on_removal`, `test_generated_overlay_and_downloaded_models_are_recorded_while_preexisting_stay_unrecorded`, `test_remove_managed_project_rejects_symlink_file_and_symlink_directory`, and `test_remove_managed_project_prunes_empty_managed_directories` in `thorondor_cli/tests/test_project.py` |

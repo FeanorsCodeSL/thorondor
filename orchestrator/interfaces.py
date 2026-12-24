@@ -2,8 +2,6 @@
 from collections.abc import Sequence
 from typing import Protocol
 
-from .clients.structured_extractor import StructuredModelResult
-from .page_cache import CacheRepositoryStats, PageCacheRecord, StoredTargetSnapshot
 from .source_schedule import Reservation, Source
 from .types import (
     AssembledCitation,
@@ -23,15 +21,13 @@ from .types import (
 )
 
 
-class QueryPlanner(Protocol):
-    async def plan(self, query: str) -> list[str]: ...
-
-
 class SearchDiscovery(Protocol):
     async def known_sources(
         self,
         names: Sequence[str],
         freshness: str | None = None,
+        *,
+        refresh: bool = False,
     ) -> Sequence[str]: ...
 
     async def search(
@@ -51,6 +47,8 @@ class DiscoverySchedule(Protocol):
         self,
         reservation: Reservation,
         failures: Sequence[DiscoveryEngineFailure] | None,
+        *,
+        sent: bool = True,
     ) -> None: ...
 
     async def resting(self) -> dict[str, float]: ...
@@ -83,52 +81,6 @@ class ContentExtractor(Protocol):
         include_raw_html: bool,
         options: FetchOptions,
     ) -> list[FetchStageOutcome]: ...
-
-
-class StructuredDataExtractor(Protocol):
-    async def extract(
-        self,
-        markdown: str,
-        schema: dict[str, object],
-    ) -> StructuredModelResult: ...
-
-
-class PageCacheRepository(Protocol):
-    enabled: bool
-
-    async def get(self, cache_key: str) -> PageCacheRecord | None: ...
-
-    async def put(self, record: PageCacheRecord) -> None: ...
-
-    async def put_with_target(
-        self,
-        record: PageCacheRecord,
-        locator_hash: str,
-        snapshot: StoredTargetSnapshot,
-    ) -> None: ...
-
-    async def get_target(
-        self, cache_key: str, locator_hash: str
-    ) -> StoredTargetSnapshot | None: ...
-
-    async def put_target(
-        self,
-        cache_key: str,
-        locator_hash: str,
-        snapshot: StoredTargetSnapshot,
-    ) -> None: ...
-
-    async def delete(self, cache_key: str) -> None: ...
-
-    async def clear_url(self, url_identity: str) -> int: ...
-
-    async def cleanup(self, now: float | None = None) -> int: ...
-
-    async def stats(self) -> CacheRepositoryStats: ...
-
-    async def aclose(self) -> None: ...
-
-    async def start(self) -> None: ...
 
 
 class MarkdownCleaner(Protocol):

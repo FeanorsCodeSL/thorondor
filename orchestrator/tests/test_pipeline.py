@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 from types import SimpleNamespace
 
 import anyio
@@ -8,7 +9,7 @@ import pytest
 
 from orchestrator import fakes, pipeline, pipeline_seams
 from orchestrator import types as pipeline_types
-from orchestrator.clients.chunker_client import ChunkerClient, ChunkerUnavailable
+from orchestrator.chunking.service import ChunkerUnavailable, InProcessSemanticChunker
 from orchestrator.clients.reranker_client import RerankerClient
 from orchestrator.clients.searxng_client import DiscoveryUnavailable
 from orchestrator.models import (
@@ -20,9 +21,11 @@ from orchestrator.models import (
     SearchRequest,
     SearchStats,
 )
+from orchestrator.observability import JsonFormatter
 from orchestrator.pipeline import SearchDependencyUnavailable, run_search
 from orchestrator.prefilter import CandidatePrefilterImpl
 from orchestrator.resource_policy import ResourcePolicy
+from orchestrator.source_schedule import Reservation, Source
 from orchestrator.tests.crawl4ai_stub import (
     NEVER,
     StubbedCrawl4ai,
@@ -97,50 +100,19 @@ class _OutcomeDiscovery(fakes.FakeDiscovery):
         )
 
 
-class _ManyPlanner:
-    async def plan(self, query: str) -> list[str]:
-        return [f"q{index}" for index in range(50)]
-
-
-def test_shared_fanout_caps_subqueries_and_selected_urls():
-    discovery = _CountingDiscovery()
+def test_shared_fanout_caps_selected_urls():
+    discovery = _StaticDiscovery([f"https://{index}.test/article" for index in range(10)])
     extractor = _RecordingExtractor()
     deps = fakes.deps(
-        planner=_ManyPlanner(),
         discovery=discovery,
         extractor=extractor,
-        max_subqueries=8,
         resource_policy=ResourcePolicy(max_internal_fanout=2),
     )
 
-    anyio.run(run_search, SearchRequest(query="x", max_urls=20), deps)
+    resp = anyio.run(run_search, SearchRequest(query="x", max_urls=20), deps)
 
-    assert discovery.queries == ["q0", "q1"]
+    assert resp.stats.sub_queries == ["x"]
     assert len(extractor.attempted_urls) == 2
-
-
-def test_planner_stage_timeout_falls_back_to_original_query_and_cancels_work():
-    cancelled = asyncio.Event()
-    discovery = _CountingDiscovery()
-
-    class BlockingPlanner:
-        async def plan(self, _query):
-            try:
-                await asyncio.Event().wait()
-            finally:
-                cancelled.set()
-
-    deps = fakes.deps(
-        planner=BlockingPlanner(),
-        discovery=discovery,
-        resource_policy=ResourcePolicy(discovery_stage_deadline_s=0.01),
-    )
-
-    response = anyio.run(run_search, SearchRequest(query="x"), deps)
-
-    assert response.passages
-    assert discovery.queries == ["x"]
-    assert cancelled.is_set()
 
 
 def test_discovery_stage_timeout_is_attributed_and_cancels_work():
@@ -224,17 +196,18 @@ def test_search_reads_a_page_over_the_content_limit():
 def test_chunk_stage_timeout_is_attributed_and_cancels_work():
     cancelled = asyncio.Event()
 
-    async def never_answer(_request):
-        try:
-            await asyncio.Event().wait()
-        finally:
-            cancelled.set()
+    class BlockingTextChunker:
+        async def split_text_with_metadata(self, _text: str, *, preserve_offsets: bool = False):
+            try:
+                await asyncio.Event().wait()
+            finally:
+                cancelled.set()
 
     deps = fakes.deps(
         discovery=_StaticDiscovery(["https://a.test/article"]),
-        chunker=ChunkerClient(
-            "http://chunker:8000",
-            client=httpx.AsyncClient(transport=httpx.MockTransport(never_answer)),
+        chunker=InProcessSemanticChunker(
+            chunker=BlockingTextChunker(),
+            concurrency=4,
             timeout_s=0.01,
         ),
     )
@@ -269,11 +242,6 @@ def test_rerank_stage_timeout_uses_position_fallback_and_cancels_work():
     assert response.stats.reranked is False
     assert response.passages[0].score_components[0].name == "position_fallback"
     assert cancelled.is_set()
-
-
-class _LongUnicodePlanner:
-    async def plan(self, query: str) -> list[str]:
-        return ["界" * 500]
 
 
 class _SinglePageExtractor:
@@ -414,6 +382,7 @@ def _url_safety():
         nat64_networks=[url_safety.ipaddress.ip_network("64:ff9b::/96")],
         six_to_four_networks=[url_safety.ipaddress.ip_network("2002::/16")],
         ipv4_compat_networks=[url_safety.ipaddress.ip_network("::/96")],
+        dns_lookup_timeout_s=5.0,
     )
     return lambda results: filter_safe_discovery_results(results, policy)
 
@@ -486,7 +455,6 @@ def test_partial_extractor_and_chunker_are_network_free_modes():
 
 def test_fakes_cover_all_protocol_seams_for_down_empty_partial_modes():
     expected = {
-        "planner": (fakes.DownPlanner, fakes.EmptyPlanner, fakes.PartialPlanner),
         "discovery": (fakes.DownDiscovery, fakes.EmptyDiscovery, fakes.PartialDiscovery),
         "selector": (fakes.DownSelector, fakes.EmptySelector, fakes.FakeSelector),
         "extractor": (fakes.DownExtractor, fakes.EmptyExtractor, fakes.PartialExtractor),
@@ -527,14 +495,20 @@ def test_partial_engine_failure_returns_results_as_degraded():
     ]
 
 
-class _TwoQueryPlanner:
-    async def plan(self, query: str) -> list[str]:
-        return ["working query", "failed query"]
+class _TwoStepSchedule(fakes.FakeSourceSchedule):
+    def __init__(self):
+        self.sources = (
+            Source("engine-a", "engine", pause_s=0),
+            Source("engine-b", "engine", pause_s=0),
+        )
+
+    async def reserve(self, names, _wait_s):
+        return Reservation("step", (names[0],)) if names else None
 
 
-class _PartiallyUnavailableDiscovery(fakes.FakeDiscovery):
+class _SecondStepUnavailableDiscovery(fakes.FakeDiscovery):
     async def search(self, subquery: str, sources, freshness: str | None = None):
-        if subquery == "failed query":
+        if "engine-b" in sources:
             raise DiscoveryUnavailable("transport timeout")
         return DiscoveryOutcome(
             [
@@ -554,18 +528,21 @@ class _PartiallyUnavailableDiscovery(fakes.FakeDiscovery):
         )
 
 
-def test_partial_subquery_failure_keeps_results_and_reports_attempts_and_engines():
+def test_partial_discovery_step_failure_keeps_results_and_reports_attempts_and_engines():
     resp = anyio.run(
         run_search,
         SearchRequest(query="x"),
-        fakes.deps(planner=_TwoQueryPlanner(), discovery=_PartiallyUnavailableDiscovery()),
+        fakes.deps(
+            source_schedule=_TwoStepSchedule(),
+            discovery=_SecondStepUnavailableDiscovery(),
+        ),
     )
 
     assert resp.passages
     assert resp.stats.discovery_status == "degraded"
     assert [(item.query, item.status, item.result_count) for item in resp.stats.subquery_diagnostics] == [
-        ("working query", "ok", 1),
-        ("failed query", "failed", 0),
+        ("x", "ok", 1),
+        ("x", "failed", 0),
     ]
     assert [(item.engine, item.contribution_count) for item in resp.stats.engine_contributions] == [
         ("engine-a", 1),
@@ -574,7 +551,7 @@ def test_partial_subquery_failure_keeps_results_and_reports_attempts_and_engines
     diagnostic = next(item for item in resp.stats.url_diagnostics if item.selected)
     assert diagnostic.engines == ["engine-a", "engine-b"]
     assert diagnostic.positions == [1, 3]
-    assert diagnostic.contributing_subqueries == ["working query"]
+    assert diagnostic.contributing_subqueries == ["x"]
     assert diagnostic.contribution_count == 2
     assert diagnostic.independent_subquery_count == 1
     assert diagnostic.best_upstream_score == diagnostic.discovery_score == 0.9
@@ -665,36 +642,31 @@ def test_freshness_passed_to_discovery():
     assert discovery.freshness_seen == ["week"]
 
 
-def test_custom_planner_called_when_decompose_true():
-    planner = fakes.FakePlanner()
-    anyio.run(run_search, SearchRequest(query="x", decompose=True), fakes.deps(planner=planner))
-    assert planner.called is True
-
-
-def test_planner_output_is_capped_before_discovery():
+def test_search_runs_original_query_directly():
     discovery = _CountingDiscovery()
 
     resp = anyio.run(
         run_search,
-        SearchRequest(query="x"),
-        fakes.deps(planner=_ManyPlanner(), discovery=discovery),
+        SearchRequest(query="direct query"),
+        fakes.deps(discovery=discovery),
     )
 
-    assert discovery.queries == ["q0", "q1", "q2"]
-    assert resp.stats.sub_queries == ["q0", "q1", "q2"]
+    assert discovery.queries == ["direct query"]
+    assert resp.stats.sub_queries == ["direct query"]
 
 
-def test_valid_non_ascii_subquery_is_not_truncated_by_utf8_bytes():
+def test_valid_non_ascii_query_is_not_truncated_by_utf8_bytes():
     discovery = _CountingDiscovery()
+    query = "界" * 500
 
     resp = anyio.run(
         run_search,
-        SearchRequest(query="x"),
-        fakes.deps(planner=_LongUnicodePlanner(), discovery=discovery),
+        SearchRequest(query=query),
+        fakes.deps(discovery=discovery),
     )
 
-    assert discovery.queries == ["界" * 500]
-    assert resp.stats.sub_queries == ["界" * 500]
+    assert discovery.queries == [query]
+    assert resp.stats.sub_queries == [query]
 
 
 def test_partial_crawl_and_dedup_counts_are_reported():
@@ -856,6 +828,7 @@ def test_partial_reranker_batch_failure_reports_stats_and_keeps_results():
         client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
         batch_size=2,
         timeout_s=30.0,
+        stage_timeout_s=45.0,
     )
 
     resp = anyio.run(
@@ -875,6 +848,176 @@ def test_partial_reranker_batch_failure_reports_stats_and_keeps_results():
     assert resp.stats.reranker_batches_failed == 1
     assert resp.stats.reranker_floor_filled is True
     assert resp.stats.chunks_reranked == 2
+
+
+def test_reranker_stage_timeout_preserves_completed_batch_scores_through_run_search(caplog):
+    secret_query = "secret query that must never appear in reranker logs"
+    caplog.set_level(logging.WARNING, logger="orchestrator.clients.reranker_client")
+    calls = 0
+
+    async def handler(_req):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            await asyncio.sleep(6)
+            return httpx.Response(
+                200,
+                json={
+                    "results": [
+                        {"index": 0, "score": 2.0},
+                        {"index": 1, "score": 1.5},
+                    ]
+                },
+            )
+        await asyncio.Event().wait()
+
+    reranker = RerankerClient(
+        "http://reranker:80",
+        "m",
+        path="/rerank",
+        client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+        batch_size=2,
+        timeout_s=30.0,
+        stage_timeout_s=15.0,
+    )
+    deps = fakes.deps(
+        discovery=_StaticDiscovery(["https://a.test/article"]),
+        chunker=_ManyChunker(),
+        candidate_prefilter=CandidatePrefilterImpl(max_candidates=6),
+        reranker=reranker,
+        resource_policy=ResourcePolicy(rerank_stage_deadline_s=5.0),
+    )
+
+    resp, ended_at = run_in_virtual_time(
+        run_search,
+        SearchRequest(query=secret_query, max_urls=1),
+        deps,
+    )
+
+    assert ended_at == 15.0
+    assert calls == 2
+    assert resp.stats.reranked is True
+    assert resp.stats.reranker_batches == 2
+    assert resp.stats.reranker_batches_failed == 1
+    assert resp.stats.reranker_floor_filled is True
+    assert resp.stats.chunks_reranked == 2
+    assert len(resp.passages) == 6
+    assert [passage.score for passage in resp.passages[:2]] == [2.0, 1.5]
+    assert [
+        passage.score_components[0].name for passage in resp.passages[:2]
+    ] == ["reranker", "reranker"]
+    assert all(passage.score == 0.5 for passage in resp.passages[2:])
+    assert all(passage.score < 1.5 for passage in resp.passages[2:])
+    assert all(
+        passage.score_components[0].name == "reranker_floor"
+        for passage in resp.passages[2:]
+    )
+    records = [
+        record
+        for record in caplog.records
+        if getattr(record, "event", None) == "reranker_batch_failed"
+    ]
+    assert len(records) == 1
+    formatted = json.loads(JsonFormatter().format(records[0]))
+    assert formatted["event"] == "reranker_batch_failed"
+    assert formatted["batch_index"] == 1
+    assert formatted["reason"] == "timeout"
+    assert secret_query not in json.dumps(formatted)
+
+
+def test_reranker_first_batch_timeout_degrades_to_position_fallback_with_exact_counts(caplog):
+    caplog.set_level(logging.WARNING, logger="orchestrator.clients.reranker_client")
+    calls = 0
+
+    async def handler(_req):
+        nonlocal calls
+        calls += 1
+        await asyncio.Event().wait()
+
+    reranker = RerankerClient(
+        "http://reranker:80",
+        "m",
+        path="/rerank",
+        client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+        batch_size=2,
+        timeout_s=10.0,
+        stage_timeout_s=10.0,
+    )
+    deps = fakes.deps(
+        discovery=_StaticDiscovery(["https://a.test/article"]),
+        chunker=_ManyChunker(),
+        candidate_prefilter=CandidatePrefilterImpl(max_candidates=4),
+        reranker=reranker,
+    )
+
+    resp, ended_at = run_in_virtual_time(
+        run_search,
+        SearchRequest(query="x", max_urls=1),
+        deps,
+    )
+
+    assert ended_at == 10.0
+    assert calls == 1
+    assert resp.passages
+    assert resp.stats.reranked is False
+    assert resp.stats.reranker_batches == 1
+    assert resp.stats.reranker_batches_failed == 1
+    assert resp.stats.reranker_floor_filled is False
+    assert resp.stats.chunks_reranked == 0
+    assert all(
+        passage.score_components[0].name == "position_fallback"
+        for passage in resp.passages
+    )
+    records = [
+        record
+        for record in caplog.records
+        if getattr(record, "event", None) == "reranker_batch_failed"
+    ]
+    assert len(records) == 1
+    formatted = json.loads(JsonFormatter().format(records[0]))
+    assert formatted["batch_index"] == 0
+    assert formatted["reason"] == "timeout"
+
+
+def test_reranker_caller_cancellation_propagates_through_run_search():
+    started = asyncio.Event()
+    cancelled = asyncio.Event()
+
+    async def handler(_req):
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            cancelled.set()
+
+    reranker = RerankerClient(
+        "http://reranker:80",
+        "m",
+        path="/rerank",
+        client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+        batch_size=2,
+        timeout_s=30.0,
+        stage_timeout_s=45.0,
+    )
+    deps = fakes.deps(
+        discovery=_StaticDiscovery(["https://a.test/article"]),
+        chunker=_ManyChunker(),
+        candidate_prefilter=CandidatePrefilterImpl(max_candidates=4),
+        reranker=reranker,
+    )
+
+    async def exercise():
+        task = asyncio.create_task(run_search(SearchRequest(query="x", max_urls=1), deps))
+        await started.wait()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    _result, ended_at = run_in_virtual_time(exercise)
+
+    assert ended_at == 0.0
+    assert cancelled.is_set()
+    assert deps.admission.active_searches == 0
 
 
 def test_relevance_floor_returns_fewer_passages_instead_of_padding_weak_chunks():

@@ -19,7 +19,9 @@ SOURCES = ("engine-a", "engine-b", "engine-c")
 def search(answer, query="q", sources=SOURCES, freshness=None):
     transport = httpx.MockTransport(answer if callable(answer) else lambda _request: answer)
     discovery = SearxngDiscovery(
-        "http://searxng:8080", client=httpx.AsyncClient(transport=transport)
+        "http://searxng:8080",
+        config_cache_ttl_s=5.0,
+        client=httpx.AsyncClient(transport=transport),
     )
     return anyio.run(discovery.search, query, sources, freshness)
 
@@ -312,6 +314,7 @@ def test_every_request_carries_the_key_the_client_address_and_the_request_id():
 
     discovery = SearxngDiscovery(
         "http://searxng:8080",
+        config_cache_ttl_s=5.0,
         client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
         api_key="secret",
     )
@@ -328,3 +331,99 @@ def test_every_request_carries_the_key_the_client_address_and_the_request_id():
 
     expected = ("Bearer secret", "127.0.0.1", "req-101")
     assert seen == {"/config": expected, "/search": expected}
+
+
+@pytest.mark.parametrize("bad_ttl", [-0.1, float("nan"), float("inf"), float("-inf"), True])
+def test_searxng_discovery_rejects_invalid_config_cache_ttl(bad_ttl):
+    with pytest.raises(ValueError, match="config_cache_ttl_s"):
+        SearxngDiscovery("http://searxng:8080", config_cache_ttl_s=bad_ttl)
+
+
+def test_known_sources_caches_successful_config_until_ttl_expires_or_refreshed():
+    import asyncio
+
+    from orchestrator.tests.virtual_time import run_in_virtual_time
+
+    searxng = StubbedSearxng(
+        {"bing": StubbedEngine(), "yahoo": StubbedEngine(time_range_support=True)}
+    )
+    discovery = searxng_discovery(searxng, config_cache_ttl_s=5.0)
+
+    async def scenario():
+        first = await discovery.known_sources(["bing", "yahoo"])
+        await asyncio.sleep(4.0)
+        second = await discovery.known_sources(["bing", "yahoo"], freshness="day")
+        await asyncio.sleep(1.5)
+        del searxng.engines["bing"]
+        third = await discovery.known_sources(["bing", "yahoo"])
+        del searxng.engines["yahoo"]
+        cached = await discovery.known_sources(["bing", "yahoo"])
+        refreshed = await discovery.known_sources(["bing", "yahoo"], refresh=True)
+        return first, second, third, cached, refreshed
+
+    (first, second, third, cached, refreshed), _ = run_in_virtual_time(scenario)
+
+    assert first == ("bing", "yahoo")
+    assert second == ("yahoo",)
+    assert third == ("yahoo",)
+    assert cached == ("yahoo",)
+    assert refreshed == ()
+    assert searxng.paths.count("/config") == 3
+
+
+def test_known_sources_with_zero_ttl_disables_caching():
+    from orchestrator.tests.virtual_time import run_in_virtual_time
+
+    searxng = StubbedSearxng({"bing": StubbedEngine()})
+    discovery = searxng_discovery(searxng, config_cache_ttl_s=0.0)
+
+    async def scenario():
+        await discovery.known_sources(["bing"])
+        await discovery.known_sources(["bing"])
+
+    run_in_virtual_time(scenario)
+
+    assert searxng.paths.count("/config") == 2
+
+
+@pytest.mark.parametrize(
+    "bad_answer",
+    [httpx.Response(503), httpx.Response(200, text="not json")],
+    ids=("non-200", "malformed"),
+)
+def test_failed_config_responses_are_never_cached(bad_answer):
+    from orchestrator.tests.virtual_time import run_in_virtual_time
+
+    searxng = StubbedSearxng({"bing": StubbedEngine()}, config_answer=bad_answer)
+    discovery = searxng_discovery(searxng, config_cache_ttl_s=5.0)
+
+    async def scenario():
+        with pytest.raises(DiscoveryUnavailable):
+            await discovery.known_sources(["bing"])
+        searxng.config_answer = None
+        return await discovery.known_sources(["bing"])
+
+    recovered, _ = run_in_virtual_time(scenario)
+
+    assert recovered == ("bing",)
+    assert searxng.paths.count("/config") == 2
+
+
+def test_failed_refresh_clears_stale_config_cache():
+    from orchestrator.tests.virtual_time import run_in_virtual_time
+
+    searxng = StubbedSearxng({"bing": StubbedEngine()})
+    discovery = searxng_discovery(searxng, config_cache_ttl_s=5.0)
+
+    async def scenario():
+        assert await discovery.known_sources(["bing"]) == ("bing",)
+        searxng.config_answer = httpx.Response(503)
+        with pytest.raises(DiscoveryUnavailable):
+            await discovery.known_sources(["bing"], refresh=True)
+        searxng.config_answer = None
+        return await discovery.known_sources(["bing"])
+
+    recovered, _ = run_in_virtual_time(scenario)
+
+    assert recovered == ("bing",)
+    assert searxng.paths.count("/config") == 3

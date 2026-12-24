@@ -23,7 +23,7 @@ Update these documents in the same change as the code. A capability's documents 
 | An MCP tool, its input, its annotations or its results | [Agent interface](specification/agent-interface/README.md), and `.agents/skills/thorondor-web-search/SKILL.md` when an agent calls the tool differently |
 | The MCP protocol revision or the conformance profile | [Agent interface](specification/agent-interface/README.md), and [references.md](specification/references.md) when a linked revision changes |
 | A request limit, a deadline, a health answer or a log field | [Agent interface](specification/agent-interface/README.md) |
-| The contract of `POST /chunk`, a strategy version or a golden file | [Chunking](specification/chunking/README.md) and its topic |
+| A chunking strategy version, separator, fallback or golden file | [Chunking](specification/chunking/README.md) and its topic |
 | An environment variable, its default or its validation | [configuration.md](specification/deployment/configuration.md), and the capability whose behavior the variable changes |
 | A Compose file, service, port or volume | [Deployment](specification/deployment/README.md) |
 | A network of the crawler, an address rule or a domain rule | [URL safety](specification/url-safety/README.md), and [SECURITY.md](../SECURITY.md) when a boundary it states changes |
@@ -49,7 +49,6 @@ Update these documents in the same change as the code. A capability's documents 
 | What Thorondor does for a person, and how a person starts it | [README.md](../README.md) |
 | What a capability owns, how it behaves, its entry points and the outcomes to preserve | The capability's `README.md` and topics under [docs/specification/](specification/README.md) |
 | Status codes, error bodies and field tables of every route of the orchestrator and every tool | [Agent interface](specification/agent-interface/README.md) |
-| Status codes, error bodies and field tables of the chunking service | [Chunk request and response](specification/chunking/chunk-request-and-response.md) |
 | Names, defaults and validation of environment variables | [configuration.md](specification/deployment/configuration.md) |
 | Generation, storage and rotation of secrets | [Deployment](specification/deployment/README.md) |
 | Network topology and egress | [URL safety](specification/url-safety/README.md) |

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Literal
-from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 
@@ -51,30 +50,6 @@ def _post_json(url: str, payload: dict, token: str | None, timeout: float = 30) 
     return _status_from_response(response, token)
 
 
-def list_models(base_url: str, token: str | None = None) -> list[str] | None:
-    """Return model ids from OpenAI-style ``/models`` or ``None`` on failure."""
-    try:
-        response = httpx.get(
-            f"{base_url.rstrip('/')}/models",
-            headers=_auth_headers(token),
-            timeout=15,
-        )
-        response.raise_for_status()
-        payload = response.json()
-    except Exception:
-        return None
-    items = payload.get("data") if isinstance(payload, dict) else payload
-    if not isinstance(items, list):
-        return None
-    models: list[str] = []
-    for item in items:
-        if isinstance(item, dict) and isinstance(item.get("id"), str):
-            models.append(item["id"])
-        elif isinstance(item, str):
-            models.append(item)
-    return models or None
-
-
 def probe_embedding(base_url: str, model: str, token: str | None = None) -> ProbeResult:
     payload = {"input": "ping", "model": model}
     return _post_json(f"{base_url.rstrip('/')}/v1/embeddings", payload, token, timeout=30)
@@ -89,24 +64,3 @@ def probe_reranker(
     payload = {"query": "ping", "documents": ["ping"], "model": model}
     rerank_url = f"{base_url.rstrip('/')}/{rerank_path.lstrip('/')}"
     return _post_json(rerank_url, payload, token, timeout=30)
-
-
-def probe_llm(base_url: str, model: str, token: str | None = None) -> ProbeResult:
-    payload = {"model": model, "messages": [{"role": "user", "content": "ping"}], "max_tokens": 1}
-    return _post_json(f"{base_url.rstrip('/')}/chat/completions", payload, token, timeout=30)
-
-
-def rewrite_host_for_docker(url: str) -> tuple[str, bool]:
-    """Rewrite host loopback URLs to Docker's host gateway name."""
-    parsed = urlsplit(url)
-    if parsed.hostname not in {"localhost", "127.0.0.1"}:
-        return url, False
-    netloc = "host.docker.internal"
-    if parsed.port is not None:
-        netloc = f"{netloc}:{parsed.port}"
-    if parsed.username or parsed.password:
-        userinfo = parsed.username or ""
-        if parsed.password:
-            userinfo = f"{userinfo}:{parsed.password}"
-        netloc = f"{userinfo}@{netloc}"
-    return urlunsplit((parsed.scheme, netloc, parsed.path, parsed.query, parsed.fragment)), True

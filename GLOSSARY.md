@@ -7,7 +7,7 @@ The language of Thorondor: the words its users, its documentation and its code s
 ### Search
 
 **Sub-query**:
-One query that the planner forms from the caller's query and that discovery sends to the sources that are free for it.
+One query that discovery sends to the sources that are free for it.
 _Avoid_: search term (a word of the query), expanded query
 
 **Discovery**:
@@ -24,7 +24,7 @@ _Avoid_: pause (the short gap after every request), suspension (the rest that Se
 
 **Browser backup**:
 The source that opens the result page of DuckDuckGo in a real browser when the other sources bring too few URLs.
-_Avoid_: fallback (what replaces a failed planner, chunker or reranker), browser search
+_Avoid_: fallback (what replaces a failed chunker or reranker), browser search
 
 **Engine**:
 One public search provider that SearXNG queries.
@@ -89,7 +89,7 @@ The text of a page after menus and other repeated parts are removed; passages qu
 _Avoid_: raw Markdown (the text before cleaning), page content
 
 **Verbatim**:
-Said of a passage that equals, character by character, the slice of cleaned Markdown its offsets name, and of a chunk that equals the same kind of slice of the text sent to the chunking service.
+Said of a passage or chunk that equals, character by character, the slice of cleaned Markdown its offsets name.
 _Avoid_: exact match (a search method), quoted, approximate (offsets that only point near the text)
 
 **Evidence span**:
@@ -130,42 +130,10 @@ _Avoid_: captcha (one kind of challenge), block
 A page that holds scripts and almost no text, because the content appears only when the scripts run.
 _Avoid_: blank page, SPA
 
-**Structured format**:
-A kind of structured output that a request names: `links`, `tables`, `json_ld` or `json_schema`.
-_Avoid_: structured profile, profile (a set of search limits)
-
-**Schema extraction**:
-Filling a caller's schema with values from a page, proposed by a language model and accepted only with exact evidence.
-_Avoid_: model extraction, JSON mode
-
-**Page cache**:
-The optional store of fetched pages that only known-URL fetches use.
-_Avoid_: corpus, index, crawl cache
-
-**Stale window**:
-The time after a stored page stops being fresh in which a request may still ask to get it while it is refreshed.
-_Avoid_: grace period, retention (the time until the stored page is deleted)
-
-**Removal record**:
-A stored `404` or `410` answer that shows that a page is gone.
-_Avoid_: tombstone (the code also uses it for an expired crawl job)
-
-**Page change**:
-The result of comparing a fetched page with its stored version: new, same, changed or removed.
-_Avoid_: diff (the list of lines that differ), update
-
-**Target watch**:
-A check of one element of a page for a move from one declared state to another. It runs only when a caller asks.
-_Avoid_: monitor, alert, subscription
-
-**Baseline**:
-The last state in which the target of a watch was found, and with which the next check compares.
-_Avoid_: snapshot (the robots rules kept for a site), history
-
 ### Site map and crawl
 
 **Site crawler**:
-Thorondor while it maps or crawls a site, crawl jobs included. It says who it is and obeys the robots rules of the site.
+Thorondor while it maps or crawls a site. It says who it is and obeys the robots rules of the site.
 _Avoid_: bot, crawler alone (Crawl4AI, the service that opens every page)
 
 **Site map**:
@@ -190,7 +158,7 @@ _Avoid_: canonical URL (a claim that a page makes about itself)
 
 **Crawl scope**:
 The set of URLs that a site map or crawl may fetch: by default those in the origin and directory of the effective URL.
-_Avoid_: job scope (the label that separates the jobs of callers), domain filter
+_Avoid_: domain filter
 
 **Admitted**:
 Accepted for fetching after the scope, address and robots checks. A URL that is not admitted is filtered.
@@ -206,29 +174,7 @@ _Avoid_: rate limit (the refusal of callers when all slots are in use), throttli
 
 **Cooldown**:
 The longer pause of one host after it answered 403 or 429.
-_Avoid_: backoff (the wait before a crawl job repeats an attempt), ban
-
-### Crawl jobs
-
-**Crawl job**:
-A crawl that is stored and runs in the background, so that a caller can poll it, read partial results, cancel it and find it again after a restart.
-_Avoid_: task, asynchronous crawl
-
-**Job scope**:
-The label that separates the crawl jobs of different callers. It does not authenticate a caller.
-_Avoid_: tenant, user, crawl scope (the URLs a crawl may fetch)
-
-**Idempotency claim**:
-The hold that a create request takes on its idempotency key inside a job scope. It lasts until the job expires.
-_Avoid_: lock, deduplication (two URLs or documents that are the same)
-
-**Attempt**:
-One run of a crawl job from its seed. A retry and a restart each start a new attempt.
-_Avoid_: retry (only the attempts after the first)
-
-**Expired job**:
-A finished job whose results are deleted and whose record remains for a short time to say so.
-_Avoid_: tombstone (the code also uses it for a removal record)
+_Avoid_: ban
 
 ### Chunking
 
@@ -237,11 +183,11 @@ A small piece of a text, at most 50 tokens by default, that the chunker cuts fir
 _Avoid_: chunk (the finished passage), sentence (a segment can hold several or a part of one)
 
 **Chunk**:
-A run of adjacent segments of one text that the chunking service returns as one passage, with its size and its offsets.
+A run of adjacent segments of one text that in-process chunking produces as one passage candidate, with its token count and its offsets.
 _Avoid_: segment (the smaller piece a chunk is made of), block
 
 **Token**:
-In every chunk size, count and token budget, one word between whitespace. It is not a token of a model.
+In every chunk size, count and token budget, one Unicode non-whitespace word or one CJK, Kana or Hangul character as counted by `orchestrator/text_tokens.py`. It is not a token of a model.
 _Avoid_: model token (the unit of a model's tokenizer), character
 
 **Semantic reward**:
@@ -249,7 +195,7 @@ The sum of the similarities of every pair of segments inside a chunk. The chunke
 _Avoid_: score (the relevance that the reranker gives to a passage)
 
 **Strategy version**:
-A named, fixed set of chunk sizes, such as `cluster-semantic@1`, that a caller can store to tell whether two chunkings are comparable.
+A named, fixed set of chunk sizes, separators and token counter, such as `cluster-semantic@2`, that tells whether two chunkings are comparable.
 _Avoid_: chunk strategy (the path that made a chunk), model version
 
 **Chunk strategy**:
@@ -292,7 +238,7 @@ _Avoid_: canonical URL (what a page declares about itself), effective URL (the f
 
 **Deduplication key**:
 The normalized form of a URL that decides whether two URLs are the same page of a site crawl.
-_Avoid_: cache key (the key of a stored page), normalized URL (the form that search merges by)
+_Avoid_: normalized URL (the form that search merges by)
 
 **Declared canonical URL**:
 The address that a page names as its canonical one. It is information about the page and is never followed.
@@ -310,10 +256,6 @@ _Avoid_: outbound-only network, provider egress (the route of the other services
 The outbound route of the services that do not crawl, such as the search engine queries of SearXNG.
 _Avoid_: crawler egress
 
-**Egress proxy**:
-The forward proxy in `ssrf-proxy/`. It runs in every stack, and no service is configured to use it.
-_Avoid_: SSRF proxy, Crawl4AI's own proxy (part of the crawler image)
-
 ### Interfaces
 
 **Tool**:
@@ -322,11 +264,11 @@ _Avoid_: function, command, skill
 
 **Stdio proxy**:
 The program that an agent client starts to use the tools over standard input and output: it passes each tool call to a running Thorondor over REST. It runs as `thorondor-mcp` beside the client, or inside the orchestrator container.
-_Avoid_: egress proxy (the forward proxy in `ssrf-proxy/`), MCP server alone, bridge
+_Avoid_: MCP server alone, bridge
 
 **Request ID**:
 The value that joins the log lines of every service that worked on one request.
-_Avoid_: trace ID, correlation ID, job ID (the name of a crawl job)
+_Avoid_: trace ID, correlation ID
 
 ### Results and errors
 
@@ -415,7 +357,7 @@ A project folder that the command created, marked as its own and filled with the
 _Avoid_: managed installation, checkout (a copy of the repository)
 
 **Model mode**:
-Where the embedding model and the reranker run: in containers of the stack with Text Embeddings Inference, in containers of the stack with llama.cpp, or on servers a person already runs.
+Where the embedding model and the reranker run: in containers of the stack with llama.cpp, or on servers a person already runs.
 _Avoid_: profile (the Compose profile a mode activates), backend
 
 **Own endpoint**:
@@ -423,7 +365,7 @@ The address of a model server that a person runs outside the stack. The dashboar
 _Avoid_: custom endpoint, external provider (a hosted service)
 
 **Host overlay**:
-The generated Compose file that lets the chunker reach an embedding server outside the stack.
+The generated Compose file that maps `host.docker.internal` to the host for the orchestrator when a person's own embedding or reranker endpoint runs on the local host.
 _Avoid_: override file, production slice (the image-only Compose file)
 
 **Host rewrite**:
@@ -457,19 +399,19 @@ _Avoid_: transport (the protocol term), mode
 ### Deployment
 
 **Base stack**:
-The Compose services that `docker-compose.yml` starts without a profile: the orchestrator, the chunking service, the egress proxy, SearXNG and Crawl4AI.
+The Compose services that `docker-compose.yml` starts without a profile: the orchestrator, SearXNG and Crawl4AI.
 _Avoid_: core stack, default stack (for the services without model servers)
 
 **Model server**:
-The program that answers embedding, rerank or chat requests over HTTP. Thorondor calls it and never contains its model.
+The program that answers embedding or rerank requests over HTTP. Thorondor calls it and never contains its model.
 _Avoid_: provider, inference container (for a server of any origin)
 
 **Bundled model servers**:
-The embedding server and the reranker that a Compose profile starts beside the base stack.
+The embedding server and the reranker that the `llamacpp-models` Compose profile starts beside the base stack.
 _Avoid_: bundled models (for the servers), default models
 
 **llama.cpp overlay**:
-The Compose file that replaces both bundled model servers with llama.cpp servers that read local GGUF files.
+The Compose file that defines the bundled llama.cpp model servers reading local GGUF files.
 _Avoid_: llama.cpp stack, local mode (for the Compose file)
 
 **Production slice**:
@@ -481,8 +423,8 @@ The existing Docker network that the production slice joins and that `THORONDOR_
 _Avoid_: app network (outside the Compose file), internal network (for a network that Compose creates)
 
 **First-party image**:
-The image of the orchestrator, the chunking service or the egress proxy, built from this repository.
-_Avoid_: Thorondor image (without saying which of the three)
+The image of the orchestrator, built from this repository.
+_Avoid_: Thorondor image
 
 **Digest reference**:
 An image name followed by `@sha256:` and a hash. It names one build for good, while a tag can move to another build.

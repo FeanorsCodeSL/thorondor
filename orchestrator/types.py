@@ -100,6 +100,7 @@ class FetchOptions:
     identity: FetchIdentity
     settle_s: float | None = None
     allow_site_api: bool = False
+    check_robots_txt: bool | None = None
 
 
 @dataclass

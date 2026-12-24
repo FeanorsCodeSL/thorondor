@@ -16,16 +16,12 @@ from mcp_types import (
     TextContent,
     ToolAnnotations,
 )
+from pydantic import ConfigDict
 from thorondor_contracts import THORONDOR_VERSION
 
 MCP_TOOL_ANNOTATIONS = {
     "web_search": ToolAnnotations(read_only_hint=True, open_world_hint=True),
-    "web_fetch": ToolAnnotations(
-        read_only_hint=False,
-        destructive_hint=False,
-        idempotent_hint=False,
-        open_world_hint=True,
-    ),
+    "web_fetch": ToolAnnotations(read_only_hint=True, open_world_hint=True),
     "web_map": ToolAnnotations(read_only_hint=True, open_world_hint=True),
     "web_crawl": ToolAnnotations(read_only_hint=True, open_world_hint=True),
 }
@@ -41,6 +37,30 @@ class MCPRequestValidationError(Exception):
 
 def tool_annotations(name: str) -> ToolAnnotations:
     return MCP_TOOL_ANNOTATIONS[name].model_copy(deep=True)
+
+
+def register_mcp_tool(
+    server: Any,
+    fn: Callable[..., Awaitable[dict[str, Any]]],
+    *,
+    name: str,
+    description: str,
+    max_bytes: Callable[[], int],
+) -> None:
+    server.add_tool(
+        wrap_mcp_tool(fn, max_bytes),
+        name=name,
+        description=description,
+        annotations=tool_annotations(name),
+    )
+    tool = server._tool_manager.get_tool(name)
+    base = tool.fn_metadata.arg_model
+    tool.fn_metadata.arg_model = type(
+        base.__name__,
+        (base,),
+        {"model_config": ConfigDict(**base.model_config, extra="forbid")},
+    )
+    tool.parameters["additionalProperties"] = False
 
 
 def unknown_tool_middleware(list_tools: ToolListProvider) -> ServerMiddleware[Any]:
@@ -136,7 +156,7 @@ def _call_tool_result(payload: dict[str, Any], is_error: bool) -> CallToolResult
         content=[
             TextContent(
                 type="text",
-                text=json.dumps(payload, ensure_ascii=True, separators=(",", ":")),
+                text=json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
             )
         ],
         structured_content=payload,
@@ -146,5 +166,4 @@ def _call_tool_result(payload: dict[str, Any], is_error: bool) -> CallToolResult
 
 
 def _serialized_size(result: CallToolResult) -> int:
-    body = result.model_dump(mode="json", by_alias=True, exclude_none=True)
-    return len(json.dumps(body, separators=(",", ":")).encode("utf-8"))
+    return len(result.model_dump_json(by_alias=True, exclude_none=True).encode("utf-8"))

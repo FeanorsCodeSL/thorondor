@@ -5,7 +5,7 @@ This page owns how a person's own model servers are configured: the `Endpoints` 
 
 ## Endpoints screen
 
-The form edits `EMBEDDING_ENDPOINT`, `EMBEDDING_MODEL`, `EMBEDDING_API_KEY`, `RERANKER_ENDPOINT`, `RERANKER_MODEL`, `RERANKER_PATH`, `RERANKER_API_KEY`, `LLM_ENDPOINT`, `LLM_MODEL` and `LLM_API_KEY`. The three API keys are masked. `Save` writes them as mode `byo`, with `/rerank` for a blank path, through the [save flow](settings-files.md#flow).
+The form edits `EMBEDDING_ENDPOINT`, `EMBEDDING_MODEL`, `EMBEDDING_API_KEY`, `RERANKER_ENDPOINT`, `RERANKER_MODEL`, `RERANKER_PATH` and `RERANKER_API_KEY`. The two API keys are masked. `Save` writes them as mode `byo`, with `/rerank` for a blank path, through the [save flow](settings-files.md#flow).
 
 ## Connection test
 
@@ -26,21 +26,20 @@ The screen then shows the rewritten addresses and one result for each server:
 | `unreachable` | No connection, or no answer within 30 seconds |
 | `other` | Any other status |
 
-The API key is sent as a bearer token and is not part of a result. The LLM endpoint is not tested.
+The API key is sent as a bearer token and is not part of a result.
 
 ## Host rewrite
 
-Inside a container `localhost` is the container itself. A save in mode `byo` replaces the host `localhost` or `127.0.0.1` of the embedding and the reranker endpoint with `host.docker.internal`, and keeps the scheme, port, path and query. `LLM_ENDPOINT` is stored as typed.
+Inside a container `localhost` is the container itself. A save in mode `byo` replaces the host `localhost` or `127.0.0.1` of the embedding and the reranker endpoint with `host.docker.internal`, and keeps the scheme, port, path and query. `rewrite_host_for_docker` lives in `thorondor_cli/state.py`.
 
 ## Host overlay
 
-The base Compose file attaches the chunker, which calls the embedding server, only to the `internal` network. In mode `byo`, when `EMBEDDING_ENDPOINT` has a host other than `embedding`:
+The orchestrator calls both the embedding server and the reranker and is attached to `egress` in the base Compose file. In mode `byo`, when `EMBEDDING_ENDPOINT` or `RERANKER_ENDPOINT` names `host.docker.internal`:
 
-1. A save writes `docker-compose.host-endpoints.yml` into the project folder. It attaches the chunker to `internal` and `egress`.
-2. When the embedding or the reranker endpoint names `host.docker.internal`, the overlay also maps that name to `host-gateway` for the chunker and the orchestrator.
-3. A [deployment](stack-deployment.md) adds the overlay to its Compose files. It fails when the file is missing.
+1. A save writes `docker-compose.host-endpoints.yml` into the project folder. It adds `extra_hosts: ["host.docker.internal:host-gateway"]` to `orchestrator`.
+2. A [deployment](stack-deployment.md) adds the overlay to its Compose files. It fails when the file is missing.
 
-The orchestrator, which calls the reranker, is attached to `egress` in the base file. The networks are described in [URL safety](../url-safety/README.md).
+Remote BYO endpoints that do not name `host.docker.internal` and in-stack model modes need no overlay. The networks are described in [URL safety](../url-safety/README.md).
 
 ## Limits
 
@@ -51,5 +50,5 @@ The orchestrator, which calls the reranker, is attached to `egress` in the base 
 
 ## Decision
 
-- [A generated overlay gives the chunker egress only for an external embedding server](../../adr/0702-generated-overlay-for-external-embedding-servers.md)
+- [A generated overlay maps host-local model servers for the orchestrator](../../adr/0716-generated-overlay-for-host-local-model-servers.md)
 - [The connection test sends real model requests](../../adr/0707-connection-test-sends-real-model-requests.md)

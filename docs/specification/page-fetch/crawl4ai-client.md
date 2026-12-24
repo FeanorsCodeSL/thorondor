@@ -12,12 +12,16 @@ The caller of `fetch` passes `FetchOptions` from `orchestrator/types.py`. Its fi
 | `FetchIdentity` | Used for | User agent | `check_robots_txt` |
 |---|---|---|---|
 | `REQUESTED_PAGE` | The pages of a search and of a known-URL fetch, the result page of the browser backup, and every page of `extract` | None is named. Crawl4AI sends its [default](../deployment/upstream-components.md#crawl4ai), the name of an ordinary Chrome | `false` |
-| `SITE_CRAWLER` | The pages of a site map, a site crawl and a crawl job, and the `robots.txt` and sitemap files they read | `CRAWLER_USER_AGENT` | The value of `CRAWL_RESPECT_ROBOTS_TXT` |
+| `SITE_CRAWLER` | The pages of a site map and a site crawl, and the `robots.txt` and sitemap files they read | `CRAWLER_USER_AGENT` | `options.check_robots_txt` when set, otherwise `CRAWL_RESPECT_ROBOTS_TXT` (`robots.txt` passes `check_robots_txt=False`) |
 
 - With `check_robots_txt` `true`, Crawl4AI refuses a page that `robots.txt` forbids before it opens it, and the outcome is `robots_refused`. Site map and site crawl also apply the robots rules themselves, as [Robots policy](../site-crawl/robots-policy.md) describes.
 - Thorondor makes up and rotates no user agent, and uses no proxy pool. A fetch request has no field for headers, cookies, a user agent or a script, so a caller cannot add one.
 
-The other two fields of `FetchOptions` are optional. `settle_s` is sent as `delay_before_return_html`: the seconds that Crawl4AI waits after the page has loaded and before it reads it. It is `REQUESTED_PAGE_SETTLE_S`, one second, for the pages of a search and of a fetch, because some pages add their text only after they have loaded, and two seconds for the browser backup. A site map, a site crawl and a machine-readable address do not wait, so a page of a crawl can lack such text. `allow_site_api` permits the [machine-readable addresses](#machine-readable-addresses), and is `false` by default.
+The other optional fields of `FetchOptions` control page timing, machine-readable addresses and robots-check overrides:
+
+- `settle_s` is sent as `delay_before_return_html`: the seconds that Crawl4AI waits after the page has loaded and before it reads it. It is `REQUESTED_PAGE_SETTLE_S`, one second, for the pages of a search and of a fetch, because some pages add their text only after they have loaded, and two seconds for the browser backup. A site map, a site crawl and a machine-readable address do not wait, so a page of a crawl can lack such text.
+- `allow_site_api` permits the [machine-readable addresses](#machine-readable-addresses), and is `false` by default.
+- `check_robots_txt` (`bool | None`, default `None`) overrides the default `check_robots_txt` boolean sent in `CrawlerRunConfig` when not `None`. Site operations pass `check_robots_txt=False` when fetching `/robots.txt` while keeping `SITE_CRAWLER` identity.
 
 ## Browser session
 
@@ -40,7 +44,7 @@ Some sites refuse programs on their normal pages, or surround the text with much
 - Every other address is read as usual, among them a tag, a user, an issue or a file, another host or port, an address with credentials, and a GitHub page whose first path segment is in `GITHUB_NAMES_WITHOUT_REPOSITORIES`.
 - Line ends become `\n`. The Stack Exchange texts lose the one level of HTML entities that the API adds.
 
-**When.** `allow_site_api` must be `true` and the identity `REQUESTED_PAGE`. A search always permits it. A known-URL fetch permits it when the request has the capability `markdown` and neither `raw_html`, a structured format nor a watch. Site map, site crawl and crawl jobs never do.
+**When.** `allow_site_api` must be `true` and the identity `REQUESTED_PAGE`. A search always permits it. A known-URL fetch permits it when the request has the capability `markdown` and not `raw_html`. Site map and site crawl never do.
 
 **How.** The address goes through Crawl4AI with the request above, in the slots that the page already holds, one attempt for each address. The address must pass the [URL check](../url-safety/README.md) before it is sent, and so must the final URL after a redirect. All requests for one page together end at half of the time that the page has left when it gets its slots, and at least three seconds before the batch deadline. With less than five seconds left, none is sent.
 

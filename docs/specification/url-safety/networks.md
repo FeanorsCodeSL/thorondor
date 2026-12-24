@@ -5,16 +5,16 @@ Which networks each container joins, in every Compose file. This page owns the n
 
 ## Local stacks
 
-`docker-compose.yml` and the file of a managed project, `thorondor_cli/assets/docker-compose.yml`, define the same networks and members. `docker-compose.llamacpp.yml` changes no network.
+`docker-compose.yml` and the file of a managed project, `thorondor_cli/assets/docker-compose.yml`, define the same networks and members. `docker-compose.llamacpp.yml` attaches `embedding` and `reranker` to `internal` only.
 
 | Network | `internal: true` | Members |
 |---|---|---|
-| `internal` | Yes | `orchestrator`, `chunker`, `searxng`, `egress-proxy`, `embedding`, `reranker` |
-| `egress` | No | `orchestrator`, `searxng`, `egress-proxy`, `embedding`, `reranker` |
+| `internal` | Yes | `orchestrator`, `searxng`, and under `llamacpp-models` also `embedding` and `reranker` |
+| `egress` | No | `orchestrator`, `searxng` |
 | `crawl-control` | Yes | `orchestrator`, `crawl4ai` |
 | `crawl-egress` | No | `crawl4ai` |
 
-`embedding` and `reranker` exist only with the profile `bundled-models` or `llamacpp-models`. The generated overlay `docker-compose.host-endpoints.yml` adds `chunker` to `egress`, so that it can reach an embedding endpoint outside the stack; the [Configurator](../configurator/README.md) owns when it is written.
+`embedding` and `reranker` exist only with `docker-compose.llamacpp.yml` and the profile `llamacpp-models`. The generated overlay `docker-compose.host-endpoints.yml` maps `host.docker.internal` to `host-gateway` on `orchestrator` without changing networks; the [Configurator](../configurator/README.md) owns when it is written.
 
 ## Production slice
 
@@ -22,13 +22,20 @@ Which networks each container joins, in every Compose file. This page owns the n
 
 | Network | `internal: true` | Members |
 |---|---|---|
-| `thorondor-internal` | Yes | `thorondor`, `thorondor-chunker`, `searxng`, `thorondor-egress-proxy` |
-| `thorondor-egress` | No | `searxng`, `thorondor-egress-proxy` |
+| `thorondor-internal` | Yes | `thorondor`, `searxng` |
+| `thorondor-egress` | No | `searxng` |
 | `thorondor-crawl-control` | Yes | `thorondor`, `crawl4ai` |
 | `thorondor-crawl-egress` | No | `crawl4ai` |
-| `app-network`, external, with the name in `THORONDOR_APP_NETWORK` | Set by its owner | `thorondor`, `thorondor-chunker` |
+| `app-network`, external, with the name in `THORONDOR_APP_NETWORK` | Must be `false` on the host so `thorondor` can resolve DNS | `thorondor` |
 
-`docker-compose.crawl-jobs-test.yml` runs its one container with `network_mode: none`.
+Because Compose YAML cannot inspect an external network's host attributes, verify on the Docker host that `THORONDOR_APP_NETWORK` is not internal and that `thorondor` can resolve external DNS for URL safety checks:
+
+```sh
+docker network inspect "$THORONDOR_APP_NETWORK" --format '{{.Internal}}'
+docker compose --env-file .env --env-file .env.production -f docker-compose.production.yml exec -T thorondor python -c "import socket; print(socket.getaddrinfo('example.com', 443)[0][4][0])"
+```
+
+The first command must print `false` and the second must resolve a public IP address; otherwise every target URL fails closed during address checks.
 
 ## The crawler
 
@@ -40,7 +47,7 @@ The [Compose egress check](compose-egress-check.md) verifies these rules. A Comp
 
 ## Provider egress
 
-SearXNG joins the egress network because it queries the search engines itself. In the local stacks the orchestrator and the model servers join it as well. In the production slice the orchestrator and the chunker reach the model services over the external network.
+SearXNG joins the egress network because it queries the search engines itself. In the local stacks the orchestrator joins `egress` for DNS resolution and remote model endpoints, while local llama.cpp model servers stay on `internal` only. In the production slice the orchestrator reaches the model services and DNS over the external `app-network`.
 
 ## Published ports
 

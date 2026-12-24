@@ -3,38 +3,18 @@ from __future__ import annotations
 import asyncio
 import time
 from collections import Counter
-from dataclasses import replace
 from inspect import isawaitable
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
-from thorondor_contracts import StructuredFormat
-
-from .diffing import bounded_diff
 from .models import (
-    FetchCacheInfo,
     FetchOutcomeCount,
     FetchRequest,
     FetchResponse,
     FetchResult,
     FetchStats,
-    PageChange,
-    TargetWatchResult,
 )
 from .outcome_codes import FetchOutcomeCode
-from .page_cache import (
-    PageCacheRecord,
-    StoredTargetSnapshot,
-    build_cache_key,
-    cache_bypass_reason,
-    has_url_credentials,
-    source_hash,
-    watch_fingerprint,
-)
 from .resource_policy import RouteDeadlineExceeded
-from .schema_extraction import apply_schema_extraction
-from .structured_extraction import extract_structured
-from .structured_models import StructuredExtraction, StructuredValidationFailure
-from .target_watch import evaluate_watch, resolve_target
 from .types import (
     REQUESTED_PAGE_SETTLE_S,
     FetchIdentity,
@@ -53,8 +33,6 @@ RETRYABLE_FETCH_OUTCOMES = {
     FetchOutcomeCode.RATE_LIMITED,
     FetchOutcomeCode.CAPACITY_UNAVAILABLE,
 }
-REMOVED_STATUSES = {404, 410}
-FETCH_RESPONSE_ENVELOPE_RESERVE_BYTES = 65_536
 
 
 def _elapsed_ms(started: float) -> int:
@@ -68,8 +46,6 @@ def _fetch_options(request: FetchRequest) -> FetchOptions:
         allow_site_api=(
             "markdown" in request.capabilities
             and "raw_html" not in request.capabilities
-            and not request.structured_formats
-            and request.watch is None
         ),
     )
 
@@ -93,93 +69,28 @@ def _returned_bytes(
     return sum(len(text.encode("utf-8", "replace")) for text in returned if text)
 
 
-def materialize_fetch_result(
-    outcome: FetchStageOutcome,
-    capabilities: frozenset[str],
-    deps: PipelineDeps,
-    structured_formats: tuple[StructuredFormat, ...] = (),
-) -> tuple[FetchResult, str | None, str | None]:
-    page = outcome.page
-    code = outcome.code
-    final_url = outcome.final_url or (page.final_url if page is not None else None)
-    markdown = None
-    raw_html = None
-    source_html = (page.raw_html or page.html) if page is not None else None
-    code, markdown, raw_html, structured = _content_payload(
-        outcome,
-        page,
-        code,
-        final_url,
-        source_html,
-        capabilities,
-        deps,
-        structured_formats,
-    )
-    headers = _response_headers(outcome)
-    result = FetchResult(
-        requested_url=outcome.requested_url,
-        final_url=final_url,
-        outcome=code.value,
-        retryable=code in RETRYABLE_FETCH_OUTCOMES,
-        status_code=outcome.status_code,
-        content_type=outcome.content_type,
-        title=outcome.title,
-        retrieval_method=outcome.retrieval_method or None,
-        elapsed_ms=outcome.elapsed_ms,
-        capabilities=sorted(capabilities),
-        markdown=markdown if "markdown" in capabilities else None,
-        raw_html=raw_html,
-        links=outcome.links if "links" in capabilities else {},
-        metadata=outcome.metadata if "metadata" in capabilities else {},
-        structured=structured,
-        response_headers=headers,
-    )
-    return result, markdown, source_html
-
-
-def _unsupported_structured(
-    structured_formats: tuple[StructuredFormat, ...],
-) -> list[StructuredExtraction]:
-    return [
-        StructuredExtraction(format=format_name, status="unsupported")
-        for format_name in structured_formats
-    ]
-
-
 def _content_payload(
-    outcome: FetchStageOutcome,
     page: Page | None,
     code: FetchOutcomeCode,
-    final_url: str | None,
-    source_html: str | None,
     capabilities: frozenset[str],
     deps: PipelineDeps,
-    structured_formats: tuple[StructuredFormat, ...],
-) -> tuple[FetchOutcomeCode, str | None, str | None, list[StructuredExtraction]]:
-    structured = _unsupported_structured(structured_formats)
+) -> tuple[FetchOutcomeCode, str | None, str | None]:
     if code != FetchOutcomeCode.CONTENT or page is None:
-        return code, None, None, structured
+        return code, None, None
     try:
         cleaned = deps.markdown_cleaner.clean(page).page
         markdown = cleaned.markdown.strip() or page.markdown.strip()
         if not markdown:
-            return FetchOutcomeCode.EXTRACTION_EMPTY, None, None, structured
+            return FetchOutcomeCode.EXTRACTION_EMPTY, None, None
         raw_html = page.raw_html or page.html if "raw_html" in capabilities else None
         if (
             _returned_bytes(markdown, raw_html, capabilities)
             > deps.resource_policy.max_content_bytes
         ):
-            return FetchOutcomeCode.CONTENT_TOO_LARGE, None, None, structured
-        if structured_formats and source_html:
-            structured = extract_structured(
-                source_html,
-                final_url or outcome.requested_url,
-                markdown,
-                structured_formats,
-            )
-        return code, markdown, raw_html, structured
+            return FetchOutcomeCode.CONTENT_TOO_LARGE, None, None
+        return code, markdown, raw_html
     except Exception:
-        return FetchOutcomeCode.LOCAL_PROCESSING_FAILURE, None, None, structured
+        return FetchOutcomeCode.LOCAL_PROCESSING_FAILURE, None, None
 
 
 def _response_headers(outcome: FetchStageOutcome) -> dict[str, str]:
@@ -199,637 +110,50 @@ def wire_fetch_result(
     outcome: FetchStageOutcome,
     capabilities: frozenset[str],
     deps: PipelineDeps,
-    structured_formats: tuple[StructuredFormat, ...] = (),
 ) -> FetchResult:
-    return materialize_fetch_result(
-        outcome,
+    page = outcome.page
+    final_url = outcome.final_url or (page.final_url if page is not None else None)
+    code, markdown, raw_html = _content_payload(
+        page,
+        outcome.code,
         capabilities,
         deps,
-        structured_formats,
-    )[0]
-
-
-def _trim_structured_extraction(
-    extraction: StructuredExtraction,
-) -> StructuredExtraction | None:
-    values = extraction.model_dump()
-    if extraction.links:
-        values["links"].pop()
-        values["omitted_items"] += 1
-        values["status"] = "truncated"
-    elif extraction.tables:
-        table = values["tables"][-1]
-        if len(table["rows"]) > 1:
-            row = table["rows"].pop()
-            values["omitted_items"] += max(1, len(row))
-        else:
-            table = values["tables"].pop()
-            values["omitted_items"] += max(
-                1,
-                sum(len(row) for row in table["rows"]),
-            )
-        values["status"] = "truncated"
-    elif extraction.documents:
-        values["documents"].pop()
-        values["omitted_items"] += 1
-        values["status"] = "truncated"
-    elif extraction.format == "json_schema" and (
-        extraction.data is not None or extraction.fields
-    ):
-        return StructuredExtraction(
-            format="json_schema",
-            status="validation_failed",
-            document_id=extraction.document_id,
-            validation_failures=[
-                StructuredValidationFailure(path="", code="response_budget_exceeded")
-            ],
-            model_usage=extraction.model_usage,
-            omitted_items=max(1, len(extraction.fields)),
-        )
-    else:
-        return None
-    return StructuredExtraction.model_validate(values)
-
-
-def _bound_fetch_result(result: FetchResult, max_bytes: int) -> None:
-    while len(result.model_dump_json().encode("utf-8")) > max_bytes:
-        candidates = [
-            (len(item.model_dump_json().encode("utf-8")), index)
-            for index, item in enumerate(result.structured)
-            if item.links
-            or item.tables
-            or item.documents
-            or (item.format == "json_schema" and (item.data is not None or item.fields))
-        ]
-        if not candidates:
-            return
-        _size, index = max(candidates)
-        replacement = _trim_structured_extraction(result.structured[index])
-        if replacement is None:
-            return
-        result.structured[index] = replacement
-
-
-def _bound_fetch_results(results: list[FetchResult], max_response_bytes: int) -> None:
-    available = max_response_bytes - FETCH_RESPONSE_ENVELOPE_RESERVE_BYTES
-    if not results or available <= 0:
-        return
-    result_budget = available // len(results)
-    for result in results:
-        _bound_fetch_result(result, result_budget)
-
-
-def _record_to_result(
-    record: PageCacheRecord,
-    state: str,
-    reason: str,
-    now: float,
-    requested_url: str,
-) -> FetchResult:
+    )
     return FetchResult(
-        requested_url=requested_url,
-        final_url=record.final_url,
-        outcome=record.outcome,
-        retryable=False,
-        status_code=record.status_code,
-        content_type=record.content_type,
-        title=record.title,
-        retrieval_method=record.retrieval_method,
-        elapsed_ms=0,
-        capabilities=list(record.capabilities),
-        markdown=record.markdown if "markdown" in record.capabilities else None,
-        raw_html=record.raw_html if "raw_html" in record.capabilities else None,
-        links=record.links if "links" in record.capabilities else {},
-        metadata=record.metadata if "metadata" in record.capabilities else {},
-        response_headers=record.response_headers,
-        cache=FetchCacheInfo(
-            state=state,
-            reason=reason,
-            age_s=max(0.0, now - record.fetched_at),
-        ),
-        change=PageChange(
-            state="removed" if record.status_code in REMOVED_STATUSES else "same",
-            previous_sha256=record.source_hash,
-            current_sha256=record.source_hash,
-            previous_status=record.status_code,
-            current_status=record.status_code,
-        ),
+        requested_url=outcome.requested_url,
+        final_url=final_url,
+        outcome=code.value,
+        retryable=code in RETRYABLE_FETCH_OUTCOMES,
+        status_code=outcome.status_code,
+        content_type=outcome.content_type,
+        title=outcome.title,
+        retrieval_method=outcome.retrieval_method or None,
+        elapsed_ms=outcome.elapsed_ms,
+        capabilities=sorted(capabilities),
+        markdown=markdown if "markdown" in capabilities else None,
+        raw_html=raw_html,
+        links=outcome.links if "links" in capabilities else {},
+        metadata=outcome.metadata if "metadata" in capabilities else {},
+        response_headers=_response_headers(outcome),
     )
 
 
-def _page_change(
-    previous: PageCacheRecord | None,
-    current_hash: str | None,
-    current_status: int | None,
-) -> PageChange:
-    if current_status in REMOVED_STATUSES:
-        state = "removed"
-    elif previous is None:
-        state = "new"
-    elif previous.source_hash == current_hash and previous.status_code == current_status:
-        state = "same"
-    else:
-        state = "changed"
-    return PageChange(
-        state=state,
-        previous_sha256=previous.source_hash if previous else None,
-        current_sha256=current_hash,
-        previous_status=previous.status_code if previous else None,
-        current_status=current_status,
-    )
-
-
-def _cacheable(result: FetchResult) -> bool:
-    return result.outcome == FetchOutcomeCode.CONTENT.value or _is_tombstone(result)
-
-
-def _is_tombstone(result: FetchResult) -> bool:
-    return (
-        result.outcome == FetchOutcomeCode.UPSTREAM_FAILURE.value
-        and result.status_code in REMOVED_STATUSES
-    )
-
-
-def _build_record(
-    result: FetchResult,
-    markdown: str | None,
-    cache_key: str,
-    url_identity: str,
-    cleaner_version: str,
-    now: float,
-    deps: PipelineDeps,
-) -> PageCacheRecord:
-    return PageCacheRecord(
-        cache_key=cache_key,
-        url_identity=url_identity,
-        requested_url=result.requested_url,
-        final_url=result.final_url,
-        outcome=result.outcome,
-        status_code=result.status_code,
-        content_type=result.content_type,
-        title=result.title,
-        retrieval_method=result.retrieval_method,
-        capabilities=tuple(result.capabilities),
-        markdown=markdown,
-        raw_html=result.raw_html if deps.page_cache_raw_html_enabled else None,
-        links=result.links,
-        metadata=result.metadata,
-        response_headers=result.response_headers,
-        source_hash=source_hash(markdown),
-        cleaner_version=cleaner_version,
-        fetched_at=now,
-        expires_at=now + deps.page_cache_ttl_s,
-        retained_until=now + deps.page_cache_retention_s,
-    )
-
-
-def _project_snapshot(
-    snapshot: StoredTargetSnapshot,
-    request: FetchRequest,
-    now: float,
-) -> StoredTargetSnapshot:
-    if request.watch is None:
-        return cast(StoredTargetSnapshot, replace(snapshot, updated_at=now))
-    attributes = {
-        state.attribute.casefold(): snapshot.attributes.get(state.attribute.casefold(), "")
-        for state in (request.watch.expected, request.watch.desired)
-        if state is not None and state.attribute is not None
-    }
-    return StoredTargetSnapshot(
-        resolution=snapshot.resolution,
-        text=snapshot.text,
-        attributes=attributes,
-        updated_at=now,
-    )
-
-
-def _watch_key(request: FetchRequest) -> str:
-    return watch_fingerprint(request.watch.model_dump(exclude_none=True))
-
-
-def _target_baseline(snapshot: StoredTargetSnapshot | None) -> StoredTargetSnapshot | None:
-    if snapshot is None:
-        return None
-    if snapshot.resolution == "found":
-        return snapshot
-    if snapshot.baseline_updated_at is None:
-        return None
-    return StoredTargetSnapshot(
-        resolution="found",
-        text=snapshot.baseline_text,
-        attributes=snapshot.baseline_attributes or {},
-        updated_at=snapshot.baseline_updated_at,
-    )
-
-
-def _stored_target_snapshot(
-    current: StoredTargetSnapshot,
-    previous: StoredTargetSnapshot | None,
-) -> StoredTargetSnapshot:
-    baseline = current if current.resolution == "found" else previous
-    return cast(
-        StoredTargetSnapshot,
-        replace(
-            current,
-            baseline_text=baseline.text if baseline is not None else None,
-            baseline_attributes=baseline.attributes if baseline is not None else None,
-            baseline_updated_at=baseline.updated_at if baseline is not None else None,
-        ),
-    )
-
-
-async def _cached_watch_result(
-    request: FetchRequest,
-    deps: PipelineDeps,
-    cache_key: str,
-) -> TargetWatchResult | None:
-    if request.watch is None:
-        return None
-    watch_key = _watch_key(request)
-    snapshot = await deps.page_cache.get_target(cache_key, watch_key)
-    if snapshot is None:
-        return None
-    previous = snapshot if snapshot.resolution == "found" else _target_baseline(snapshot)
-    return evaluate_watch(request.watch, previous, snapshot)
-
-
-async def _fetch_outcome(
-    request: FetchRequest,
-    url: str,
-    capabilities: frozenset[str],
-    deps: PipelineDeps,
-) -> FetchStageOutcome:
-    fetched = await deps.extractor.fetch(
-        [url],
-        capabilities,
-        "raw_html" in capabilities,
-        _fetch_options(request),
-    )
-    if fetched:
-        return fetched[0]
-    return FetchStageOutcome(
-        requested_url=url,
-        final_url=None,
-        code=FetchOutcomeCode.UPSTREAM_FAILURE,
-        retrieval_method="crawl4ai_browser",
-        elapsed_ms=0,
-    )
-
-
-async def _conditionally_revalidate(
-    url: str,
-    capabilities: frozenset[str],
-    previous: PageCacheRecord,
-    deps: PipelineDeps,
-) -> FetchStageOutcome | None:
-    revalidate = getattr(deps.extractor, "revalidate", None)
-    if revalidate is None or "javascript" in capabilities:
-        return None
-    etag = previous.response_headers.get("etag")
-    last_modified = previous.response_headers.get("last-modified")
-    if not etag and not last_modified:
-        return None
-    return await revalidate(
-        url,
-        capabilities,
-        etag,
-        last_modified,
-        "raw_html" in capabilities,
-    )
-
-
-def _apply_change(
-    result: FetchResult,
-    previous: PageCacheRecord | None,
-    current_hash: str,
-    current_markdown: str | None,
-    deps: PipelineDeps,
-) -> None:
-    result.change = _page_change(previous, current_hash, result.status_code)
-    if result.change.state == "same":
-        return
-    result.diff = bounded_diff(
-        previous.markdown if previous is not None else None,
-        current_markdown,
-        deps.page_diff_max_input_lines,
-        deps.page_diff_max_operations,
-        deps.page_diff_max_output_lines,
-    )
-
-
-async def _coalesced_result(
-    request: FetchRequest,
-    deps: PipelineDeps,
-    latest: PageCacheRecord,
-    baseline: PageCacheRecord | None,
-    now: float,
-    url: str,
-    cache_key: str,
-) -> FetchResult:
-    result = _record_to_result(
-        latest,
-        "revalidated",
-        "coalesced",
-        now,
-        url,
-    )
-    _apply_change(result, baseline, latest.source_hash, latest.markdown, deps)
-    result.watch = await _cached_watch_result(request, deps, cache_key)
-    return result
-
-
-async def _not_modified_result(
-    request: FetchRequest,
-    deps: PipelineDeps,
-    previous: PageCacheRecord,
-    now: float,
-    url: str,
-    cache_key: str,
-) -> FetchResult:
-    refreshed = cast(
-        PageCacheRecord,
-        replace(
-            previous,
-            fetched_at=now,
-            expires_at=now + deps.page_cache_ttl_s,
-        ),
-    )
-    await deps.page_cache.put(refreshed)
-    result = _record_to_result(
-        refreshed,
-        "revalidated",
-        "not_modified",
-        now,
-        url,
-    )
-    result.watch = await _cached_watch_result(request, deps, cache_key)
-    return result
-
-
-def _refreshed_record(
-    result: FetchResult,
-    markdown: str | None,
-    cache_key: str,
-    url_identity: str,
-    now: float,
-    deps: PipelineDeps,
-) -> PageCacheRecord | None:
-    if not _cacheable(result):
-        return None
-    return _build_record(
-        result,
-        markdown,
-        cache_key,
-        url_identity,
-        getattr(deps.markdown_cleaner, "cleaner_version", "unknown"),
-        now,
-        deps,
-    )
-
-
-def _watch_snapshot(
-    result: FetchResult,
-    source_html: str | None,
-    request: FetchRequest,
-    now: float,
-) -> StoredTargetSnapshot:
-    if result.outcome == FetchOutcomeCode.CONTENT.value:
-        return _project_snapshot(
-            resolve_target(source_html, request.watch.target),
-            request,
-            now,
-        )
-    if _is_tombstone(result):
-        return StoredTargetSnapshot("missing", None, {}, now)
-    return StoredTargetSnapshot("unsupported", None, {}, now)
-
-
-async def _persist_refresh(
-    request: FetchRequest,
-    deps: PipelineDeps,
-    cache_key: str,
-    result: FetchResult,
-    record: PageCacheRecord | None,
-    source_html: str | None,
-    now: float,
-) -> None:
-    if request.watch is None:
-        if record is not None:
-            await deps.page_cache.put(record)
-        return
-    current = _watch_snapshot(result, source_html, request, now)
-    watch_key = _watch_key(request)
-    stored_previous = await deps.page_cache.get_target(cache_key, watch_key)
-    previous_target = _target_baseline(stored_previous)
-    result.watch = evaluate_watch(request.watch, previous_target, current)
-    if record is not None:
-        await deps.page_cache.put_with_target(
-            record,
-            watch_key,
-            _stored_target_snapshot(current, previous_target),
-        )
-
-
-async def _refresh_one(
-    request: FetchRequest,
-    url: str,
-    capabilities: frozenset[str],
-    deps: PipelineDeps,
-    cache_key: str,
-    url_identity: str,
-    baseline: PageCacheRecord | None,
-) -> FetchResult:
-    lock = deps.page_refresh.lock_for(cache_key)
-    async with lock:
-        now = time.time()
-        latest = await deps.page_cache.get(cache_key)
-        if latest is not None and (
-            baseline is None or latest.fetched_at > baseline.fetched_at
-        ):
-            return await _coalesced_result(
-                request,
-                deps,
-                latest,
-                baseline,
-                now,
-                url,
-                cache_key,
-            )
-        previous = latest or baseline
-        outcome = None
-        if previous is not None:
-            outcome = await _conditionally_revalidate(url, capabilities, previous, deps)
-        if previous is not None and outcome is not None and outcome.status_code == 304:
-            return await _not_modified_result(
-                request,
-                deps,
-                previous,
-                now,
-                url,
-                cache_key,
-            )
-        if outcome is None:
-            outcome = await _fetch_outcome(request, url, capabilities, deps)
-        result, markdown, source_html = materialize_fetch_result(
-            outcome,
-            capabilities,
-            deps,
-        )
-        result.cache = FetchCacheInfo(
-            state="revalidated",
-            reason="miss" if previous is None else "full_refetch",
-        )
-        if _cacheable(result):
-            _apply_change(result, previous, source_hash(markdown), markdown, deps)
-        record = _refreshed_record(
-            result,
-            markdown,
-            cache_key,
-            url_identity,
-            now,
-            deps,
-        )
-        await _persist_refresh(
-            request,
-            deps,
-            cache_key,
-            result,
-            record,
-            source_html,
-            now,
-        )
-        return result
-
-
-async def _cached_fetch_one(
-    request: FetchRequest,
-    url: str,
-    capabilities: frozenset[str],
-    deps: PipelineDeps,
-) -> FetchResult:
-    if has_url_credentials(url):
-        results = await _run_uncached(
-            request,
-            [url],
-            capabilities,
-            deps,
-            "url_credentials",
-        )
-        return results[0]
-    cleaner_version = getattr(deps.markdown_cleaner, "cleaner_version", "unknown")
-    cache_key, url_identity = build_cache_key(
-        url,
-        capabilities,
-        "browser" if "javascript" in capabilities else "http",
-        cleaner_version,
-    )
-    now = time.time()
-    record = await deps.page_cache.get(cache_key)
-    if (
-        record is not None
-        and record.final_url is not None
-        and record.final_url != url
-        and (
-            has_url_credentials(record.final_url)
-            or not await _is_safe(deps, record.final_url)
-        )
-    ):
-        await deps.page_cache.delete(cache_key)
-        result = await _refresh_one(
-            request,
-            url,
-            capabilities,
-            deps,
-            cache_key,
-            url_identity,
-            None,
-        )
-        result.cache.reason = "cached_final_url_policy"
-        return result
-    cached_watch = await _cached_watch_result(request, deps, cache_key)
-    watch_needs_fetch = request.watch is not None and cached_watch is None
-    if (
-        record is not None
-        and now < record.expires_at
-        and not request.force_refresh
-        and not watch_needs_fetch
-    ):
-        result = _record_to_result(record, "fresh", "ttl", now, url)
-        result.watch = cached_watch
-        return result
-    stale_until = record.expires_at + deps.page_cache_stale_s if record else 0
-    if (
-        record is not None
-        and now < stale_until
-        and request.stale_while_revalidate
-        and not request.force_refresh
-        and request.watch is None
-    ):
-        deps.page_refresh.start_background(
-            cache_key,
-            lambda: _background_refresh(
-                request,
-                url,
-                capabilities,
-                deps,
-                cache_key,
-                url_identity,
-                record,
-            ),
-        )
-        return _record_to_result(record, "stale", "refresh_started", now, url)
-    return await _refresh_one(
-        request,
-        url,
-        capabilities,
-        deps,
-        cache_key,
-        url_identity,
-        record,
-    )
-
-
-async def _background_refresh(
-    request: FetchRequest,
-    url: str,
-    capabilities: frozenset[str],
-    deps: PipelineDeps,
-    cache_key: str,
-    url_identity: str,
-    baseline: PageCacheRecord,
-) -> None:
-    async with deps.admission.fetch_slot():
-        async with asyncio.timeout(deps.resource_policy.fetch_route_deadline_s):
-            await _refresh_one(
-                request,
-                url,
-                capabilities,
-                deps,
-                cache_key,
-                url_identity,
-                baseline,
-            )
-
-
-async def _run_uncached(
+async def _fetch_live_urls(
     request: FetchRequest,
     safe_urls: list[str],
     capabilities: frozenset[str],
     deps: PipelineDeps,
-    reason: str,
-) -> list[FetchStageOutcome | FetchResult]:
+) -> list[FetchResult]:
     if not safe_urls:
         return []
     fetched = await deps.extractor.fetch(
         safe_urls,
         capabilities,
-        "raw_html" in capabilities
-        or any(format_name != "json_schema" for format_name in request.structured_formats),
+        "raw_html" in capabilities,
         _fetch_options(request),
     )
     by_url = {item.requested_url: item for item in fetched}
     results: list[FetchResult] = []
-    pending_schema: list[tuple[FetchResult, str | None]] = []
     for url in safe_urls:
         outcome = by_url.get(
             url,
@@ -841,33 +165,7 @@ async def _run_uncached(
                 elapsed_ms=0,
             ),
         )
-        result, markdown, _source_html = materialize_fetch_result(
-            outcome,
-            capabilities,
-            deps,
-            tuple(request.structured_formats),
-        )
-        result.cache = FetchCacheInfo(state="bypass", reason=reason)
-        if request.watch is not None:
-            result.watch = TargetWatchResult(
-                resolution="unsupported",
-                state=None,
-                condition_met=False,
-            )
-        results.append(result)
-        pending_schema.append((result, markdown))
-    if request.extraction_schema is not None:
-        await asyncio.gather(
-            *(
-                apply_schema_extraction(
-                    result,
-                    markdown,
-                    request.extraction_schema,
-                    deps,
-                )
-                for result, markdown in pending_schema
-            )
-        )
+        results.append(wire_fetch_result(outcome, capabilities, deps))
     return results
 
 
@@ -890,7 +188,6 @@ async def _run_fetch(req: FetchRequest, deps: PipelineDeps) -> FetchResponse:
                 ),
                 capabilities,
                 deps,
-                tuple(req.structured_formats),
             )
             for url in req.urls
         ]
@@ -910,34 +207,14 @@ async def _run_fetch(req: FetchRequest, deps: PipelineDeps) -> FetchResponse:
                         ),
                         capabilities,
                         deps,
-                        tuple(req.structured_formats),
                     )
                 )
-        reason = (
-            "structured_source_required"
-            if req.structured_formats
-            else cache_bypass_reason(
-                deps.page_cache.enabled,
-                capabilities,
-                deps.page_cache_raw_html_enabled,
-            )
-        )
-        if safe_urls and reason is not None:
-            results.extend(await _run_uncached(req, safe_urls, capabilities, deps, reason))
-        elif safe_urls:
-            cached = await asyncio.gather(
-                *(
-                    _cached_fetch_one(req, url, capabilities, deps)
-                    for url in safe_urls
-                )
-            )
-            results.extend(cached)
+        results.extend(await _fetch_live_urls(req, safe_urls, capabilities, deps))
     order = {url: index for index, url in enumerate(req.urls)}
     results.sort(key=lambda item: order[item.requested_url])
     counts = Counter(item.outcome for item in results)
-    cache_counts = Counter(item.cache.state for item in results)
     succeeded = counts.get(FetchOutcomeCode.CONTENT.value, 0)
-    response = FetchResponse(
+    return FetchResponse(
         results=results,
         stats=FetchStats(
             requested=len(req.urls),
@@ -948,14 +225,8 @@ async def _run_fetch(req: FetchRequest, deps: PipelineDeps) -> FetchResponse:
                 for outcome, count in sorted(counts.items())
             ],
             elapsed_ms=_elapsed_ms(started),
-            cache_fresh=cache_counts["fresh"],
-            cache_stale=cache_counts["stale"],
-            cache_revalidated=cache_counts["revalidated"],
-            cache_bypassed=cache_counts["bypass"],
         ),
     )
-    _bound_fetch_results(response.results, deps.resource_policy.max_response_body_bytes)
-    return response
 
 
 async def run_fetch(req: FetchRequest, deps: PipelineDeps) -> FetchResponse:

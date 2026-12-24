@@ -69,17 +69,37 @@ def test_build_env_values_is_complete_and_rewrites_host_endpoint():
 
 def test_build_env_values_preserves_existing_crawl4ai_api_key():
     values = build_env_values(
-        ConfigAnswers(mode="bundled-models"),
+        ConfigAnswers(mode="llamacpp"),
         existing={"CRAWL4AI_API_KEY": "keep-crawl-key"},
     )
     assert values["CRAWL4AI_API_KEY"] == "keep-crawl-key"
 
 
-def test_compose_overlays_only_for_external_embedding():
-    assert compose_overlays(ConfigAnswers(mode="bundled-models")) == []
+def test_compose_overlays_only_for_host_local_byo_endpoints():
     assert compose_overlays(ConfigAnswers(mode="llamacpp")) == []
+    assert (
+        compose_overlays(
+            ConfigAnswers(
+                mode="byo",
+                embedding_endpoint="http://example.com:8082",
+                reranker_endpoint="http://example.com:8081",
+            )
+        )
+        == []
+    )
     assert compose_overlays(
-        ConfigAnswers(mode="byo", embedding_endpoint="http://example.com:8082")
+        ConfigAnswers(
+            mode="byo",
+            embedding_endpoint="http://localhost:8082",
+            reranker_endpoint="http://example.com:8081",
+        )
+    ) == [HOST_ENDPOINTS_OVERLAY]
+    assert compose_overlays(
+        ConfigAnswers(
+            mode="byo",
+            embedding_endpoint="http://example.com:8082",
+            reranker_endpoint="http://127.0.0.1:8081",
+        )
     ) == [HOST_ENDPOINTS_OVERLAY]
 
 
@@ -98,10 +118,29 @@ def test_persist_byo_writes_complete_env_and_host_overlay(tmp_path):
     values = read_env(root / ".env")
     assert set(seed_from_example()) <= set(values)
     assert draft.overlay_needed is True
+    assert draft.host_rewritten is True
     overlay = (root / HOST_ENDPOINTS_OVERLAY).read_text(encoding="utf-8")
-    assert "chunker:" in overlay
-    assert "egress" in overlay
+    assert "orchestrator:" in overlay
     assert "host.docker.internal:host-gateway" in overlay
+    assert "chunker:" not in overlay
+    assert "egress" not in overlay
+
+
+def test_persist_remote_byo_omits_host_overlay(tmp_path):
+    root = make_project(tmp_path)
+    draft = persist_env_changes(
+        root,
+        ConfigAnswers(
+            mode="byo",
+            embedding_endpoint="http://embed.example:8082",
+            embedding_model="bge",
+            reranker_endpoint="http://rerank.example:8081",
+            reranker_model="rank",
+        ),
+    )
+    assert draft.overlay_needed is False
+    assert draft.host_rewritten is False
+    assert not (root / HOST_ENDPOINTS_OVERLAY).exists()
 
 
 def test_llamacpp_missing_gguf_does_not_write_half_valid_env(tmp_path):
@@ -111,11 +150,100 @@ def test_llamacpp_missing_gguf_does_not_write_half_valid_env(tmp_path):
     assert not (root / ".env").exists()
 
 
-def test_write_complete_env_allows_bundled_mode(tmp_path):
+def test_write_complete_env_allows_llamacpp_mode_when_models_exist(tmp_path):
     root = make_project(tmp_path)
-    persist_env_changes(root, ConfigAnswers(mode="bundled-models"))
+    (root / "models").mkdir()
+    (root / "models" / "bge-m3.gguf").write_bytes(b"gguf")
+    (root / "models" / "bge-reranker-v2-m3.gguf").write_bytes(b"gguf")
+
+    draft = persist_env_changes(root, ConfigAnswers(mode="llamacpp"))
     values = read_env(root / ".env")
-    assert values["EMBEDDING_ENDPOINT"] == "http://embedding:80"
-    assert values["EMBEDDING_MODEL_REVISION"] == "5617a9f61b028005a4858fdac845db406aefb181"
-    assert values["RERANKER_ENDPOINT"] == "http://reranker:80"
-    assert values["RERANKER_MODEL_REVISION"] == "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e"
+
+    assert draft.mode == "llamacpp"
+    assert draft.profile == "llamacpp-models"
+    assert values["EMBEDDING_ENDPOINT"] == "http://embedding:8080"
+    assert values["EMBEDDING_MODEL"] == "bge-m3"
+    assert values["RERANKER_ENDPOINT"] == "http://reranker:8080"
+    assert values["RERANKER_MODEL"] == "bge-reranker-v2-m3"
+    assert values["RERANKER_PATH"] == "/reranking"
+    assert "EMBEDDING_MODEL_REVISION" not in values
+    assert "RERANKER_MODEL_REVISION" not in values
+
+
+@pytest.mark.parametrize(
+    ("filename", "content", "expected_token"),
+    [
+        (
+            "docker-compose.yml",
+            "services:\n  chunker:\n    image: example/chunker:0.1.0\n",
+            "chunker",
+        ),
+        (
+            "docker-compose.yml",
+            "services:\n  egress-proxy:\n    image: example/proxy:0.1.0\n",
+            "egress-proxy",
+        ),
+        (
+            "docker-compose.yml",
+            "services:\n  embedding:\n    profiles: [\"bundled-models\"]\n",
+            "bundled-models",
+        ),
+        (
+            "docker-compose.yml",
+            "services:\n  embedding:\n    image: \"${THORONDOR_TEI_IMAGE}\"\n",
+            "THORONDOR_TEI_IMAGE",
+        ),
+        (
+            "docker-compose.host-endpoints.yml",
+            "services:\n  chunker:\n    extra_hosts:\n"
+            "      - \"host.docker.internal:host-gateway\"\n",
+            "chunker",
+        ),
+        (
+            ".env",
+            "THORONDOR_TEI_IMAGE=ghcr.io/huggingface/text-embeddings-inference@sha256:abc\n",
+            "THORONDOR_TEI_IMAGE",
+        ),
+    ],
+)
+def test_compute_issues_flags_legacy_project_files_without_modifying_them(
+    tmp_path, filename, content, expected_token
+):
+    root = make_project(tmp_path)
+    target = root / filename
+    target.write_text(content, encoding="utf-8")
+    before = {
+        path.relative_to(root).as_posix(): path.read_bytes()
+        for path in root.rglob("*")
+        if path.is_file()
+    }
+
+    draft = load_draft(root)
+    issues = compute_issues(draft, {})
+
+    after = {
+        path.relative_to(root).as_posix(): path.read_bytes()
+        for path in root.rglob("*")
+        if path.is_file()
+    }
+    assert after == before
+    assert expected_token in draft.legacy_references
+    manual_issues = [
+        issue
+        for issue in issues
+        if issue.action == "Manual repair" and issue.severity == "error"
+    ]
+    assert manual_issues
+    assert any(
+        expected_token in issue.label and "docs/specification/deployment/upgrades.md" in issue.label
+        for issue in manual_issues
+    )
+
+
+def test_compute_issues_reports_no_legacy_error_for_modern_project(tmp_path):
+    root = make_project(tmp_path)
+    draft = load_draft(root)
+    issues = compute_issues(draft, {})
+
+    assert draft.legacy_references == []
+    assert not any("upgrades.md" in issue.label for issue in issues)

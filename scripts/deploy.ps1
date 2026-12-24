@@ -1,7 +1,7 @@
 param(
-    [string[]]$ComposeFiles = @("docker-compose.yml"),
-    [string[]]$EnvFiles = @(".env"),
-    [string]$Profile = $(if ($env:PROFILE) { $env:PROFILE } else { "bundled-models" }),
+    [string[]]$ComposeFiles,
+    [string[]]$EnvFiles,
+    [string]$Profile,
     [string]$HealthUrl = $env:HEALTH_URL,
     [string]$SearchUrl = $env:SEARCH_URL,
     [switch]$SkipSmoke
@@ -13,8 +13,39 @@ Set-StrictMode -Version Latest
 $Root = Resolve-Path (Join-Path $PSScriptRoot "..")
 Set-Location $Root
 
-if (-not (Test-Path ".env")) {
+if (-not $PSBoundParameters.ContainsKey("Profile")) {
+    if (Test-Path Env:PROFILE) {
+        $Profile = $env:PROFILE
+    }
+    else {
+        $Profile = "llamacpp-models"
+    }
+}
+
+if (-not $ComposeFiles -or $ComposeFiles.Count -eq 0) {
+    if ($Profile -eq "llamacpp-models") {
+        $ComposeFiles = @("docker-compose.yml", "docker-compose.llamacpp.yml")
+    }
+    else {
+        $ComposeFiles = @("docker-compose.yml")
+    }
+}
+
+if (-not $EnvFiles -or $EnvFiles.Count -eq 0) {
+    if ($Profile -eq "llamacpp-models") {
+        $EnvFiles = @(".env", ".env.llamacpp")
+    }
+    else {
+        $EnvFiles = @(".env")
+    }
+}
+
+if (($EnvFiles -contains ".env") -and -not (Test-Path ".env")) {
     Copy-Item ".env.example" ".env"
+}
+
+if ((($Profile -eq "llamacpp-models") -or ($EnvFiles -contains ".env.llamacpp")) -and -not (Test-Path ".env.llamacpp")) {
+    Copy-Item ".env.llamacpp.example" ".env.llamacpp"
 }
 
 function New-SecretValue {
@@ -57,8 +88,10 @@ function Ensure-DotEnvValue {
     Set-Content -Path $Path -Value $lines
 }
 
-Ensure-DotEnvValue -Path ".env" -Key "SEARXNG_SECRET" -Value (New-SecretValue)
-Ensure-DotEnvValue -Path ".env" -Key "CRAWL4AI_API_KEY" -Value (New-SecretValue)
+if (($EnvFiles -contains ".env") -and (Test-Path ".env")) {
+    Ensure-DotEnvValue -Path ".env" -Key "SEARXNG_SECRET" -Value (New-SecretValue)
+    Ensure-DotEnvValue -Path ".env" -Key "CRAWL4AI_API_KEY" -Value (New-SecretValue)
+}
 
 function Read-DotEnv {
     param([string]$Path)
@@ -84,6 +117,21 @@ function Read-DotEnv {
     return $values
 }
 
+function Read-DotEnvFiles {
+    param([string[]]$Paths)
+
+    $merged = @{}
+    foreach ($path in $Paths) {
+        if (-not $path) {
+            continue
+        }
+        foreach ($entry in (Read-DotEnv $path).GetEnumerator()) {
+            $merged[$entry.Key] = $entry.Value
+        }
+    }
+    return $merged
+}
+
 function Get-RequiredDotEnvValue {
     param(
         [hashtable]$Values,
@@ -98,6 +146,64 @@ function Get-RequiredDotEnvValue {
     return $Values[$Key]
 }
 
+function ConvertTo-LocalModelPath {
+    param([string]$ContainerPath)
+
+    if (-not $ContainerPath.StartsWith("/models/")) {
+        return $null
+    }
+
+    $relative = $ContainerPath.Substring("/models/".Length).Replace("/", [string][System.IO.Path]::DirectorySeparatorChar)
+    return Join-Path "models" $relative
+}
+
+function Ensure-LlamaCppModels {
+    $envDescription = $EnvFiles -join ", "
+    $llamacppValues = Read-DotEnvFiles -Paths $EnvFiles
+    $embeddingModel = Get-RequiredDotEnvValue -Values $llamacppValues -Key "LLAMACPP_EMBEDDING_MODEL" -Path $envDescription
+    $rerankerModel = Get-RequiredDotEnvValue -Values $llamacppValues -Key "LLAMACPP_RERANKER_MODEL" -Path $envDescription
+
+    $modelItems = @(
+        @{ Name = "LLAMACPP_EMBEDDING_MODEL"; Path = $embeddingModel },
+        @{ Name = "LLAMACPP_RERANKER_MODEL"; Path = $rerankerModel }
+    )
+
+    $missing = @()
+    foreach ($item in $modelItems) {
+        $localPath = ConvertTo-LocalModelPath $item["Path"]
+        if ($localPath -and -not (Test-Path $localPath)) {
+            $missing += "$($item["Name"]) ($($item["Path"]) -> $localPath)"
+        }
+    }
+
+    if ($missing.Count -gt 0) {
+        Write-Host "Missing llama.cpp GGUF model file(s): $($missing -join '; '). Fetching via 'thorondor --project-dir . download-models'..."
+        $thorondorCmd = Get-Command thorondor -ErrorAction SilentlyContinue
+        if (-not $thorondorCmd) {
+            throw "thorondor CLI not found on PATH. Install with 'uv tool install .' or set up the project, then re-run this script."
+        }
+        & thorondor --project-dir . download-models
+        if ($LASTEXITCODE -ne 0) {
+            throw "thorondor --project-dir . download-models failed with exit code $LASTEXITCODE."
+        }
+
+        $stillMissing = @()
+        foreach ($item in $modelItems) {
+            $localPath = ConvertTo-LocalModelPath $item["Path"]
+            if ($localPath -and -not (Test-Path $localPath)) {
+                $stillMissing += "$($item["Name"]) ($($item["Path"]) -> $localPath)"
+            }
+        }
+        if ($stillMissing.Count -gt 0) {
+            throw "Still missing llama.cpp GGUF model file(s) after download: $($stillMissing -join '; ')."
+        }
+    }
+}
+
+if ($Profile -eq "llamacpp-models") {
+    Ensure-LlamaCppModels
+}
+
 function Join-OrchestratorUrl {
     param(
         [string]$HostName,
@@ -108,15 +214,18 @@ function Join-OrchestratorUrl {
     return "http://${HostName}:${Port}${Path}"
 }
 
-$envValues = Read-DotEnv ".env"
-$orchestratorHost = Get-RequiredDotEnvValue -Values $envValues -Key "ORCHESTRATOR_HOST" -Path ".env"
-$orchestratorPort = Get-RequiredDotEnvValue -Values $envValues -Key "ORCHESTRATOR_PORT" -Path ".env"
+if ([string]::IsNullOrWhiteSpace($HealthUrl) -or [string]::IsNullOrWhiteSpace($SearchUrl)) {
+    $envDescription = $EnvFiles -join ", "
+    $envValues = Read-DotEnvFiles -Paths $EnvFiles
+    $orchestratorHost = Get-RequiredDotEnvValue -Values $envValues -Key "ORCHESTRATOR_HOST" -Path $envDescription
+    $orchestratorPort = Get-RequiredDotEnvValue -Values $envValues -Key "ORCHESTRATOR_PORT" -Path $envDescription
 
-if ([string]::IsNullOrWhiteSpace($HealthUrl)) {
-    $HealthUrl = Join-OrchestratorUrl -HostName $orchestratorHost -Port $orchestratorPort -Path "/health"
-}
-if ([string]::IsNullOrWhiteSpace($SearchUrl)) {
-    $SearchUrl = Join-OrchestratorUrl -HostName $orchestratorHost -Port $orchestratorPort -Path "/search"
+    if ([string]::IsNullOrWhiteSpace($HealthUrl)) {
+        $HealthUrl = Join-OrchestratorUrl -HostName $orchestratorHost -Port $orchestratorPort -Path "/health"
+    }
+    if ([string]::IsNullOrWhiteSpace($SearchUrl)) {
+        $SearchUrl = Join-OrchestratorUrl -HostName $orchestratorHost -Port $orchestratorPort -Path "/v1/search"
+    }
 }
 
 function New-ComposeArgs {
@@ -143,10 +252,20 @@ function New-ComposeArgs {
 
 $ComposeArgs = New-ComposeArgs -Files $ComposeFiles -EnvFilePaths $EnvFiles -SelectedProfile $Profile
 
-& docker @ComposeArgs config | Out-Null
-& docker @ComposeArgs build
-& docker @ComposeArgs up -d
+function Invoke-DockerCompose {
+    param([string[]]$Arguments)
 
+    & docker @ComposeArgs @Arguments
+    if ($LASTEXITCODE -ne 0) {
+        throw "docker compose $($Arguments -join ' ') failed with exit code $LASTEXITCODE."
+    }
+}
+
+Invoke-DockerCompose -Arguments @("config") | Out-Null
+Invoke-DockerCompose -Arguments @("build")
+Invoke-DockerCompose -Arguments @("up", "-d")
+
+$health = $null
 for ($attempt = 1; $attempt -le 60; $attempt++) {
     try {
         $health = Invoke-RestMethod -Uri $HealthUrl -Method Get
@@ -163,19 +282,19 @@ for ($attempt = 1; $attempt -le 60; $attempt++) {
             Write-Error ($health | ConvertTo-Json -Depth 10)
         }
         & docker @ComposeArgs ps
-        Write-Error "Timed out waiting for service health at $HealthUrl"
+        throw "Timed out waiting for service health at $HealthUrl"
     }
 
     Start-Sleep -Seconds 2
 }
 
 if ($null -eq $health) {
-    Write-Error "No health response received from $HealthUrl"
+    throw "No health response received from $HealthUrl"
 }
 
 if ($health.status -ne "ok") {
     Write-Error ($health | ConvertTo-Json -Depth 10)
-    Write-Error "Deployment health check failed."
+    throw "Deployment health check failed."
 }
 
 if (-not $SkipSmoke) {

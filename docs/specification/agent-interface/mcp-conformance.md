@@ -1,7 +1,7 @@
 # MCP conformance
 [Agent interface](README.md) · [System specification](../README.md)
 
-This page owns the test of `/mcp` against the public MCP conformance suite: what it claims, how to run it, and how a run is judged. The profile is `tools/mcp-conformance/profile.json`, and `orchestrator/mcp_conformance_profile.py` validates it and scores the results. The scenarios belong to the [conformance project](https://github.com/modelcontextprotocol/conformance/tree/42652fa94e5797dab97380c765564ecb2d4ccbbe), at the commit that the profile pins.
+This page owns the test of `/mcp` against the public MCP conformance suite: what it claims, how to run it, and how a run is judged. The profile is `tools/mcp-conformance/profile.json`, and `scripts/mcp_conformance_profile.py` validates it and scores the results. The scenarios belong to the [conformance project](https://github.com/modelcontextprotocol/conformance/tree/42652fa94e5797dab97380c765564ecb2d4ccbbe), at the commit that the profile pins.
 
 ## Claim
 
@@ -58,7 +58,7 @@ Change these together; `load_profile` fails when they differ:
 
 1. `tools/mcp-conformance/package.json`, `package-lock.json` and `.nvmrc`.
 2. `runner` in `tools/mcp-conformance/profile.json`.
-3. `_validate_runner` in `orchestrator/mcp_conformance_profile.py`. A change of the suite's commit also changes `_validate_profile_metadata`.
+3. `_validate_runner` in `scripts/mcp_conformance_profile.py`. A change of the suite's commit also changes `_validate_profile_metadata`.
 4. The pins in `test_profile_has_frozen_scenario_sets_and_runner_pins` in `orchestrator/tests/test_mcp_conformance_profile.py`.
 5. The `actions/setup-node` commit in `.github/workflows/release-guard.yml`, when that action changes.
 

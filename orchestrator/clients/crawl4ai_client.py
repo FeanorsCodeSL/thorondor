@@ -294,13 +294,18 @@ class Crawl4aiExtractor:
 
     def _crawl_payload(self, url: str, options: FetchOptions, page_timeout_s: float) -> dict[str, object]:
         is_site_crawler = options.identity == FetchIdentity.SITE_CRAWLER
+        check_robots_txt = (
+            options.check_robots_txt
+            if options.check_robots_txt is not None
+            else (is_site_crawler and self.respect_robots_txt)
+        )
         browser_params: dict[str, object] = {"max_pages_before_recycle": PAGES_PER_BROWSER_SESSION}
         if is_site_crawler:
             browser_params["user_agent"] = self.crawler_user_agent
         crawler_params = {
             "stream": False,
             "cache_mode": "bypass",
-            "check_robots_txt": is_site_crawler and self.respect_robots_txt,
+            "check_robots_txt": check_robots_txt,
             "page_timeout": int(page_timeout_s * 1000),
         }
         if options.settle_s is not None:
@@ -803,13 +808,6 @@ class Crawl4aiExtractor:
         )
 
     @staticmethod
-    def _result_items(payload: dict[str, JsonValue]) -> list[dict[str, JsonValue]]:
-        results = payload.get("results")
-        if isinstance(results, list):
-            return [item for item in results if isinstance(item, dict)]
-        return [payload]
-
-    @staticmethod
     def _markdown_from_result(item: dict[str, JsonValue], payload: dict[str, JsonValue]) -> str:
         markdown = item.get("markdown") or payload.get("markdown")
         if isinstance(markdown, dict):
@@ -846,51 +844,6 @@ class Crawl4aiExtractor:
     def _raw_html_from_result(item: dict[str, JsonValue], payload: dict[str, JsonValue]) -> str | None:
         value = item.get("html") or payload.get("html")
         return value if isinstance(value, str) and value.strip() else None
-
-    def _page_from_payload(self, source_url: str, payload: dict[str, JsonValue]) -> Page | None:
-        for item in self._result_items(payload):
-            page, stop = self._page_from_item(source_url, payload, item)
-            if stop:
-                return page
-        return None
-
-    def _page_from_item(
-        self,
-        source_url: str,
-        payload: dict[str, JsonValue],
-        item: dict[str, JsonValue],
-    ) -> tuple[Page | None, bool]:
-        if item.get("success") is False:
-            return None, False
-        final_url = self._final_url(source_url, item)
-        if not _is_utf8_within_limit(final_url, MAX_FINAL_URL_BYTES):
-            return None, True
-        markdown = self._markdown_from_result(item, payload)
-        if not markdown:
-            return None, False
-        raw_metadata = item.get("metadata") if isinstance(item.get("metadata"), dict) else {}
-        metadata = _bounded_json_mapping(raw_metadata, MAX_METADATA_ITEMS, MAX_METADATA_BYTES)
-        links = _bounded_json_mapping(item.get("links"), MAX_LINK_ITEMS, MAX_LINK_BYTES)
-        title = self._title_from_result(item, raw_metadata, source_url)
-        content_type, etag, last_modified, retry_after = self._allowlisted_response_headers(item)
-        html = self._first_html(item, payload, ("html", "cleaned_html"))
-        raw_html = self._raw_html_from_result(item, payload)
-        return Page(
-            url=source_url,
-            title=title,
-            markdown=markdown,
-            html=html,
-            raw_html=raw_html,
-            requested_url=source_url,
-            final_url=final_url,
-            status_code=self._status_code(item),
-            content_type=content_type,
-            etag=etag,
-            last_modified=last_modified,
-            retry_after=retry_after,
-            metadata=metadata,
-            links=links,
-        ), True
 
     @staticmethod
     def _final_url(source_url: str, item: dict[str, JsonValue]) -> str:

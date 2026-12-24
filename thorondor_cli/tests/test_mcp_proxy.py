@@ -174,25 +174,18 @@ def test_web_fetch_forwards_capabilities(monkeypatch):
     result = asyncio.run(
         mcp_proxy.web_fetch(
             ["https://a.test/article"],
-            capabilities=["markdown"],
-            structured_formats=["json_schema"],
-            extraction_schema={
-                "type": "object",
-                "properties": {"title": {"type": "string"}},
-            },
+            capabilities=["markdown", "links"],
         )
     )
 
     assert result["schema_version"] == "thorondor.fetch.v1"
     assert route.calls.last.request.read() == (
-        b'{"urls":["https://a.test/article"],"capabilities":["markdown"],'
-        b'"structured_formats":["json_schema"],"extraction_schema":{"type":"object",'
-        b'"properties":{"title":{"type":"string"}}}}'
+        b'{"urls":["https://a.test/article"],"capabilities":["markdown","links"]}'
     )
 
 
 @respx.mock
-def test_web_crawl_forwards_structured_formats(monkeypatch):
+def test_web_crawl_forwards_capabilities(monkeypatch):
     monkeypatch.setenv("THORONDOR_BASE_URL", "http://thorondor.test")
     route = respx.post("http://thorondor.test/v1/crawl").mock(
         return_value=httpx.Response(
@@ -213,13 +206,11 @@ def test_web_crawl_forwards_structured_formats(monkeypatch):
         mcp_proxy.web_crawl(
             "https://a.test/article",
             capabilities=["markdown"],
-            structured_formats=["tables"],
         )
     )
 
     assert route.calls.last.request.read() == (
-        b'{"url":"https://a.test/article","capabilities":["markdown"],'
-        b'"structured_formats":["tables"]}'
+        b'{"url":"https://a.test/article","capabilities":["markdown"]}'
     )
 
 
@@ -378,12 +369,11 @@ def test_proxy_identity_annotations_and_structured_result(monkeypatch):
     assert isinstance(result, CallToolResult)
     assert result.is_error is False
     assert json.loads(result.content[0].text) == result.structured_content
-    assert annotations["web_search"] == {"readOnlyHint": True, "openWorldHint": True}
-    assert annotations["web_fetch"] == {
-        "readOnlyHint": False,
-        "destructiveHint": False,
-        "idempotentHint": False,
-        "openWorldHint": True,
+    assert annotations == {
+        "web_search": {"readOnlyHint": True, "openWorldHint": True},
+        "web_fetch": {"readOnlyHint": True, "openWorldHint": True},
+        "web_map": {"readOnlyHint": True, "openWorldHint": True},
+        "web_crawl": {"readOnlyHint": True, "openWorldHint": True},
     }
 
 
@@ -397,6 +387,32 @@ def test_proxy_tool_descriptors_match_orchestrator():
         }
 
     assert asyncio.run(descriptors(mcp_proxy.mcp)) == asyncio.run(descriptors(mcp_server.mcp))
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments"),
+    [
+        ("web_search", {"query": "x", "decompose": True}),
+        ("web_fetch", {"urls": [SITE_URL], "structured_formats": ["links"]}),
+        ("web_fetch", {"urls": [SITE_URL], "extraction_schema": {"type": "object"}}),
+        ("web_fetch", {"urls": [SITE_URL], "force_refresh": True}),
+        ("web_fetch", {"urls": [SITE_URL], "stale_while_revalidate": True}),
+        (
+            "web_fetch",
+            {
+                "urls": [SITE_URL],
+                "watch": {"target": {"css": "#price"}, "desired": {"text": "ok"}},
+            },
+        ),
+        ("web_crawl", {"url": SITE_URL, "structured_formats": ["links"]}),
+        ("web_crawl", {"url": SITE_URL, "extraction_schema": {"type": "object"}}),
+    ],
+)
+def test_proxy_rejects_removed_arguments(tool, arguments):
+    from mcp.server.mcpserver.exceptions import ToolError
+
+    with pytest.raises(ToolError):
+        asyncio.run(mcp_proxy.mcp.call_tool(tool, arguments))
 
 
 @respx.mock
@@ -513,13 +529,10 @@ def test_stdio_proxy_caller_cancellation_stops_http_request(monkeypatch):
 
     class BlockingClient:
         def __init__(self, **_kwargs):
-            pass
+            self.is_closed = False
 
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *_args):
-            return False
+        async def aclose(self):
+            self.is_closed = True
 
         def stream(self, *_args, **_kwargs):
             return BlockingResponse()
@@ -534,6 +547,116 @@ def test_stdio_proxy_caller_cancellation_stops_http_request(monkeypatch):
         task.cancel()
         with pytest.raises(asyncio.CancelledError):
             await task
+        await mcp_proxy.close_http_client()
         assert cancelled.is_set()
 
     asyncio.run(exercise())
+
+
+@pytest.mark.usefixtures("unconfigured_relay")
+def test_stdio_proxy_reuses_one_http_client_across_routes_and_closes_on_exit(monkeypatch):
+    monkeypatch.setenv("THORONDOR_BASE_URL", "http://thorondor.test")
+    created_clients: list[httpx.AsyncClient] = []
+    seen_timeouts: list[tuple[str, float]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_timeouts.append((request.url.path, request.extensions["timeout"]["read"]))
+        return httpx.Response(200, json={"answered": request.url.path})
+
+    transport = httpx.MockTransport(handler)
+    real_async_client = httpx.AsyncClient
+
+    def client_factory(*_args, **_kwargs):
+        client = real_async_client(transport=transport)
+        created_clients.append(client)
+        return client
+
+    monkeypatch.setattr(mcp_proxy.httpx, "AsyncClient", client_factory)
+
+    async def exercise():
+        async with mcp_proxy.mcp._lowlevel_server.lifespan(mcp_proxy.mcp._lowlevel_server):
+            results = [
+                await mcp_proxy.mcp.call_tool(f"web_{route}", TOOL_CALLS[route])
+                for route in ("search", "fetch", "map", "crawl")
+            ]
+            assert len(created_clients) == 1
+            assert created_clients[0].is_closed is False
+        return results
+
+    results = asyncio.run(exercise())
+
+    assert len(created_clients) == 1
+    assert created_clients[0].is_closed is True
+    assert seen_timeouts == [
+        ("/v1/search", float(SHIPPED_RELAY_TIMEOUTS_S["search"])),
+        ("/v1/fetch", float(SHIPPED_RELAY_TIMEOUTS_S["fetch"])),
+        ("/v1/map", float(SHIPPED_RELAY_TIMEOUTS_S["map"])),
+        ("/v1/crawl", float(SHIPPED_RELAY_TIMEOUTS_S["crawl"])),
+    ]
+    assert [result.structured_content for result in results] == [
+        {"answered": f"/v1/{route}"} for route in ("search", "fetch", "map", "crawl")
+    ]
+
+
+def test_stdio_proxy_recovers_after_unreachable_error_on_same_client(monkeypatch):
+    monkeypatch.setenv("THORONDOR_BASE_URL", "http://thorondor.test")
+    created_clients: list[httpx.AsyncClient] = []
+    attempts = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise httpx.ConnectError("backend down", request=request)
+        return httpx.Response(200, json={"recovered": True})
+
+    transport = httpx.MockTransport(handler)
+    real_async_client = httpx.AsyncClient
+
+    def client_factory(*_args, **_kwargs):
+        client = real_async_client(transport=transport)
+        created_clients.append(client)
+        return client
+
+    monkeypatch.setattr(mcp_proxy.httpx, "AsyncClient", client_factory)
+
+    async def exercise():
+        async with mcp_proxy.mcp._lowlevel_server.lifespan(mcp_proxy.mcp._lowlevel_server):
+            failed = await mcp_proxy.mcp.call_tool("web_search", {"query": "x"})
+            recovered = await mcp_proxy.mcp.call_tool("web_fetch", {"urls": [SITE_URL]})
+        return failed, recovered
+
+    failed, recovered = asyncio.run(exercise())
+
+    assert len(created_clients) == 1
+    assert created_clients[0].is_closed is True
+    assert failed.is_error is True
+    assert failed.structured_content == {
+        "error": "thorondor_unreachable",
+        "detail": "ConnectError",
+    }
+    assert recovered.is_error is False
+    assert recovered.structured_content == {"recovered": True}
+
+
+@respx.mock
+def test_stdio_proxy_emits_literal_utf8_in_tool_result_text(monkeypatch):
+    monkeypatch.setenv("THORONDOR_BASE_URL", "http://thorondor.test")
+    payload = {
+        "query": "東京 café",
+        "passages": [],
+        "citations": [],
+        "stats": {},
+        "schema_version": "thorondor.search.v1",
+    }
+    respx.post("http://thorondor.test/v1/search").mock(
+        return_value=httpx.Response(200, json=payload)
+    )
+
+    result = asyncio.run(mcp_proxy.mcp.call_tool("web_search", {"query": "東京 café"}))
+
+    assert result.is_error is False
+    assert "東京 café" in result.content[0].text
+    assert "\\u6771" not in result.content[0].text
+    assert "\\u00e9" not in result.content[0].text
+    assert json.loads(result.content[0].text) == payload

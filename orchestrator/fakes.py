@@ -6,14 +6,11 @@ from typing import Any
 from lxml.html import document_fromstring
 
 from .assembly import ResultAssemblerImpl
-from .clients.chunker_client import ChunkerUnavailable
+from .chunking.service import ChunkerUnavailable
 from .clients.reranker_client import RerankerUnavailable
 from .clients.searxng_client import DiscoveryUnavailable
-from .clients.structured_extractor import DisabledStructuredExtractor
-from .crawl_jobs import disabled_crawl_jobs
 from .markdown_cleaner import MarkdownCleanerImpl
 from .outcome_codes import FetchOutcomeCode
-from .page_cache import DisabledPageCache, PageRefreshCoordinator
 from .pipeline import PipelineDeps
 from .politeness import HostPoliteness
 from .prefilter import CandidatePrefilterImpl
@@ -21,6 +18,7 @@ from .resource_policy import ResourcePolicy, RuntimeAdmission
 from .robots_policy import RobotsCache
 from .selection import SelectionPolicyImpl
 from .source_schedule import Reservation, Source
+from .text_tokens import count_tokens
 from .types import (
     AssembledCitation,
     AssembledPassage,
@@ -52,34 +50,6 @@ async def _async_boundary() -> None:
     await asyncio.sleep(0)
 
 
-class FakePlanner:
-    def __init__(self) -> None:
-        self.called = False
-
-    async def plan(self, query: str) -> list[str]:
-        await _async_boundary()
-        self.called = True
-        return [query]
-
-
-class EmptyPlanner:
-    async def plan(self, _query: str) -> list[str]:
-        await _async_boundary()
-        return []
-
-
-class PartialPlanner:
-    async def plan(self, query: str) -> list[str]:
-        await _async_boundary()
-        return [query, f"{query} context"][:1]
-
-
-class DownPlanner:
-    async def plan(self, _query: str) -> list[str]:
-        await _async_boundary()
-        raise RuntimeError("planner down")
-
-
 class FakeSourceSchedule:
     def __init__(self) -> None:
         self.sources = (Source("fake", "open", pause_s=0),)
@@ -92,6 +62,8 @@ class FakeSourceSchedule:
         self,
         _reservation: Reservation,
         _failures: Sequence[DiscoveryEngineFailure] | None,
+        *,
+        sent: bool = True,
     ) -> None:
         await _async_boundary()
 
@@ -105,6 +77,8 @@ class _DiscoveryThatKnowsEverySource:
         self,
         names: Sequence[str],
         _freshness: str | None = None,
+        *,
+        refresh: bool = False,
     ) -> tuple[str, ...]:
         await _async_boundary()
         return tuple(names)
@@ -294,7 +268,7 @@ def _chunk_page(page: Page, position: int) -> Chunk:
     identity = build_document_identity(page.final_url or page.url, page.markdown)
     return Chunk(
         text=page.markdown,
-        token_count=len(page.markdown.split()),
+        token_count=count_tokens(page.markdown),
         source_url=identity.final_url,
         title=page.title,
         position=position,
@@ -487,13 +461,11 @@ class DownAssembler:
 def deps(**overrides: Any) -> PipelineDeps:
     resource_policy = overrides.pop("resource_policy", ResourcePolicy())
     values = {
-        "planner": FakePlanner(),
         "discovery": FakeDiscovery(),
         "source_schedule": FakeSourceSchedule(),
         "discovery_backup": None,
         "selector": SelectionPolicyImpl(),
         "extractor": FakeExtractor(),
-        "structured_extractor": DisabledStructuredExtractor(),
         "markdown_cleaner": MarkdownCleanerImpl(
             extractor=_fake_extract,
             extractor_name="fake-extractor",
@@ -508,7 +480,6 @@ def deps(**overrides: Any) -> PipelineDeps:
         "assembler": ResultAssemblerImpl(),
         "default_token_budget": 4000,
         "default_max_urls": 6,
-        "max_subqueries": 3,
         "profile_defaults": {
             "quick": {"token_budget": 2000, "max_urls": 5, "max_passages": 5},
             "research": {"token_budget": 8000, "max_urls": 12, "max_passages": 20},
@@ -535,16 +506,20 @@ def deps(**overrides: Any) -> PipelineDeps:
         "max_sitemap_bytes": 262144,
         "max_sitemap_entries": 500,
         "max_sitemap_documents": 16,
-        "page_cache": DisabledPageCache(),
-        "page_refresh": PageRefreshCoordinator(),
-        "page_cache_ttl_s": 300,
-        "page_cache_stale_s": 900,
-        "page_cache_retention_s": 604800,
-        "page_cache_raw_html_enabled": False,
-        "page_diff_max_input_lines": 2000,
-        "page_diff_max_operations": 1_000_000,
-        "page_diff_max_output_lines": 24,
-        "crawl_jobs": disabled_crawl_jobs(),
+        "mcp_allowed_hosts": (
+            "127.0.0.1:*",
+            "localhost:*",
+            "[::1]:*",
+            "thorondor:*",
+            "orchestrator:*",
+        ),
+        "mcp_allowed_origins": (
+            "http://127.0.0.1:*",
+            "http://localhost:*",
+            "http://[::1]:*",
+            "http://thorondor:*",
+            "http://orchestrator:*",
+        ),
     }
     values.update(overrides)
     return PipelineDeps(**values)

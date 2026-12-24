@@ -66,15 +66,13 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev]"
-          python -m pip install \
-            -r orchestrator/requirements-dev.lock \
-            -r semantic-chunking-service/requirements-dev.lock
+          python -m pip install -r orchestrator/requirements-dev.lock
       - name: Run the service suites
         id: services
         if: steps.update.outputs.changed
         continue-on-error: true
         timeout-minutes: 15
-        run: python -m pytest semantic-chunking-service/tests orchestrator/tests -q
+        run: python -m pytest orchestrator/tests -q
       - name: Run the configurator suite
         id: configurator
         if: steps.update.outputs.changed
@@ -97,8 +95,7 @@ jobs:
         if: steps.update.outputs.changed
         continue-on-error: true
         run: |
-          docker compose --env-file .env.example -f docker-compose.yml \
-            --profile bundled-models config -q
+          docker compose --env-file .env.example -f docker-compose.yml config -q
           docker compose --env-file .env.example --env-file .env.llamacpp.example \
             -f docker-compose.yml -f docker-compose.llamacpp.yml \
             --profile llamacpp-models config -q

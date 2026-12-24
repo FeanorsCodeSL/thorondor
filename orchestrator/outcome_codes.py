@@ -53,23 +53,3 @@ class CrawlOutcomeCode(str, Enum):
     UNSAFE_TARGET = "unsafe_target"
     UNSAFE_REDIRECT = "unsafe_redirect"
     LOCAL_PROCESSING_FAILURE = "local_processing_failure"
-
-
-class CacheOutcomeCode(str, Enum):
-    MISS = "miss"
-    FRESH = "fresh"
-    STALE = "stale"
-    REVALIDATED = "revalidated"
-    BYPASS = "bypass"
-    CORRUPT = "corrupt"
-    UNSUPPORTED_CAPABILITY = "unsupported_capability"
-
-
-class JobOutcomeCode(str, Enum):
-    QUEUED = "queued"
-    RUNNING = "running"
-    COMPLETED = "completed"
-    PARTIAL = "partial"
-    FAILED = "failed"
-    CANCELLED = "cancelled"
-    EXPIRED = "expired"

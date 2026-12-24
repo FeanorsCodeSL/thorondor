@@ -17,7 +17,6 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.shared.exceptions import MCPError
-from thorondor_contracts import TargetWatch
 
 from orchestrator.tests.test_mcp_wire import (
     ROOT,
@@ -31,7 +30,6 @@ STDIO_COMMAND = "from orchestrator.mcp_server import main; main()"
 PAGE_URL = "https://a.test/article"
 IMAGE_WORKDIR = PurePosixPath("/app")
 WINDOWS_ONLY_PACKAGES = {"colorama", "pywin32", "tzdata"}
-EXTRACTION_SCHEMA = {"type": "object", "properties": {"title": {"type": "string"}}}
 SITE_POLICY = {
     "url": PAGE_URL,
     "sitemap": "only",
@@ -55,7 +53,6 @@ TOOL_CALLS = {
         "freshness": "month",
         "domains": ["a.test"],
         "exclude_domains": ["b.test"],
-        "decompose": False,
         "max_passages": 4,
         "include_raw_markdown": True,
         "topic": "science",
@@ -63,20 +60,11 @@ TOOL_CALLS = {
     "web_fetch": {
         "urls": [PAGE_URL, "https://b.test/é"],
         "capabilities": ["markdown", "links"],
-        "structured_formats": ["json_schema"],
-        "extraction_schema": EXTRACTION_SCHEMA,
-        "force_refresh": True,
-        "stale_while_revalidate": False,
-        "watch": TargetWatch(
-            target={"css": "#price"}, desired={"text": "in stock"}
-        ).model_dump(mode="json"),
     },
     "web_map": SITE_POLICY,
     "web_crawl": {
         **SITE_POLICY,
         "capabilities": ["markdown"],
-        "structured_formats": ["tables", "json_schema"],
-        "extraction_schema": EXTRACTION_SCHEMA,
     },
 }
 INVALID_CALLS = [
@@ -85,11 +73,26 @@ INVALID_CALLS = [
     ("web_search", {"query": "x", "max_urls": 999}),
     ("web_search", {"query": "x", "freshness": "century"}),
     ("web_search", {"query": "x", "topic": "finance"}),
+    ("web_search", {"query": "x", "decompose": True}),
     ("web_fetch", {"urls": []}),
-    ("web_fetch", {"urls": [PAGE_URL], "structured_formats": ["json_schema"]}),
+    ("web_fetch", {"urls": [PAGE_URL], "capabilities": ["markdown", "markdown"]}),
+    ("web_fetch", {"urls": [PAGE_URL], "structured_formats": ["links"]}),
+    ("web_fetch", {"urls": [PAGE_URL], "extraction_schema": {"type": "object"}}),
+    ("web_fetch", {"urls": [PAGE_URL], "force_refresh": True}),
+    ("web_fetch", {"urls": [PAGE_URL], "stale_while_revalidate": True}),
+    (
+        "web_fetch",
+        {
+            "urls": [PAGE_URL],
+            "watch": {"target": {"css": "#price"}, "desired": {"text": "in stock"}},
+        },
+    ),
     ("web_map", {"url": PAGE_URL, "max_depth": -1}),
     ("web_map", {"url": PAGE_URL, "sitemap": "sometimes"}),
     ("web_crawl", {"url": PAGE_URL, "max_pages": 10_000}),
+    ("web_crawl", {"url": PAGE_URL, "capabilities": ["markdown", "markdown"]}),
+    ("web_crawl", {"url": PAGE_URL, "structured_formats": ["tables"]}),
+    ("web_crawl", {"url": PAGE_URL, "extraction_schema": {"type": "object"}}),
     ("missing_tool", {}),
 ]
 
@@ -203,7 +206,7 @@ def test_each_stdio_tool_reaches_the_service_once_with_its_arguments():
     ]
 
 
-def test_stdio_server_starts_no_pipeline_in_a_container_with_crawl_jobs_enabled(tmp_path):
+def test_stdio_server_starts_no_pipeline_in_a_container_environment(tmp_path):
     lines = (ROOT / ".env.example").read_text(encoding="utf-8").splitlines()
     environment = dict(
         line.split("=", 1) for line in lines if line and not line.startswith("#")
@@ -215,14 +218,9 @@ def test_stdio_server_starts_no_pipeline_in_a_container_with_crawl_jobs_enabled(
                 {
                     "SEARXNG_URL": dependency.url,
                     "CRAWL4AI_URL": dependency.url,
-                    "CHUNKER_URL": dependency.url,
+                    "EMBEDDING_ENDPOINT": dependency.url,
                     "RERANKER_ENDPOINT": dependency.url,
-                    "LLM_ENDPOINT": dependency.url,
-                    "LLM_MODEL": "planner",
-                    "PAGE_CACHE_ENABLED": "true",
-                    "PAGE_CACHE_PATH": str(tmp_path / "page-cache.sqlite3"),
-                    "CRAWL_JOBS_ENABLED": "true",
-                    "CRAWL_JOB_PATH": str(tmp_path / "crawl-jobs.sqlite3"),
+                    "DISCOVERY_STATE_PATH": str(tmp_path / "discovery-state.sqlite3"),
                 }
             )
             async with _agent_session(service.url, environment) as session:

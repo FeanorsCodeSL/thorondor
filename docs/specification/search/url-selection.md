@@ -44,7 +44,7 @@ A host is the full host name, so `a.example.com` and `b.example.com` count separ
 ## Limits
 
 - [Response assembly](response-assembly.md#limits-of-a-request) states how `max_urls` is resolved.
-- A term is a run of the characters `a` to `z` and `0` to `9` of at least two characters. A query without such a run has a lexical score of `0`, and the upstream score alone orders its candidates.
+- `lexical_terms` in `orchestrator/text_tokens.py` extracts the terms compared for the lexical score. It partitions raw text into CJK/Kana/Hangul runs (`\u4e00-\u9fff`, `\u3400-\u4dbf`, `\uf900-\ufaff`, `\u3040-\u309f` including combining voiced and semi-voiced kana marks `\u3099` and `\u309a`, `\u30a0-\u30ff`, `\u31f0-\u31ff`, `\uac00-\ud7af`, `\u1100-\u11ff`, `\uff66-\uff9f`) and non-CJK runs before normalization. Non-CJK runs undergo NFKD normalization, nonspacing combining-mark (`Mn`) stripping, and `casefold()`, keeping Unicode alphanumeric runs of at least two characters. CJK/Kana/Hangul runs undergo NFC normalization and `casefold()`, keeping Hangul syllables and voiced or semi-voiced kana intact, and emit every single alphanumeric character and every overlapping two-character bigram inside each alphanumeric segment. A query that yields no terms has a lexical score of `0`, and the upstream score alone orders its candidates.
 - With `ALLOWLIST_ONLY`, `domains` and `DOMAIN_ALLOWLIST` are compared as written. A subdomain of an allowed domain, or the same domain in another case, leaves no allowed domain and selects nothing.
 
 ## Decision

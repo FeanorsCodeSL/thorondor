@@ -15,7 +15,7 @@ What an operation does with a request belongs to [Search](../search/README.md), 
 
 ## How it behaves
 
-- REST and MCP run the same function for search, fetch, map and crawl, and return the same body ([REST routes](rest-routes.md), [MCP tools](mcp-tools.md)). Crawl jobs exist only in REST.
+- REST and MCP run the same function for search, fetch, map and crawl, and return the same body ([REST routes](rest-routes.md), [MCP tools](mcp-tools.md)).
 - Both stdio routes forward the four tools to REST, so one process serves every agent and its limits hold for all of them together ([Stdio routes](stdio-routes.md)).
 - A request is checked against its [fields and limits](request-fields.md) before any work starts.
 - A request over the limit of its route waits for its turn. Work is bounded and stops when its deadline expires or its caller leaves ([Request limits](request-limits.md)).
@@ -30,7 +30,7 @@ What an operation does with a request belongs to [Search](../search/README.md), 
 | Change | Start in |
 |---|---|
 | A route, its statuses or the middleware | `orchestrator/app.py` |
-| A request or response field, or its limit | `orchestrator/models.py`; for the entries of the list `structured`, `orchestrator/structured_models.py`; for a type that the proxy also needs, `thorondor_contracts.py` |
+| A request or response field, or its limit | `orchestrator/models.py`; for a type that the proxy also needs, `thorondor_contracts.py` |
 | An outcome code | `orchestrator/outcome_codes.py` and the `Literal` in `orchestrator/models.py` |
 | A tool, its arguments or its HTTP transport | `orchestrator/mcp_server.py`, with the same signature in `thorondor_cli/mcp_proxy.py` |
 | A tool description or a default of the resource policy | `thorondor_contracts.py` |
@@ -38,7 +38,7 @@ What an operation does with a request belongs to [Search](../search/README.md), 
 | Admission, a deadline or a byte limit | `orchestrator/resource_policy.py` |
 | How long the stdio proxy waits for an answer | `thorondor_cli/mcp_proxy.py` |
 | A log field, the request ID or redaction | `orchestrator/observability.py` |
-| The conformance profile or its scoring | `tools/mcp-conformance/profile.json`, `orchestrator/mcp_conformance_profile.py` |
+| The conformance profile or its scoring | `tools/mcp-conformance/profile.json`, `scripts/mcp_conformance_profile.py` |
 | The conformance run | `scripts/run_mcp_conformance.py`, `scripts/evaluate_mcp_conformance.py`, `scripts/mcp_conformance_server.py` |
 
 A change to a route or a tool updates the field table, the error table and the `Surface` table below in the same change.
@@ -47,18 +47,18 @@ A change to a route or a tool updates the field table, the error table and the `
 
 | Behavior | Implementation | Tests |
 |---|---|---|
-| [REST routes](rest-routes.md), [Errors and status codes](errors-and-status-codes.md) | `orchestrator/app.py` | `orchestrator/tests/test_app_rest.py`, `orchestrator/tests/test_crawl_job_api.py` |
-| [Request fields](request-fields.md) and the response pages | `orchestrator/models.py`, `orchestrator/structured_models.py`, `thorondor_contracts.py` | `orchestrator/tests/test_models.py`, `orchestrator/tests/test_phase0_compatibility.py`, `orchestrator/tests/test_search_topics.py` |
+| [REST routes](rest-routes.md), [Errors and status codes](errors-and-status-codes.md) | `orchestrator/app.py` | `orchestrator/tests/test_app_rest.py` |
+| [Request fields](request-fields.md) and the response pages | `orchestrator/models.py`, `thorondor_contracts.py` | `orchestrator/tests/test_models.py`, `orchestrator/tests/test_phase0_compatibility.py`, `orchestrator/tests/test_search_topics.py` |
 | [Outcome codes](outcome-codes.md) | `orchestrator/outcome_codes.py`, `orchestrator/models.py` | `orchestrator/tests/test_outcome_codes.py` |
 | [MCP tools](mcp-tools.md) | `orchestrator/mcp_server.py`, `thorondor_mcp.py` | `orchestrator/tests/test_mcp.py` |
 | [MCP protocol](mcp-protocol.md) | `orchestrator/app.py`, `orchestrator/mcp_server.py` | `orchestrator/tests/test_mcp_wire.py` |
 | [Stdio routes](stdio-routes.md) | `thorondor_cli/mcp_proxy.py`, `orchestrator/mcp_server.py` | `thorondor_cli/tests/test_mcp_proxy.py`, `thorondor_cli/tests/test_mcp_proxy_wire.py`, `orchestrator/tests/test_mcp_stdio.py` |
 | [Request limits](request-limits.md) | `orchestrator/resource_policy.py`, `orchestrator/app.py` | `orchestrator/tests/test_resource_policy.py`, `orchestrator/tests/test_admission_wait.py`, `orchestrator/tests/test_app_rest.py` |
-| [Health](health.md) | `orchestrator/app.py`, `semantic-chunking-service/chunking/app.py` | `orchestrator/tests/test_app_rest.py` |
-| [Access](access.md) | `orchestrator/mcp_server.py`, `docker-compose.yml` | `orchestrator/tests/test_mcp.py` |
-| [Untrusted content](untrusted-content.md) | `orchestrator/models.py`, `orchestrator/structured_models.py` | `orchestrator/tests/test_models.py`, `orchestrator/tests/test_structured_extraction.py` |
+| [Health](health.md) | `orchestrator/app.py` | `orchestrator/tests/test_app_rest.py` |
+| [Access](access.md) | `orchestrator/app.py`, `orchestrator/mcp_server.py`, `orchestrator/settings.py`, `docker-compose.yml`, `thorondor_cli/assets/docker-compose.yml` | `orchestrator/tests/test_mcp.py`, `orchestrator/tests/test_settings.py` |
+| [Untrusted content](untrusted-content.md) | `orchestrator/models.py` | `orchestrator/tests/test_models.py` |
 | [Logging and request IDs](logging-and-request-ids.md) | `orchestrator/observability.py`, `orchestrator/pipeline.py`, `orchestrator/discovery_stage.py` | `orchestrator/tests/test_observability.py`, `orchestrator/tests/test_app_rest.py`, `orchestrator/tests/test_discovery_stage.py` |
-| [MCP conformance](mcp-conformance.md) | `orchestrator/mcp_conformance_profile.py`, `tools/mcp-conformance/` | `orchestrator/tests/test_mcp_conformance_profile.py` |
+| [MCP conformance](mcp-conformance.md) | `scripts/mcp_conformance_profile.py`, `tools/mcp-conformance/` | `orchestrator/tests/test_mcp_conformance_profile.py` |
 
 ## Outcomes to preserve
 
@@ -67,7 +67,7 @@ A change to a route or a tool updates the field table, the error table and the `
 | `/health` answers without settings and without another service | Call `/health` while every dependency is stopped | `test_health_is_process_only` in `orchestrator/tests/test_app_rest.py` |
 | REST and MCP return the same body for the same request | Compare `structuredContent` with the REST body | `test_rest_mcp_parity_over_fake_dependency_cases`, `test_fetch_rest_and_in_process_mcp_are_equivalent` and `test_site_rest_and_in_process_mcp_are_equivalent` in `orchestrator/tests/test_mcp.py` |
 | The proxy offers the same tools as the orchestrator | Compare both answers to `tools/list` | `test_proxy_tool_descriptors_match_orchestrator` in `thorondor_cli/tests/test_mcp_proxy.py`, `test_stdio_tools_are_the_tools_of_the_service` in `orchestrator/tests/test_mcp_stdio.py` |
-| Every stdio session uses the one running service and starts no pipeline | Call `web_fetch` from two sessions at once; the log of the service has both calls | `test_two_agent_sessions_share_the_slots_of_the_one_service` and `test_stdio_server_starts_no_pipeline_in_a_container_with_crawl_jobs_enabled` in `orchestrator/tests/test_mcp_stdio.py` |
+| Every stdio session uses the one running service and starts no pipeline | Call `web_fetch` from two sessions at once; the log of the service has both calls | `test_two_agent_sessions_share_the_slots_of_the_one_service` and `test_stdio_server_starts_no_pipeline_in_a_container_environment` in `orchestrator/tests/test_mcp_stdio.py` |
 | A stopped service is `thorondor_unreachable`, and the session goes on when it runs again | Call a tool with `THORONDOR_BASE_URL` at a port where nothing listens | `test_stopped_service_is_unreachable_until_it_runs_again` in `orchestrator/tests/test_mcp_stdio.py` |
 | The proxy still accepts an answer that arrives after the admission wait and the full route time | Delay the answer of a stubbed service | `test_relay_accepts_an_answer_after_the_admission_wait_and_the_full_route_time` in `thorondor_cli/tests/test_mcp_proxy.py` |
 | A version 1 search request and response stay valid | Validate the stored contract with the current models | `test_v1_compatibility_contract_pins_the_complete_monotonic_floor` and `test_v1_request_examples_remain_valid` in `orchestrator/tests/test_phase0_compatibility.py` |
@@ -96,13 +96,9 @@ No entry point authenticates its caller ([Access](access.md)); the column Author
 |---|---|---|---|
 | `POST /v1/search` | None. Reachable at the published port | Searches the web and reads pages; updates the [state of the search sources](../search/discovery-and-engines.md#state) and stores nothing else | [`SearchResponse`](search-response.md) |
 | `POST /search` | As `POST /v1/search` | As `POST /v1/search` | As `POST /v1/search` |
-| `POST /v1/fetch` | None. Reachable at the published port | Reads the pages; writes the page cache when it is enabled | [`FetchResponse`](fetch-response.md) |
+| `POST /v1/fetch` | None. Reachable at the published port | Reads the pages live; stores nothing | [`FetchResponse`](fetch-response.md) |
 | `POST /v1/map` | None. Reachable at the published port | Reads robots rules, sitemaps and pages of one site; with `include_search` updates the state of the search sources; stores nothing else | [`MapResponse`](site-responses.md#mapresponse) |
 | `POST /v1/crawl` | None. Reachable at the published port | As `POST /v1/map`, with the content of the pages | [`CrawlResponse`](site-responses.md#crawlresponse) |
-| `POST /v1/crawl/jobs` | None. The headers `X-Thorondor-Job-Scope` and `Idempotency-Key` select a job and prove no identity | Stores a job, which the worker runs | `202` or `200` with [`CrawlJobCreateResponse`](crawl-job-responses.md#crawljobcreateresponse) |
-| `GET /v1/crawl/jobs/{job_id}` | None. Needs the scope that created the job | Expires jobs that are past their retention | [`CrawlJobStatus`](crawl-job-responses.md#crawljobstatus) |
-| `GET /v1/crawl/jobs/{job_id}/results` | None. Needs the scope that created the job | Expires jobs that are past their retention | [`CrawlJobResultPage`](crawl-job-responses.md#crawljobresultpage) |
-| `POST /v1/crawl/jobs/{job_id}/cancel` | None. Needs the scope that created the job | Marks the job as cancelled and stops a running attempt | [`CrawlJobStatus`](crawl-job-responses.md#crawljobstatus) |
 | `GET /health` | None. Reachable at the published port | None | `{"status":"ok"}` |
 | `GET /openapi.json`, `GET /docs`, `GET /docs/oauth2-redirect`, `GET /redoc` | None. Reachable at the published port | None | The OpenAPI document and its HTML pages |
 | `POST /mcp` | None. `Host` and `Origin` must be in the allowlists | Those of the tool that is called | JSON-RPC ([MCP protocol](mcp-protocol.md)) |
@@ -120,7 +116,7 @@ No entry point authenticates its caller ([Access](access.md)); the column Author
 - [No built-in authentication, and loopback by default](../../adr/0601-no-built-in-authentication-and-loopback-by-default.md)
 - [`thorondor-mcp` is a REST proxy with shared contracts](../../adr/0602-thorondor-mcp-is-a-rest-proxy-with-shared-contracts.md)
 - [REST and MCP run the same operation](../../adr/0603-rest-and-mcp-run-the-same-operation.md)
-- [Contracts are versioned and change only by addition](../../adr/0604-contracts-are-versioned-and-change-only-by-addition.md)
+- [Contracts are versioned and reject unknown request fields](../../adr/0604-contracts-are-versioned-and-change-only-by-addition.md)
 - [Outcomes are closed codes](../../adr/0605-outcomes-are-closed-codes.md)
 - [Request bounds live on the shared models](../../adr/0606-request-bounds-live-on-the-shared-models.md)
 - [One resource policy limits every operation](../../adr/0607-one-resource-policy-limits-every-operation.md)
@@ -133,7 +129,6 @@ No entry point authenticates its caller ([Access](access.md)); the column Author
 - [The legacy MCP handshake is served](../../adr/0614-the-legacy-mcp-handshake-is-served.md)
 - [Whitespace around MCP headers is ignored](../../adr/0615-whitespace-around-mcp-headers-is-ignored.md)
 - [MCP cache hints are private with no lifetime](../../adr/0616-mcp-cache-hints-are-private-with-no-lifetime.md)
-- [`web_fetch` is not annotated as read-only](../../adr/0617-web-fetch-is-not-annotated-as-read-only.md)
 - [Prompts and resources stay empty and lists send no notification](../../adr/0618-prompts-and-resources-stay-empty-and-lists-send-no-notification.md)
 - [One request ID follows a request through every service](../../adr/0620-one-request-id-follows-a-request-through-every-service.md)
 - [Logs are JSON with listed fields and a hashed query](../../adr/0621-logs-are-json-with-listed-fields-and-a-hashed-query.md)
@@ -146,16 +141,15 @@ No entry point authenticates its caller ([Access](access.md)); the column Author
 - [The conformance tools are pinned exactly and twice](../../adr/0628-the-conformance-tools-are-pinned-exactly-and-twice.md)
 - [A fetch takes at most four URLs](../../adr/0629-a-fetch-takes-at-most-four-urls.md)
 - [One process serves every agent](../../adr/0630-one-process-serves-every-agent.md)
+- [`web_fetch` is annotated as read-only](../../adr/0631-web-fetch-is-annotated-as-read-only.md)
 
 ## Topics
 
 - [REST routes](rest-routes.md): every HTTP route, its models, and the rules for all routes and versions.
-- [Request fields](request-fields.md): fields, limits and defaults of every request, and the crawl-job headers.
+- [Request fields](request-fields.md): fields, limits and defaults of every request.
 - [Search response](search-response.md): fields of a search result and its statistics.
-- [Fetch response](fetch-response.md): fields of a page result, its cache state, change and watch.
-- [Structured results](structured-results.md): fields of links, tables, JSON-LD and schema extraction.
+- [Fetch response](fetch-response.md): fields of a page result and its statistics.
 - [Map and crawl responses](site-responses.md): fields of a site map and a crawl.
-- [Crawl-job responses](crawl-job-responses.md): fields of a job and of its result pages.
 - [Outcome codes](outcome-codes.md): the closed lists of codes, and how to add one.
 - [Errors and status codes](errors-and-status-codes.md): every status and error body, in REST, MCP and the proxy.
 - [MCP tools](mcp-tools.md): the four tools, their annotations, arguments and results.

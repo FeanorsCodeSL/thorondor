@@ -9,10 +9,11 @@ This page owns who can call the orchestrator. Thorondor authenticates nobody: ev
 
 ## Host and Origin allowlists of `/mcp`
 
-The MCP SDK checks the headers `Host` and `Origin` of a request to `/mcp` against `MCP_ALLOWED_HOSTS` and `MCP_ALLOWED_ORIGINS`, as protection against DNS rebinding. A `Host` outside the list is `421`.
+The MCP SDK checks the headers `Host` and `Origin` of a request to `/mcp` against `MCP_ALLOWED_HOSTS` and `MCP_ALLOWED_ORIGINS`, as protection against DNS rebinding. A `Host` outside the list is `421` and an `Origin` outside the list is `403`.
 
-- `orchestrator/mcp_server.py` reads both variables when it is imported, as comma-separated lists. An absent or blank variable takes the list in the code.
-- The lists in the code allow `127.0.0.1`, `localhost`, `[::1]`, `thorondor` and `orchestrator`, each with any port.
+- `orchestrator/settings.py` reads both variables as required non-empty comma-separated lists, stripping whitespace around each item, preserving case and scheme/port patterns, and rejecting missing, blank or empty-entry values at startup. Server code holds no fallback list.
+- `orchestrator/app.py` constructs the `/mcp` transport with `build_mcp_http_app` in `orchestrator/mcp_server.py` during application lifespan startup from `PipelineDeps.mcp_allowed_hosts` and `PipelineDeps.mcp_allowed_origins`, enters `mcp.session_manager.run()`, and clears the active transport on shutdown. Calling `/mcp` while the lifespan is inactive returns `503` (`mcp_not_ready`).
+- The tracked templates allow `127.0.0.1`, `localhost`, `[::1]`, `thorondor` and `orchestrator`, each with any port, and every Compose stack (including `thorondor_cli/assets/docker-compose.yml`) forwards both variables.
 - A client that reaches `/mcp` under another name needs that name in `MCP_ALLOWED_HOSTS`.
 
 ## What is not identity

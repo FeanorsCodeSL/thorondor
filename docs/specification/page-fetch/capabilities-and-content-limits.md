@@ -13,13 +13,13 @@ What each fetch capability changes, and how much of a page is kept. Read this pa
 | `raw_html` | Returns the HTML of the page as Crawl4AI sent it |
 | `pdf` | Accepts a page of type `application/pdf` |
 | `document` | Accepts a Word (`.doc`, `.docx`), RTF or OpenDocument text page, by content type |
-| `javascript` | Separates the [cache key](page-cache.md#cache-key) of the result; the page is rendered in the browser with or without it |
+| `javascript` | Accepted capability; the page is rendered in the browser with or without it |
 
 - A result repeats the requested capabilities, sorted. A field of a capability that was not requested stays empty.
 - A capability that the extractor does not declare gives every URL the outcome `unsupported_capability`. `Crawl4aiExtractor` declares all seven, so in production this outcome comes from the content type of a page: a PDF without `pdf`, or a document without `document`.
 - A page without a content type is accepted.
 - The request to Crawl4AI for a page is the same for every capability list. Capabilities decide what is accepted and returned, not what is rendered.
-- With `markdown` and without `raw_html`, a page may be read at its [machine-readable address](crawl4ai-client.md#machine-readable-addresses). Such a page has no HTML, so `links` and `metadata` stay empty. A request with a [structured format](structured-formats.md) always reads the normal page.
+- With `markdown` and without `raw_html`, a page may be read at its [machine-readable address](crawl4ai-client.md#machine-readable-addresses). Such a page has no HTML, so `links` and `metadata` stay empty.
 
 ## Limits
 
@@ -33,11 +33,11 @@ What each fetch capability changes, and how much of a page is kept. Read this pa
 | Each response header | 1,024 bytes | The header is left out |
 
 - The limit of the links applies to what a result returns. A site map and a site crawl follow every link that Crawl4AI reports (`link_targets` of `FetchStageOutcome`), within [their own limits](../site-crawl/site-map.md#limits).
-- `MAX_CONTENT_BYTES` applies to a known-URL fetch, a site crawl and a crawl job, in `materialize_fetch_result` of `orchestrator/fetch_pipeline.py`. HTML that is read and discarded does not count, nor does a structured payload. For a page from a machine-readable address, the Markdown that was built from the answer counts.
+- `MAX_CONTENT_BYTES` applies to a known-URL fetch and a site crawl, in `wire_fetch_result` of `orchestrator/fetch_pipeline.py`. HTML that is read and discarded does not count. For a page from a machine-readable address, the Markdown that was built from the answer counts.
 - `robots.txt` and sitemap files have [their own limits](../site-crawl/README.md). A search applies only `MAX_CRAWL_RESPONSE_BYTES`.
 - Items are counted at every level, keys are read in alphabetical order, and an item that does not fit ends the object or list it is in. The code is `_bounded_json_mapping` in `orchestrator/clients/crawl4ai_client.py`.
 - Of the page's response headers, only `content-type`, `etag`, `last-modified` and `retry-after` are kept.
-- `_bound_fetch_results` in `orchestrator/fetch_pipeline.py` shortens the [structured payloads](structured-formats.md#limits) of a result that is too large for the response. Markdown and raw HTML are not shortened.
+- Markdown and raw HTML are not shortened.
 
 ## Decision
 

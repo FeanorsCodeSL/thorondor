@@ -8,7 +8,7 @@ The `thorondor` command and its dashboard, with which a person sets up, deploys 
 - The `thorondor` command, its dashboard and the two install scripts.
 - The project folder: which one is used, the packaged files it starts from and the images they select.
 - How a save changes `.env`, `.env.llamacpp` and `docker-compose.host-endpoints.yml`.
-- The three model modes and the download of the llama.cpp model files.
+- The two model modes (`llamacpp` and `byo`) and the download of the llama.cpp model files.
 - The deployment that the dashboard runs, and the removal of a project.
 - The MCP entry written into the configuration of Claude Code, Codex and OpenCode.
 
@@ -16,14 +16,14 @@ The package also contains the command `thorondor-mcp`, which [Agent interface](.
 
 ## How it behaves
 
-- One line [installs](installation-and-removal.md#install) both commands. [`thorondor uninstall`](installation-and-removal.md#remove) deletes the Compose project with its volumes, then the project folder, then the commands.
+- One line [installs](installation-and-removal.md#install) both commands. [`thorondor uninstall`](installation-and-removal.md#remove) verifies the `.thorondor-managed` ownership manifest and active Compose working-directory ownership, deletes the Compose project with its volumes, removes only the manifest-recorded files, and removes the commands unless `--keep-tool` is passed.
 - The command works on one [project folder](managed-project.md#selection). It creates and completes its own folder, which runs published images, and it accepts a checkout.
 - The [dashboard](dashboard.md) shows the settings on disk, keeps no unsaved change and is driven with the arrow keys and `Enter`.
 - The [configuration checks](configuration-checks.md) read files only. The dashboard, the `Validate` screen and `thorondor doctor` report them.
 - A [save](settings-files.md#flow) keeps the existing values, adds the missing keys and fills the two generated secrets when they are blank.
 - The [mode](model-modes.md) is read from the endpoints in `.env` and selects the Compose profile and files.
 - The [download](model-download.md) verifies the checksum of a model file before the file reaches its final name, and never replaces an existing file.
-- For a person's own embedding server, a save writes the [host overlay](endpoints-and-host-overlay.md#host-overlay), and `localhost` becomes `host.docker.internal`.
+- For a person's own host-local model server, a save writes the [host overlay](endpoints-and-host-overlay.md#host-overlay), and `localhost` becomes `host.docker.internal`.
 - A [deployment](stack-deployment.md#flow) runs `config`, `build` and `up -d`, waits for `/health` and sends one live search.
 - [Wiring](agent-client-wiring.md) adds or replaces one entry in the file of each selected client and keeps a backup copy.
 
@@ -53,7 +53,7 @@ The product contracts say what a person can do, and which test proves it: [insta
 
 | Behavior | Implementation | Tests |
 |---|---|---|
-| [Installation and removal](installation-and-removal.md) | `scripts/install.sh`, `scripts/install.ps1`, `thorondor_cli/app.py` | `thorondor_cli/tests/test_app_cli.py` |
+| [Installation and removal](installation-and-removal.md) | `scripts/install.sh`, `scripts/install.ps1`, `thorondor_cli/app.py`, `thorondor_cli/project.py` | `thorondor_cli/tests/test_app_cli.py`, `thorondor_cli/tests/test_project.py` |
 | [Managed project](managed-project.md) | `thorondor_cli/project.py` | `thorondor_cli/tests/test_project.py`, `thorondor_cli/tests/test_tui_state.py`, the release guard |
 | [Dashboard](dashboard.md) | `thorondor_cli/tui/app.py`, `thorondor_cli/tui/screens/dashboard.py`, `thorondor_cli/tui/screens/navigation.py` | `thorondor_cli/tests/test_tui_dashboard.py` |
 | [Configuration checks](configuration-checks.md) | `thorondor_cli/state.py`, `thorondor_cli/tui/screens/validate.py`, `thorondor_cli/app.py` | `thorondor_cli/tests/test_tui_state.py`, `thorondor_cli/tests/test_tui_dashboard.py` |
@@ -75,13 +75,17 @@ Run the tests with `python -m pytest thorondor_cli/tests -q`, with `THORONDOR_HO
 | A saved `.env` holds every key of the template | `pytest thorondor_cli/tests/test_tui_state.py` | `test_persist_byo_writes_complete_env_and_host_overlay` in `thorondor_cli/tests/test_tui_state.py` |
 | A save keeps an existing secret and the other keys of the file | `pytest thorondor_cli/tests/test_envfile.py` | `test_write_env_preserves_existing_secret_and_quotes_values` in `thorondor_cli/tests/test_envfile.py` |
 | Mode `llamacpp` writes no `.env` while a model file is missing | `pytest thorondor_cli/tests/test_tui_state.py` | `test_llamacpp_missing_gguf_does_not_write_half_valid_env` in `thorondor_cli/tests/test_tui_state.py` |
-| The chunker gets the overlay only for an external embedding server | `pytest thorondor_cli/tests/test_tui_state.py` | `test_compose_overlays_only_for_external_embedding` in `thorondor_cli/tests/test_tui_state.py` |
+| Incompatible legacy project files referencing retired services or keys are flagged as `Manual repair` errors without modifying files | `pytest thorondor_cli/tests/test_tui_state.py thorondor_cli/tests/test_app_cli.py` | `test_compute_issues_flags_legacy_project_files_without_modifying_them` in `thorondor_cli/tests/test_tui_state.py` and `test_doctor_exits_one_for_legacy_project_without_modifying_files` in `thorondor_cli/tests/test_app_cli.py` |
+| The orchestrator gets the host overlay only for host-local BYO endpoints | `pytest thorondor_cli/tests/test_tui_state.py` | `test_compose_overlays_only_for_host_local_byo_endpoints` in `thorondor_cli/tests/test_tui_state.py` |
 | A downloaded file with a wrong checksum is not installed | `pytest thorondor_cli/tests/test_models.py` | `test_download_model_rejects_checksum_mismatch_without_installing_file` in `thorondor_cli/tests/test_models.py` |
 | An existing model file is never overwritten | `pytest thorondor_cli/tests/test_models.py` | `test_download_model_rejects_existing_checksum_mismatch_without_overwriting` in `thorondor_cli/tests/test_models.py` |
 | A result of the connection test does not contain the API key | `pytest thorondor_cli/tests/test_probe.py` | `test_embedding_probe_maps_success_and_auth_error` in `thorondor_cli/tests/test_probe.py` |
 | A deployment is ready only when `/health` reports `status` `ok` | `pytest thorondor_cli/tests/test_deploy.py` | `test_wait_for_health_requires_ok_status` in `thorondor_cli/tests/test_deploy.py` |
 | Wiring Claude Code keeps its other MCP servers | `pytest thorondor_cli/tests/test_harness.py` | `test_claude_code_wire_preserves_unrelated_entries` in `thorondor_cli/tests/test_harness.py` |
 | Wiring Codex twice leaves one entry | `pytest thorondor_cli/tests/test_harness.py` | `test_codex_wire_is_idempotent_and_can_switch_to_http` in `thorondor_cli/tests/test_harness.py` |
+| Uninstall refuses unmanaged folders, checkouts, legacy markers and symlink escapes without calling Docker | `pytest thorondor_cli/tests/test_app_cli.py thorondor_cli/tests/test_project.py` | `test_uninstall_refuses_unmanaged_directory_and_checkout_without_calling_docker`, `test_uninstall_refuses_legacy_unmanifested_marker_without_calling_docker` and `test_uninstall_refuses_symlink_escape_without_calling_docker` in `thorondor_cli/tests/test_app_cli.py` |
+| Uninstall aborts preserving files when Docker is unavailable, Compose ownership differs or `down` fails | `pytest thorondor_cli/tests/test_app_cli.py` | `test_uninstall_aborts_when_docker_is_unavailable_preserving_files`, `test_uninstall_aborts_when_container_working_dir_differs_preserving_files` and `test_uninstall_aborts_when_compose_down_fails_preserving_files` in `thorondor_cli/tests/test_app_cli.py` |
+| Uninstall deletes only Thorondor-created files and preserves pre-existing and unrelated files | `pytest thorondor_cli/tests/test_app_cli.py thorondor_cli/tests/test_project.py` | `test_uninstall_includes_llamacpp_and_host_overlays_and_preserves_unrelated_files` in `thorondor_cli/tests/test_app_cli.py` and `test_ensure_managed_project_excludes_preexisting_files_and_preserves_them_on_removal` in `thorondor_cli/tests/test_project.py` |
 
 ## Surface
 
@@ -94,7 +98,7 @@ Every entry point runs with the rights of the local user account. The code asks 
 | `thorondor` | Local user | Creates or completes the [managed project](managed-project.md); opens the dashboard | Full-screen dashboard; exit `0`, or `1` when the project cannot be used or Textual is not installed |
 | `thorondor doctor` | Local user | Creates or completes the managed project | [Settings and issues](configuration-checks.md#where-they-are-reported) as text; exit `0` without errors, `1` otherwise, `2` for an unknown argument |
 | `thorondor download-models` | Local user | Creates or completes the managed project; [downloads](model-download.md) the missing files into `<project>/models/` | Progress as text; exit `0`, `1` when it fails, `2` for an unknown argument |
-| `thorondor uninstall [--keep-tool]` | Local user | [Deletes](installation-and-removal.md#remove) the containers and volumes, the project folder and, without `--keep-tool`, both commands | Text; exit `0`, `1` when it fails, `2` for an unknown argument |
+| `thorondor uninstall [--keep-tool]` | Local user | [Verifies ownership and deletes](installation-and-removal.md#remove) the Compose containers and volumes, the manifest-recorded project files and, without `--keep-tool`, both commands; aborts without deleting files when verification or Docker shutdown fails | Text; exit `0`, `1` when it fails, `2` for an unknown argument |
 | `thorondor --help`, `thorondor -h` | Local user | None | Usage; exit `0` |
 | `thorondor <other word>` | Local user | None | `Unknown subcommand` on the error stream; exit `2` |
 | `--project-dir PATH`, `--project-dir=PATH` | Local user | [Selects the project folder](managed-project.md#selection) for any command | Exit `2` when the path is missing |
@@ -114,8 +118,8 @@ Every entry point runs with the rights of the local user account. The code asks 
 | Entry point | Authorization | Side effects | Response |
 |---|---|---|---|
 | Home screen | Local user | None | [Settings, issues and wired clients](dashboard.md#home-screen) |
-| `Mode`: `BYO endpoints`, `bundled-models (TEI)`, `llamacpp (GGUF)`, `Download models`, `Cancel download`, `Apply`, `Cancel` | Local user | [Writes the mode](model-modes.md#mode-screen); [downloads](model-download.md) model files | Returns to the home screen after a save; status and progress text |
-| `Endpoints`: ten fields, `Test connection`, `Save`, `Cancel` | Local user | [Writes the endpoints and the overlay](endpoints-and-host-overlay.md); the test sends two model requests | Returns to the home screen after a save; test results |
+| `Mode`: `BYO endpoints`, `llamacpp (GGUF)`, `Download models`, `Cancel download`, `Apply`, `Cancel` | Local user | [Writes the mode](model-modes.md#mode-screen); [downloads](model-download.md) model files | Returns to the home screen after a save; status and progress text |
+| `Endpoints`: seven fields, `Test connection`, `Save`, `Cancel` | Local user | [Writes the endpoints and the overlay](endpoints-and-host-overlay.md); the test sends two model requests | Returns to the home screen after a save; test results |
 | `Search/crawl`: 21 fields, `Save`, `Cancel` | Local user | [Writes `.env`](settings-files.md#searchcrawl-screen) | Returns to the home screen after a save |
 | `Validate`: `Refresh`, `Back` | Local user | None | [Issues](configuration-checks.md) and the start of the Compose command |
 | `Deploy`: `Start deploy`, `Back` | Local user | [Runs Docker Compose](stack-deployment.md#flow) and one live search | Log text |
@@ -140,7 +144,7 @@ Every entry point runs with the rights of the local user account. The code asks 
 
 - [A managed project runs published images](../../adr/0700-managed-project-runs-published-images.md)
 - [The command writes only the files a managed project lacks](../../adr/0701-write-only-absent-project-files.md)
-- [A generated overlay gives the chunker egress only for an external embedding server](../../adr/0702-generated-overlay-for-external-embedding-servers.md)
+- [A generated overlay maps host-local model servers for the orchestrator](../../adr/0716-generated-overlay-for-host-local-model-servers.md)
 - [The mode is read from the endpoints](../../adr/0703-read-the-mode-from-the-endpoints.md)
 - [A save merges, completes and restricts the environment files](../../adr/0704-merge-complete-and-restrict-environment-files.md)
 - [The dashboard keeps no unsaved state](../../adr/0705-dashboard-keeps-no-unsaved-state.md)
@@ -161,7 +165,7 @@ Every entry point runs with the rights of the local user account. The code asks 
 - [Dashboard](dashboard.md): the home screen, when it reads the files and how the keyboard moves.
 - [Configuration checks](configuration-checks.md): every check, its severity and where it is reported, `thorondor doctor` included.
 - [Settings files](settings-files.md): how a save changes the environment files, and the keys of the `Search/crawl` screen.
-- [Model modes](model-modes.md): the three modes, how the active one is recognized and what each one writes.
+- [Model modes](model-modes.md): the two modes, how the active one is recognized and what each one writes.
 - [Model download](model-download.md): the two llama.cpp model files, their sources and their verification.
 - [Endpoints and host overlay](endpoints-and-host-overlay.md): a person's own model servers, the connection test and the generated overlay.
 - [Deployment from the dashboard](stack-deployment.md): the Compose command, the steps and when they fail.

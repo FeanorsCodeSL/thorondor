@@ -8,23 +8,17 @@ from thorondor_contracts import (
     FETCH_CAPABILITIES,
     MAX_FETCH_URL_BYTES,
     MAX_FETCH_URLS,
-    MAX_TARGET_TEXT_CHARS,
     RESOURCE_POLICY_SUMMARY,
     FetchCapability,
     SearchTopic,
-    StructuredFormat,
-    TargetWatch,
 )
 
-from .schema_contract import MAX_EXTRACTION_URLS
-from .structured_models import StructuredExtraction
 from .url_identity import SHA256_PATTERN
 
 MAX_QUERY_CHARS = 500
 MAX_TOKEN_BUDGET = 16_000
 MAX_SELECTED_URLS = 20
 MAX_PASSAGES = 50
-MAX_SUBQUERY_COUNT = 8
 MAX_LATER_DISCOVERY_STEPS = 2
 MAX_URL_DIAGNOSTICS = 50
 MAX_URL_DIAGNOSTICS_BYTES = 65_536
@@ -41,11 +35,6 @@ MAX_SITE_PATTERNS = 32
 MAX_SITE_PATTERN_CHARS = 256
 MAX_SITE_EXTENSIONS = 16
 DEFAULT_SITE_EXTENSIONS = ("", ".htm", ".html", ".pdf")
-MAX_TARGET_ATTRIBUTES = 32
-MAX_DIFF_OUTPUT_LINES = 24
-MAX_JOB_FAILURE_SUMMARIES = 16
-MAX_JOB_FAILURE_SUMMARY_CHARS = 256
-MAX_STRUCTURED_FORMATS = 4
 
 SearchProfile = Literal["quick", "research", "deep"]
 ReasonCode = Literal[
@@ -288,7 +277,7 @@ class SearchStats(BaseModel):
     sub_queries: list[str] = Field(default_factory=list)
     subquery_diagnostics: list[SubqueryDiagnostic] = Field(
         default_factory=list,
-        max_length=MAX_SUBQUERY_COUNT + MAX_LATER_DISCOVERY_STEPS,
+        max_length=1 + MAX_LATER_DISCOVERY_STEPS,
     )
     discovery_status: DiscoveryStatus = "ok"
     unresponsive_engines: list[UnresponsiveEngine] = Field(default_factory=list)
@@ -336,14 +325,16 @@ class SearchStats(BaseModel):
 
 
 class SearchRequest(BaseModel):
-    model_config = ConfigDict(json_schema_extra={"x-resource-policy": RESOURCE_POLICY_SUMMARY})
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={"x-resource-policy": RESOURCE_POLICY_SUMMARY},
+    )
 
     query: str = Field(min_length=1, max_length=MAX_QUERY_CHARS)
     search_profile: SearchProfile | None = None
     token_budget: int | None = Field(default=None, ge=1, le=MAX_TOKEN_BUDGET)
     max_urls: int | None = Field(default=None, ge=1, le=MAX_SELECTED_URLS)
     max_passages: int | None = Field(default=None, ge=1, le=MAX_PASSAGES)
-    decompose: bool = True
     freshness: Literal["day", "week", "month", "year"] | None = None
     domains: list[str] | None = None
     exclude_domains: list[str] | None = None
@@ -360,75 +351,16 @@ class SearchResponse(BaseModel):
     schema_version: Literal["thorondor.search.v1"] = "thorondor.search.v1"
 
 
-class TargetWatchSnapshot(BaseModel):
-    text: str = Field(max_length=MAX_TARGET_TEXT_CHARS)
-    attributes: dict[str, str] = Field(default_factory=dict, max_length=MAX_TARGET_ATTRIBUTES)
-
-
-class TargetWatchResult(BaseModel):
-    resolution: Literal["found", "missing", "ambiguous", "unsupported"]
-    state: Literal["new", "same", "changed", "removed"] | None = None
-    previous: TargetWatchSnapshot | None = None
-    current: TargetWatchSnapshot | None = None
-    condition_met: bool = False
-
-
-class FetchCacheInfo(BaseModel):
-    state: Literal["fresh", "stale", "revalidated", "bypass"]
-    reason: str = Field(max_length=64)
-    age_s: float | None = Field(default=None, ge=0)
-
-
-class PageChange(BaseModel):
-    state: Literal["new", "same", "changed", "removed"]
-    previous_sha256: str | None = Field(default=None, pattern=SHA256_PATTERN)
-    current_sha256: str | None = Field(default=None, pattern=SHA256_PATTERN)
-    previous_status: int | None = Field(default=None, ge=100, le=599)
-    current_status: int | None = Field(default=None, ge=100, le=599)
-
-
-class PageDiff(BaseModel):
-    truncated: bool
-    previous_lines: int = Field(ge=0)
-    current_lines: int = Field(ge=0)
-    added_lines: list[str] = Field(default_factory=list, max_length=MAX_DIFF_OUTPUT_LINES)
-    removed_lines: list[str] = Field(default_factory=list, max_length=MAX_DIFF_OUTPUT_LINES)
-    changed_sections: list[str] = Field(default_factory=list, max_length=MAX_DIFF_OUTPUT_LINES)
-
-
-def _validate_requested_content(
-    capabilities: list[FetchCapability],
-    structured_formats: list[StructuredFormat],
-    extraction_schema: dict[str, object] | None,
-) -> None:
+def _validate_unique_capabilities(capabilities: list[FetchCapability]) -> None:
     if len(capabilities) != len(set(capabilities)):
         raise ValueError("capabilities must not contain duplicates")
-    if len(structured_formats) != len(set(structured_formats)):
-        raise ValueError("structured_formats must not contain duplicates")
-    required: dict[StructuredFormat, FetchCapability] = {
-        "links": "links",
-        "tables": "markdown",
-        "json_ld": "metadata",
-        "json_schema": "markdown",
-    }
-    for format_name in structured_formats:
-        if required[format_name] not in capabilities:
-            raise ValueError(
-                f"structured format {format_name} requires "
-                f"the {required[format_name]} capability"
-            )
-    if ("json_schema" in structured_formats) != (extraction_schema is not None):
-        raise ValueError(
-            "json_schema structured format and extraction_schema must be supplied together"
-        )
-    if extraction_schema is not None:
-        from .schema_contract import validate_extraction_schema
-
-        validate_extraction_schema(extraction_schema)
 
 
 class FetchRequest(BaseModel):
-    model_config = ConfigDict(json_schema_extra={"x-resource-policy": RESOURCE_POLICY_SUMMARY})
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={"x-resource-policy": RESOURCE_POLICY_SUMMARY},
+    )
 
     urls: list[Annotated[str, Field(min_length=1, max_length=MAX_FETCH_URL_BYTES)]] = Field(
         min_length=1,
@@ -439,26 +371,12 @@ class FetchRequest(BaseModel):
         min_length=1,
         max_length=len(FETCH_CAPABILITIES),
     )
-    structured_formats: list[StructuredFormat] = Field(
-        default_factory=list,
-        max_length=MAX_STRUCTURED_FORMATS,
-    )
-    extraction_schema: dict[str, object] | None = None
-    force_refresh: bool = False
-    stale_while_revalidate: bool = False
-    watch: TargetWatch | None = None
 
     @model_validator(mode="after")
     def validate_unique_values(self) -> "FetchRequest":
         if len(self.urls) != len(set(self.urls)):
             raise ValueError("urls must not contain duplicates")
-        _validate_requested_content(
-            self.capabilities,
-            self.structured_formats,
-            self.extraction_schema,
-        )
-        if self.extraction_schema is not None and len(self.urls) > MAX_EXTRACTION_URLS:
-            raise ValueError(f"json_schema fetch urls must not exceed {MAX_EXTRACTION_URLS}")
+        _validate_unique_capabilities(self.capabilities)
         return self
 
 
@@ -477,22 +395,12 @@ class FetchResult(BaseModel):
     raw_html: str | None = None
     links: dict[str, object] = Field(default_factory=dict)
     metadata: dict[str, object] = Field(default_factory=dict)
-    structured: list[StructuredExtraction] = Field(
-        default_factory=list,
-        max_length=MAX_STRUCTURED_FORMATS,
-    )
     response_headers: dict[
         Literal["content-type", "etag", "last-modified", "retry-after"],
         str,
     ] = Field(
         default_factory=dict
     )
-    cache: FetchCacheInfo = Field(
-        default_factory=lambda: FetchCacheInfo(state="bypass", reason="disabled")
-    )
-    change: PageChange | None = None
-    diff: PageDiff | None = None
-    watch: TargetWatchResult | None = None
     provenance: Literal["external_web"] = "external_web"
     trust: Literal["untrusted"] = "untrusted"
 
@@ -503,10 +411,6 @@ class FetchStats(BaseModel):
     failed: int = Field(ge=0)
     outcomes: list[FetchOutcomeCount]
     elapsed_ms: int = Field(ge=0)
-    cache_fresh: int = Field(default=0, ge=0)
-    cache_stale: int = Field(default=0, ge=0)
-    cache_revalidated: int = Field(default=0, ge=0)
-    cache_bypassed: int = Field(default=0, ge=0)
 
 
 class FetchResponse(BaseModel):
@@ -547,7 +451,10 @@ SiteOutcomeReason = Literal[
 
 
 class SiteRequest(BaseModel):
-    model_config = ConfigDict(json_schema_extra={"x-resource-policy": RESOURCE_POLICY_SUMMARY})
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={"x-resource-policy": RESOURCE_POLICY_SUMMARY},
+    )
 
     url: str = Field(min_length=1, max_length=MAX_SITE_URL_BYTES)
     sitemap: SitemapPolicy = "include"
@@ -615,21 +522,10 @@ class CrawlRequest(SiteRequest):
         min_length=1,
         max_length=len(FETCH_CAPABILITIES),
     )
-    structured_formats: list[StructuredFormat] = Field(
-        default_factory=list,
-        max_length=MAX_STRUCTURED_FORMATS,
-    )
-    extraction_schema: dict[str, object] | None = None
 
     @model_validator(mode="after")
     def validate_crawl_capabilities(self) -> "CrawlRequest":
-        _validate_requested_content(
-            self.capabilities,
-            self.structured_formats,
-            self.extraction_schema,
-        )
-        if self.extraction_schema is not None and self.max_pages > MAX_EXTRACTION_URLS:
-            raise ValueError(f"json_schema crawl max_pages must not exceed {MAX_EXTRACTION_URLS}")
+        _validate_unique_capabilities(self.capabilities)
         return self
 
 
@@ -700,82 +596,3 @@ class CrawlResponse(BaseModel):
     stats: SiteStats
     warnings: list[str] = Field(default_factory=list, max_length=32)
     schema_version: Literal["thorondor.crawl.v1"] = "thorondor.crawl.v1"
-
-
-CrawlJobState = Literal[
-    "queued",
-    "running",
-    "completed",
-    "partial",
-    "failed",
-    "cancelled",
-    "expired",
-]
-JobTerminalReason = Literal[
-    "completed",
-    "partial",
-    "failed",
-    "cancelled",
-    "unsafe_seed",
-    "unsafe_redirect",
-    "robots_refused",
-    "limit_reached",
-    "upstream_timeout",
-    "deadline_cancelled",
-    "malformed_upstream_response",
-    "upstream_failure",
-    "rate_limited",
-    "unsafe_target",
-    "local_processing_failure",
-    "no_admitted_urls",
-    "capacity_unavailable",
-]
-
-
-class CrawlJobProgress(BaseModel):
-    pages_target: int = Field(ge=1)
-    pages_processed: int = Field(ge=0)
-    pages_succeeded: int = Field(ge=0)
-    pages_failed: int = Field(ge=0)
-    results_available: int = Field(ge=0)
-    attempts: int = Field(ge=0)
-
-
-class CrawlJobStatus(BaseModel):
-    job_id: str = Field(pattern=r"^[0-9a-f]{32}$")
-    state: CrawlJobState
-    request: CrawlRequest
-    progress: CrawlJobProgress
-    failure_summaries: list[str] = Field(
-        default_factory=list,
-        max_length=MAX_JOB_FAILURE_SUMMARIES,
-        description="Bounded failures observed across all attempts, including recovered ones.",
-    )
-    created_at: datetime
-    started_at: datetime | None = None
-    terminal_at: datetime | None = None
-    retention_deadline: datetime | None = None
-    cancel_requested: bool = False
-    outcome: JobTerminalReason | None = None
-    warnings: list[str] = Field(default_factory=list, max_length=32)
-    schema_version: Literal["thorondor.crawl-job.v1"] = "thorondor.crawl-job.v1"
-
-
-class CrawlJobCreateResponse(BaseModel):
-    job: CrawlJobStatus
-    replayed: bool
-    synchronous_max_pages: int = Field(ge=1, le=MAX_SITE_PAGES)
-    schema_version: Literal["thorondor.crawl-job.v1"] = "thorondor.crawl-job.v1"
-
-
-class CrawlJobResultPage(BaseModel):
-    job_id: str = Field(pattern=r"^[0-9a-f]{32}$")
-    state: CrawlJobState
-    results: list[FetchResult]
-    next_cursor: str | None = None
-    complete: bool
-    returned_items: int = Field(ge=0)
-    returned_bytes: int = Field(ge=0)
-    schema_version: Literal["thorondor.crawl-job-results.v1"] = (
-        "thorondor.crawl-job-results.v1"
-    )

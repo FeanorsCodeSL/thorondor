@@ -34,26 +34,6 @@ def _make_project(tmp_path):
     return root
 
 
-def test_model_mode_apply_persists_bundled_models_to_env(tmp_path):
-    root = _make_project(tmp_path)
-
-    async def run() -> None:
-        app = ThorondorApp(root)
-        async with app.run_test(size=(120, 40)) as pilot:
-            await pilot.press("enter")
-            await pilot.pause()
-            assert isinstance(app.screen, ModelModeScreen)
-            app.screen._save("bundled-models")  # noqa: SLF001
-            await pilot.pause()
-
-    asyncio.run(run())
-
-    env_text = (root / ".env").read_text(encoding="utf-8")
-    assert "EMBEDDING_ENDPOINT=http://embedding:80" in env_text
-    assert "RERANKER_ENDPOINT=http://reranker:80" in env_text
-    assert "SEARXNG_SECRET=" in env_text
-
-
 def test_model_mode_arrow_keys_move_focus_through_buttons(tmp_path):
     root = _make_project(tmp_path)
 
@@ -63,16 +43,14 @@ def test_model_mode_arrow_keys_move_focus_through_buttons(tmp_path):
             await pilot.press("enter")
             await pilot.pause()
             assert isinstance(app.screen, ModelModeScreen)
+            assert len(app.screen.query("#bundled")) == 0
             byo = app.screen.query_one("#byo")
-            bundled = app.screen.query_one("#bundled")
             llamacpp = app.screen.query_one("#llamacpp")
             assert byo.has_focus
             await pilot.press("down")
-            assert bundled.has_focus
-            await pilot.press("down")
             assert llamacpp.has_focus
             await pilot.press("up")
-            assert bundled.has_focus
+            assert byo.has_focus
 
     asyncio.run(run())
 

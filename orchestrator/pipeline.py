@@ -7,10 +7,9 @@ from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, replace
 
 from .assembly import truncate_to_char_count
-from .clients.chunker_client import ChunkerUnavailable
+from .chunking.service import ChunkerUnavailable
 from .clients.reranker_client import RerankerUnavailable
 from .content_dedup import content_dedup
-from .crawl_jobs import CrawlJobManager
 from .discovery_stage import SearchDependencyUnavailable, discover
 from .evidence_metadata import extract_document_metadata
 from .evidence_quality import filter_evidence_quality
@@ -20,20 +19,16 @@ from .interfaces import (
     DiscoveryBackup,
     DiscoverySchedule,
     MarkdownCleaner,
-    PageCacheRepository,
-    QueryPlanner,
     Reranker,
     ResultAssembler,
     SearchDiscovery,
     SelectionPolicy,
     SemanticChunker,
-    StructuredDataExtractor,
 )
 from .models import (
     MAX_EVIDENCE_BYTES,
     MAX_EVIDENCE_ITEM_BYTES,
     MAX_PASSAGES,
-    MAX_QUERY_CHARS,
     MAX_RAW_MARKDOWN_BYTES,
     MAX_RAW_MARKDOWN_ITEM_BYTES,
     MAX_RAW_MARKDOWN_ITEMS,
@@ -55,7 +50,6 @@ from .models import (
 from .normalize import truncate_utf8
 from .observability import query_hash
 from .outcome_codes import FetchOutcomeCode
-from .page_cache import PageRefreshCoordinator
 from .politeness import HostPoliteness
 from .resource_policy import ResourcePolicy, RouteDeadlineExceeded, RuntimeAdmission
 from .robots_policy import RobotsCache
@@ -96,13 +90,11 @@ RETRYABLE_FETCH_OUTCOMES = {
 
 @dataclass
 class PipelineDeps:
-    planner: QueryPlanner
     discovery: SearchDiscovery
     source_schedule: DiscoverySchedule
     discovery_backup: DiscoveryBackup | None
     selector: SelectionPolicy
     extractor: ContentExtractor
-    structured_extractor: StructuredDataExtractor
     markdown_cleaner: MarkdownCleaner
     chunker: SemanticChunker
     candidate_prefilter: CandidatePrefilter
@@ -110,7 +102,6 @@ class PipelineDeps:
     assembler: ResultAssembler
     default_token_budget: int
     default_max_urls: int
-    max_subqueries: int
     profile_defaults: dict[str, dict[str, int]]
     blocklist: set[str]
     url_safety: Callable[[list[DiscoveryResult]], list[DiscoveryResult] | Awaitable[list[DiscoveryResult]]]
@@ -129,31 +120,14 @@ class PipelineDeps:
     max_sitemap_bytes: int
     max_sitemap_entries: int
     max_sitemap_documents: int
-    page_cache: PageCacheRepository
-    page_refresh: PageRefreshCoordinator
-    page_cache_ttl_s: int
-    page_cache_stale_s: int
-    page_cache_retention_s: int
-    page_cache_raw_html_enabled: bool
-    page_diff_max_input_lines: int
-    page_diff_max_operations: int
-    page_diff_max_output_lines: int
-    crawl_jobs: CrawlJobManager
-
-    async def start(self) -> None:
-        await self.page_cache.start()
-        await self.crawl_jobs.start()
+    mcp_allowed_hosts: tuple[str, ...]
+    mcp_allowed_origins: tuple[str, ...]
 
     async def aclose(self) -> None:
-        await self.crawl_jobs.aclose()
-        await self.page_refresh.aclose()
-        await self.page_cache.aclose()
         for component in (
-            self.planner,
             self.discovery,
             self.discovery_backup,
             self.extractor,
-            self.structured_extractor,
             self.chunker,
             self.reranker,
         ):
@@ -206,21 +180,6 @@ def _request_limits(req: SearchRequest, deps: PipelineDeps) -> tuple[int, int, i
     )
     max_passages = req.max_passages if req.max_passages is not None else profile_defaults.get("max_passages")
     return token_budget, max_urls, max_passages
-
-
-async def _planned_subqueries(req: SearchRequest, deps: PipelineDeps, stats: SearchStats) -> list[str]:
-    try:
-        async with asyncio.timeout(deps.resource_policy.discovery_stage_deadline_s):
-            planned = await deps.planner.plan(req.query) if req.decompose else [req.query]
-    except TimeoutError:
-        planned = [req.query]
-    limit = min(deps.max_subqueries, deps.resource_policy.max_internal_fanout)
-    subqueries = [
-        str(query)[:MAX_QUERY_CHARS]
-        for query in (planned or [req.query])[:limit]
-    ]
-    stats.sub_queries = subqueries
-    return subqueries
 
 
 def _select_results(
@@ -531,8 +490,11 @@ async def _rerank_chunks(
     stats: SearchStats,
 ) -> list[ScoredChunk]:
     try:
-        async with asyncio.timeout(deps.resource_policy.rerank_stage_deadline_s):
+        if getattr(deps.reranker, "enforces_stage_deadline", False):
             result = await deps.reranker.rerank(req.query, chunks)
+        else:
+            async with asyncio.timeout(deps.resource_policy.rerank_stage_deadline_s):
+                result = await deps.reranker.rerank(req.query, chunks)
         if isinstance(result, RerankOutcome):
             outcome = result
         else:
@@ -735,7 +697,8 @@ async def _search_pages(
     started: float,
     max_urls: int,
 ) -> tuple[list[Page], str | None]:
-    subqueries = await _planned_subqueries(req, deps, stats)
+    subqueries = [req.query]
+    stats.sub_queries = subqueries
     try:
         candidates = await discover(
             req,

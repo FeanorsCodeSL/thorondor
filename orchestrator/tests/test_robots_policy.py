@@ -237,3 +237,52 @@ def test_robots_rejects_oversized_body():
 
     assert snapshot.state == "unreachable"
     assert snapshot.reason == "body_too_large"
+
+
+def test_robots_fetch_uses_site_crawler_identity_with_check_robots_txt_disabled():
+    import anyio
+
+    from orchestrator import fakes
+    from orchestrator.models import MapRequest
+    from orchestrator.site_pipeline import run_map
+    from orchestrator.tests.crawl4ai_stub import (
+        CRAWLER_USER_AGENT,
+        StubbedCrawl4ai,
+        page_answer,
+        stubbed_extractor,
+    )
+
+    seed = "https://example.com/docs/start"
+    robots = "https://example.com/robots.txt"
+    blocked = "https://example.com/docs/blocked"
+    crawl4ai = StubbedCrawl4ai(
+        {
+            seed: page_answer(
+                seed,
+                "Start",
+                links={"internal": [{"href": blocked}], "external": []},
+            ),
+            robots: page_answer(
+                robots,
+                "User-agent: *\nDisallow: /docs/blocked",
+                html="User-agent: *\nDisallow: /docs/blocked",
+                content_type="text/plain",
+            ),
+        },
+        closed_to_robots={robots},
+    )
+    deps = fakes.deps(extractor=stubbed_extractor(crawl4ai, respect_robots_txt=True))
+
+    response = anyio.run(run_map, MapRequest(url=seed, sitemap="skip", max_pages=3), deps)
+
+    robots_payload = next(
+        payload for payload in crawl4ai.payloads if payload["urls"] == [robots]
+    )
+    seed_payload = next(
+        payload for payload in crawl4ai.payloads if payload["urls"] == [seed]
+    )
+    assert robots_payload["browser_config"]["params"]["user_agent"] == CRAWLER_USER_AGENT
+    assert robots_payload["crawler_config"]["params"]["check_robots_txt"] is False
+    assert seed_payload["crawler_config"]["params"]["check_robots_txt"] is True
+    assert response.stats.robots_state == "available"
+    assert {record.url: record.reason for record in response.urls}[blocked] == "robots_refused"

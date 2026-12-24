@@ -7,17 +7,17 @@ This page owns what each quality check of the repository verifies and where it r
 
 | Check | By hand | In a workflow |
 |---|---|---|
-| [Release guard](#release-guard), with the [lock check](#lock-check), the documentation checker and the [egress check](#egress-check) | Gate 1 | Job `release-guard` of `release-guard`, job `validate` of `publish-images` |
-| Service suites and configurator suite | Gate 1 | Job `test` of `release-guard`, job `validate` of `publish-images` |
-| `python -m compileall` over `orchestrator`, `semantic-chunking-service`, `ssrf-proxy` and `thorondor_cli` | No | Job `test` of `release-guard`, job `validate` of `publish-images` |
-| Compose renders of the bundled-models and llama.cpp stacks | Gate 1 | Job `test` of `release-guard` |
+| [Release guard](#release-guard), with the [Compose parity check](#compose-parity-check), the [lock check](#lock-check), the documentation checker and the [egress check](#egress-check) | Gate 1 | Job `release-guard` of `release-guard`, job `validate` of `publish-images` |
+| Orchestrator suite and configurator suite | Gate 1 | Job `test` of `release-guard`, job `validate` of `publish-images` |
+| `python -m compileall` over `orchestrator` and `thorondor_cli` | No | Job `test` of `release-guard`, job `validate` of `publish-images` |
+| Compose renders of the base and llama.cpp stacks | Gate 1 | Job `test` of `release-guard` |
 | Compose render of the production slice | Gate 1 | Job `test` of `release-guard`, job `validate` of `publish-images` |
 | MCP conformance profile | [Agent interface](../agent-interface/README.md) | Job `mcp-conformance` of `release-guard` |
 | [Ruff](#ruff) | Gate 1 | Job `prepare` of `propose-updates` |
 | [SonarQube](#sonarqube) | `scripts/sonar.ps1`, which needs the owner's authorization | Job `scan` of `SonarQube` |
 | [Endurance check](../../agents/verify.md#endurance-check) of a running deployment | `scripts/endurance.py`, which needs the owner's authorization | No |
 
-The job `prepare` of `propose-updates` also runs the release guard, the three suites and the three Compose renders, on the versions it proposes ([update proposals](#update-proposals)).
+The job `prepare` of `propose-updates` also runs the release guard, both suites and the three Compose renders, on the versions it proposes ([update proposals](#update-proposals)).
 
 ## Release guard
 
@@ -27,32 +27,37 @@ The guard verifies, in this order:
 
 1. No Compose file or environment template of the root uses the tag `:latest` or an interpolation with a fallback value, such as `${NAME:-value}`.
 2. `docker-compose.yml` does not build SearXNG and pins Crawl4AI by digest. `.env.example` pins SearXNG by digest.
-3. `docker-compose.production.yml` builds nothing. `.env.production.example` names the first-party images of this project by tag or digest and pins SearXNG and Crawl4AI by digest.
-4. The Dockerfiles of the orchestrator, the chunking service and `ssrf-proxy` have a `USER` instruction.
-5. The [lock check](#lock-check) passes.
-6. `scripts/docs/check_knowledge_base.py` passes. [Documentation governance](../../DOCUMENTATION_GOVERNANCE.md#enforcement) says what it fails on.
-7. `scripts/deploy.ps1` and `scripts/deploy.sh` compare the health status with `ok`, and the deploy and smoke scripts name neither `/livez` nor `/healthz`.
-8. The [files copied into the configurator](README.md#files-copied-into-the-configurator) match their sources, and `thorondor_cli/assets/docker-compose.yml` builds nothing.
-9. The [egress check](#egress-check) passes on the managed stack and on the production slice.
-10. The install scripts install this repository with `uv tool install` and do not contain the word `checkout`.
-11. `scripts/install.sh` parses with `sh -n`.
-12. The [egress check](#egress-check) passes on `docker-compose.yml` with the overlay that `write_host_endpoints_overlay` in `thorondor_cli/state.py` generates.
+3. `docker-compose.production.yml` builds nothing. `.env.production.example` names `THORONDOR_ORCHESTRATOR_IMAGE` by tag or digest and pins SearXNG and Crawl4AI by digest.
+4. `orchestrator/Dockerfile` has a `USER` instruction, excludes `orchestrator/tests/`, `orchestrator/fakes.py`, `orchestrator/mcp_conformance_profile.py` and `scripts/` from its `COPY` instructions, and `.dockerignore` excludes `orchestrator/fakes.py` and `orchestrator/tests`.
+5. The [Compose parity check](#compose-parity-check) (`scripts/check_compose_parity.py`) passes.
+6. The [lock check](#lock-check) passes.
+7. `scripts/docs/check_knowledge_base.py` passes. [Documentation governance](../../DOCUMENTATION_GOVERNANCE.md#enforcement) says what it fails on.
+8. `scripts/deploy.ps1` and `scripts/deploy.sh` compare the health status with `ok`, and the deploy, deploy-llamacpp and smoke scripts name neither `/livez` nor `/healthz`.
+9. The [files copied into the configurator](README.md#files-copied-into-the-configurator) match their sources, and `thorondor_cli/assets/docker-compose.yml` builds nothing.
+10. The [egress check](#egress-check) passes on the managed stack, the `llamacpp-models` stack and the production slice.
+11. The install scripts install this repository with `uv tool install` and do not contain the word `checkout`.
+12. `scripts/install.sh` parses with `sh -n`.
+13. The [egress check](#egress-check) passes on `docker-compose.yml` with the overlay that `write_host_endpoints_overlay` in `thorondor_cli/state.py` generates.
 
 The two scripts apply the same rules and differ in how they run:
 
 | | `check-release-guard.sh` | `check-release-guard.ps1` |
 |---|---|---|
 | Used by the workflows | Yes | No |
-| Interpreter without `PYTHON` | `python3` | `python` |
-| Working directory | Changes to the repository root itself | Must be started from the repository root |
-| `sh -n scripts/install.sh` | A syntax error fails the guard | Runs only when `sh` is on `PATH`, and a syntax error is printed without failing the guard |
+| Interpreter without `PYTHON` | `python3` when runnable, else `python` | `python` |
+| Working directory | Changes to the repository root itself | Resolves paths relative to the script root |
+| `sh -n scripts/install.sh` | A syntax error fails the guard | Runs when `sh` is on `PATH` and fails on non-zero exit |
 | A forbidden tag or fallback value | Prints every matching line | Prints the first matching line |
 
 Change a rule in both scripts in the same commit.
 
+## Compose parity check
+
+`scripts/check_compose_parity.py` parses `docker-compose.yml` and `thorondor_cli/assets/docker-compose.yml` (via `PyYAML` when available, or `docker compose config --no-interpolate --no-path-resolution --format json`) and enforces exact structural equality across every service, environment map, network, volume, healthcheck, dependency, capability, tmpfs and limit except the three allowlisted fields in [Files copied into the configurator](README.md#files-copied-into-the-configurator). `orchestrator/tests/test_compose_egress.py` covers both positive parity and negative drift cases.
+
 ## Lock check
 
-`scripts/check_requirement_locks.py` checks `orchestrator/` and `semantic-chunking-service/`:
+`scripts/check_requirement_locks.py` checks `orchestrator/`:
 
 - `requirements.lock` and `requirements-dev.lock` exist and are not empty.
 - Each package that `requirements.txt` names is in `requirements.lock`, and each package that `requirements.txt` or `requirements-dev.txt` names is in `requirements-dev.lock`, at the declared version when one is declared.
@@ -64,7 +69,7 @@ It reads `name` and `name[extra]`, each with an optional `==version` and an opti
 
 ## Egress check
 
-`scripts/check_compose_egress.py` reads one rendered Compose configuration from standard input and verifies the networks, the environment and the container hardening of the crawler, and the health check of SearXNG. [URL safety](../url-safety/README.md) owns the rules. The guard renders three configurations: `thorondor_cli/assets/docker-compose.yml`, `docker-compose.production.yml`, and `docker-compose.yml` with the generated overlay. It does not render `docker-compose.llamacpp.yml`.
+`scripts/check_compose_egress.py` reads one rendered Compose configuration from standard input and verifies the networks, the environment and the container hardening of the crawler, the non-internal network attachment of the control peer, and the health check of SearXNG. [URL safety](../url-safety/README.md) owns the rules. The guard renders four configurations: `thorondor_cli/assets/docker-compose.yml`, `docker-compose.yml` with `docker-compose.llamacpp.yml` (`--profile llamacpp-models`), `docker-compose.production.yml`, and `docker-compose.yml` with the generated host overlay.
 
 ## Ruff
 
@@ -77,10 +82,10 @@ It reads `name` and `name[extra]`, each with an optional `==version` and an opti
 | Job | Installs | Runs |
 |---|---|---|
 | `release-guard` | The `thorondor` package | `scripts/check-release-guard.sh` |
-| `test` | The package with its `dev` extra and both development locks | `compileall`, the three suites, and the Compose renders of the bundled-models, llama.cpp and production stacks |
+| `test` | The package with its `dev` extra and `orchestrator/requirements-dev.lock` | `compileall`, both suites, and the Compose renders of the base, llama.cpp and production stacks |
 | `mcp-conformance` | The same as `test`, and the runner that `tools/mcp-conformance/package-lock.json` pins | `scripts/run_mcp_conformance.py`; the job uploads the evidence even when the run fails |
 
-The `validate` job of `.github/workflows/publish-images.yml` runs the Bash release guard, `compileall`, the three suites and the production render before any image is built. [Deployment](../deployment/README.md) owns the rest of that workflow.
+The `validate` job of `.github/workflows/publish-images.yml` runs the Bash release guard, `compileall`, both suites and the production render before any image is built. [Deployment](../deployment/README.md) owns the rest of that workflow.
 
 `.github/workflows/sonar.yml` runs on a push to the branch `dev` and by hand. `.github/workflows/propose-updates.yml` has [its own section](#update-proposals).
 
@@ -99,11 +104,11 @@ The `validate` job of `.github/workflows/publish-images.yml` runs the Bash relea
 
 | Part | New version | Changed in |
 |---|---|---|
-| Direct Python packages | The newest set that `uv` resolves for both services and the `thorondor` package together, with today's pins as the lower limit and without pre-releases | `requirements.txt` of both services, `==` and `>=` in `pyproject.toml` |
-| Locks | The same set. A lock with equal versions keeps its text | The four service locks, `uv.lock` |
+| Direct Python packages | The newest set that `uv` resolves for the orchestrator and the `thorondor` package together, with today's pins as the lower limit and without pre-releases | `orchestrator/requirements.txt`, `==` and `>=` in `pyproject.toml` |
+| Locks | The same set. A lock with equal versions keeps its text | `orchestrator/requirements.lock`, `orchestrator/requirements-dev.lock`, `uv.lock` |
 | Python base image | The digest of the tag `3.13-slim` | Every tracked file that names the image by digest, except Markdown, lock files, `docs/`, `plans/` and `.github/workflows/` |
 | SearXNG | The digest of the tag `latest`, whose image label has the dated version. It is the default of new deployments; a running one [updates SearXNG itself](../deployment/upgrades.md#let-searxng-update-itself) | The same |
-| Crawl4AI, Text Embeddings Inference | The highest tag `<major>.<minor>.<patch>` | The same |
+| Crawl4AI | The highest tag `<major>.<minor>.<patch>` | The same |
 | llama.cpp | The highest tag `server-v<major>.<minor>.<patch>` | The same, tag and digest |
 
 - An image whose version is lower than the pinned one, or a pre-release, is not proposed. An indirect package can become older when a new direct one requires it; the proposal marks it `older`.
@@ -135,10 +140,10 @@ In each case the job summary and the artifact keep the proposal.
 
 The workflow and `scripts/sonar.ps1` do the same analysis:
 
-1. Run `semantic-chunking-service/tests` and `orchestrator/tests` under `coverage` and write `coverage.xml`.
+1. Run `orchestrator/tests` under `coverage` and write `coverage.xml`.
 2. Run the SonarScanner CLI with `sonar-project.properties` and wait for the quality gate. A failed gate fails the run.
 
-- `sonar-project.properties` analyzes `orchestrator`, `semantic-chunking-service/chunking`, `ssrf-proxy` and `scripts`. It leaves `thorondor_cli` out, and `scripts/docs/check_knowledge_base.py`, because that file is a byte-identical copy whose original belongs to another repository. `scripts` does not count for coverage.
+- `sonar-project.properties` analyzes `orchestrator` and `scripts`. It leaves `thorondor_cli` out, and `scripts/docs/check_knowledge_base.py`, because that file is a byte-identical copy whose original belongs to another repository. `scripts` does not count for coverage.
 - Both read the server and the token from `SONAR_HOST_URL` and `SONAR_TOKEN` and stop when one is missing. The script reads the process environment first and then the user environment.
 - The workflow downloads the scanner. The script needs `sonar-scanner` on `PATH` or in the folder that `SONAR_SCANNER_HOME` names.
 - `scripts/sonar.ps1 -SkipTests` skips step 1 and sends the `coverage.xml` that is already there.
@@ -147,7 +152,7 @@ The workflow and `scripts/sonar.ps1` do the same analysis:
 ## Limits
 
 - No check starts the stack: the renders prove that Compose accepts a file, not that a service runs. The [live checks](../../agents/verify.md#fast-per-ticket--per-bug-live-checks) cover that.
-- No workflow runs `scripts/test-crawl-jobs-compose.sh`, the deploy scripts or the smoke scripts.
+- `orchestrator/tests/test_smoke_scripts.py` tests the deploy and smoke scripts against local stubs; no workflow runs live searches against public search engines.
 
 ## Decision
 

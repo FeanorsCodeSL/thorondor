@@ -8,11 +8,8 @@ The models that sort and rank the passages run on your machine too, so you need 
 
 - **Searches the live web.** A question goes in; ranked passages with their sources come out. Your agent can say that a question is about code or science, and Thorondor then also asks places made for that, such as Stack Overflow or arXiv.
 - **Goes easy on search engines.** It asks a few at a time, pauses between questions, and leaves an engine alone for a while when it refuses. All your agents share these pauses.
-- **Reads pages you name.** Give it one to four addresses. For each one it returns the content, or says why it could not get it: the site refused, the page took too long, the address is not allowed.
-- **Picks out parts of a page.** It can return the links, the tables or the data a page publishes about itself.
+- **Reads pages you name.** Give it one to four addresses. For each one it reads the live page and returns the content, or says why it could not get it: the site refused, the page took too long, the address is not allowed.
 - **Explores one site.** It lists the pages of a site, or reads a limited number of them, and follows the rules the site sets for crawlers in its `robots.txt`.
-
-Two more features stay off until you turn them on: remembering the pages it fetched, so that it can tell you when one changed, and running longer crawls in the background.
 
 ## What it does not do
 
@@ -91,12 +88,12 @@ PowerShell:
 Bash:
 
 ```bash
-SKIP_SMOKE=1 bash scripts/deploy-llamacpp.sh
+bash scripts/deploy-llamacpp.sh
 ```
 
-The script waits until Thorondor answers. On Windows it then runs a test search and prints the result. In Bash, `SKIP_SMOKE=1` leaves the test search out, because the Bash version of it is written for a different set of models and does not work with this one.
+The script downloads any missing model files into `models/`, starts the stack, waits until Thorondor answers, and runs a test search printing the result.
 
-If another program already uses port `8080`, set a different `ORCHESTRATOR_PORT` in `.env` before this step and use that port in every address below. In Bash, also start the command with `HEALTH_URL=http://localhost:<your port>/health`.
+If another program already uses port `8080`, set a different `ORCHESTRATOR_PORT` in `.env` before this step and use that port in every address below.
 
 ## Try a search
 

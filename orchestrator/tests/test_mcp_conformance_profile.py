@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from orchestrator.mcp_conformance_profile import (
+from scripts.mcp_conformance_profile import (
     NOT_SCORED_SCENARIOS,
     PROFILE_PATH,
     REQUIRED_SCENARIOS,

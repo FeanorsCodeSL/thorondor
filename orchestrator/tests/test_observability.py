@@ -1,3 +1,4 @@
+import json
 import logging
 
 import anyio
@@ -62,3 +63,33 @@ def test_search_summary_log_uses_query_hash_not_raw_query(caplog):
     assert records
     assert getattr(records[-1], "query_hash")
     assert raw_query not in records[-1].getMessage()
+
+
+def test_json_formatter_emits_reranker_batch_failed_fields_and_drops_unlisted_extras():
+    record = logging.LogRecord(
+        "orchestrator.clients.reranker_client",
+        logging.WARNING,
+        __file__,
+        1,
+        "reranker_batch_failed",
+        (),
+        None,
+    )
+    record.event = "reranker_batch_failed"
+    record.batch_index = 2
+    record.reason = "timeout"
+    record.raw_query = "never emit this"
+
+    token = set_request_id("req-rerank")
+    try:
+        payload = json.loads(JsonFormatter().format(record))
+    finally:
+        reset_request_id(token)
+
+    assert payload["level"] == "WARNING"
+    assert payload["event"] == "reranker_batch_failed"
+    assert payload["batch_index"] == 2
+    assert payload["reason"] == "timeout"
+    assert payload["request_id"] == "req-rerank"
+    assert "raw_query" not in payload
+    assert "never emit this" not in json.dumps(payload)

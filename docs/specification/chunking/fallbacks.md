@@ -1,7 +1,7 @@
 # Fallbacks
 [Chunking](README.md) · [System specification](../README.md)
 
-When the optimizer of [Semantic grouping](semantic-grouping.md) does not make the chunks, what replaces it, and how the response says so. Read it before you change a fallback or interpret `chunk_strategy`.
+When the optimizer of [Semantic grouping](semantic-grouping.md) does not make the chunks, what replaces it, and how each chunk reports it. Read it before you change a fallback or interpret `chunk_strategy`.
 
 ## Paths
 
@@ -12,16 +12,16 @@ When the optimizer of [Semantic grouping](semantic-grouping.md) does not make th
 | The same, but no split satisfies the size limits | [By size](#grouping-by-size) | `cluster-semantic-dp` | `false` |
 | More than `CHUNKER_MAX_SEGMENTS_DP` segments, vectors received | [Neighbor comparison](#neighbor-comparison) | `cluster-semantic-greedy-semantic` | `false` |
 | The embedding request failed, with two or more segments | [By size](#grouping-by-size) | `cluster-semantic-greedy-token` | `true` |
-| The text holds only whitespace | None: `chunks` is empty | The strategy version | `false` |
+| The text holds only whitespace | None: chunk list is empty | None (page counted in `pages_unchunked`) | `false` |
 
-Every path returns `200`. The response and the `metadata` of every chunk carry both fields.
+Each produced `Chunk` carries `chunk_strategy` and `embedding_degraded`; the search pipeline copies the first chunk's `chunk_strategy` and `any(chunk.embedding_degraded)` onto `SearchStats`.
 
 ## Flow
 
 1. The segments are counted, and the count selects the optimizer or the neighbor comparison.
-2. The [embedding request](embedding-requests.md) is sent. It has failed when it raises any exception, such as the end of `EMBEDDING_TIMEOUT_S`, a refused connection, a status other than `200` or a body of another form, or when the number of vectors differs from the number of segments.
-3. After a failure, the segments are grouped by size and marked as degraded.
-4. Otherwise the selected path groups them. When the optimizer finds no split, the segments are grouped by size.
+2. `EmbeddingClient.embed` awaits the segment vectors ([Embedding requests](embedding-requests.md)). It has failed when it raises any `Exception`, such as `TimeoutError` from `EMBEDDING_TIMEOUT_S`, a refused connection, a status other than `200`, invalid JSON or missing keys, or when the number of vectors differs from the number of segments.
+3. After a failure, the segments are grouped by size and marked as degraded (`embedding_degraded=True`).
+4. Otherwise the selected path groups them on the `chunker-dp` executor. When the optimizer finds no split, the segments are grouped by size.
 
 ## Grouping by size
 
@@ -29,21 +29,22 @@ Every path returns `200`. The response and the `metadata` of every chunk carry b
 
 ## Neighbor comparison
 
-`_greedy_semantic_chunking` compares each segment only with the next one, so its memory grows with the number of segments and no matrix is allocated. It starts a new chunk before a segment when one of these holds:
+`_greedy_semantic_chunking` compares each segment only with the next one on the `chunker-dp` executor, so its memory grows with the number of segments and no pairwise matrix is allocated. It starts a new chunk before a segment when one of these holds:
 
 - the segment would make the chunk exceed `max_chunk_tokens`;
 - its similarity to the segment before it is below the 25th percentile of all neighbor similarities of the text, and the chunk already holds `min_chunk_tokens`.
 
 ## Limits
 
-- The optimizer always finds a split with the sizes of `cluster-semantic@1`. It can fail only when `params` makes `min_chunk_tokens` plus `initial_segment_tokens` exceed `max_chunk_tokens`. The response does not mark this path.
-- Vectors of different lengths are not an embedding failure: the similarity step raises, and the request returns `500`.
-- The fallback starts when the embedding of the text has failed, at the latest after `EMBEDDING_TIMEOUT_S`. A caller that waits for less time gives up before it receives the fallback. The template sets it below `CHUNK_TIMEOUT_S`, the deadline of the orchestrator, which [Search](../search/README.md) owns; no check compares the two (`test_shipped_stack_starts_the_service_with_its_embedding_limits` in `semantic-chunking-service/tests/test_settings.py` compares the shipped values).
+- The optimizer always finds a split with the sizes of `cluster-semantic@2`. It can fail only when custom overrides make `min_chunk_tokens` plus `initial_segment_tokens` exceed `max_chunk_tokens`.
+- Vectors of different lengths are not an embedding failure: the similarity step raises `ValueError`, which fails only that page inside `InProcessSemanticChunker` ([Degraded modes](../search/degraded-modes.md#chunking)).
+- The fallback starts when embedding fails, at the latest after `EMBEDDING_TIMEOUT_S`. Keep `EMBEDDING_TIMEOUT_S` below `CHUNK_TIMEOUT_S` so the fallback finishes within the chunk stage deadline (`test_shipped_stack_starts_orchestrator_with_embedding_limits_and_v2_strategy` in `orchestrator/tests/test_settings.py` checks the shipped values).
+- Caller cancellation (`asyncio.CancelledError`, such as `CHUNK_TIMEOUT_S` or a route deadline) propagates out of `ClusterSemanticChunker` without triggering token fallback.
 
 ## How to check it
 
-- The [verification playbook](../../agents/verify.md#chunking-service-alone) starts the service with an unreachable embedding server; the response has `chunk_strategy` `cluster-semantic-greedy-token`.
-- `semantic-chunking-service/tests/test_cluster_semantic.py` forces the others: `test_oom_guard_uses_greedy_semantic`, `test_greedy_semantic_places_boundary_on_clear_topic_shift`, `test_dynamic_programming_valve_3_uses_greedy_fallback_for_pathological_lengths` and `test_greedy_fallback_respects_max_except_lone_oversized_segment`.
+- Stop the `embedding` container on the running stack and send a search; `stats.chunk_strategy` is `cluster-semantic-greedy-token` and `stats.embedding_degraded` is `true` ([Verification playbook](../../agents/verify.md#full-stack)).
+- `orchestrator/tests/test_cluster_semantic.py` checks each fallback: `test_oom_guard_uses_greedy_semantic_and_skips_similarity_matrix`, `test_embedding_failure_falls_back_to_token_chunking_with_exact_spans`, `test_greedy_semantic_places_boundary_on_clear_topic_shift`, `test_dynamic_programming_valve_3_uses_greedy_fallback_for_pathological_lengths` and `test_greedy_fallback_respects_max_except_lone_oversized_segment`.
 
 ## Decision
 

@@ -17,7 +17,7 @@ What Thorondor does when you deploy it from the dashboard: it starts everything 
 
 **Story.** As a person who runs model servers on this computer, I want the deployment to use the additional Compose file that connects them, so that I do not have to name it myself.
 
-- **AC1:** Given model servers at `localhost`, when Thorondor puts the Docker Compose command together, then it uses `.env`, the main Compose file and the additional file for my servers, and selects no model container of its own.
+- **AC1:** Given model servers at `localhost`, when Thorondor puts the Docker Compose command together, then it uses `.env`, `docker-compose.yml` and `docker-compose.host-endpoints.yml`, and selects no model profile.
 
 ### Know that it works
 
@@ -42,6 +42,6 @@ Every test is in `thorondor_cli/tests/test_deploy.py` and calls the functions of
 | Story | Criterion | Test |
 |---|---|---|
 | DEP-01 | AC1 | `test_deploy_runs_config_build_up_sequence` |
-| DEP-02 | AC1 | `test_compose_args_include_env_files_profiles_and_overlays`, whose expected arguments hold no profile |
+| DEP-02 | AC1 | `test_compose_args_include_env_files_profiles_and_overlays`, `test_compose_args_omit_host_overlay_for_remote_byo` and `test_deploy_fails_when_required_host_overlay_is_missing` |
 | DEP-03 | AC1, AC2 | `test_wait_for_health_requires_ok_status` |
 | DEP-04 | AC1, AC2 | `test_smoke_search_asserts_response_shape` |

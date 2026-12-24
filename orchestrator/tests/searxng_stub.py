@@ -164,9 +164,15 @@ class StubbedSearxng:
         return [set(request.sources) for request in self.requests]
 
 
-def searxng_discovery(searxng: StubbedSearxng, **options: object) -> SearxngDiscovery:
+def searxng_discovery(
+    searxng: StubbedSearxng,
+    *,
+    config_cache_ttl_s: float = 5.0,
+    **options: object,
+) -> SearxngDiscovery:
     return SearxngDiscovery(
         "http://searxng:8080",
+        config_cache_ttl_s=config_cache_ttl_s,
         client=httpx.AsyncClient(transport=httpx.MockTransport(searxng)),
         **options,
     )

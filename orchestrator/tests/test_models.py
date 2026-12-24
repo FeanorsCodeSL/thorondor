@@ -4,8 +4,8 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-import orchestrator.models as models_module
 from orchestrator.models import (
+    MAX_LATER_DISCOVERY_STEPS,
     MAX_QUERY_CHARS,
     MAX_SELECTED_URLS,
     MAX_SITE_URL_BYTES,
@@ -19,18 +19,13 @@ from orchestrator.models import (
     SearchResponse,
     SearchStats,
     SiteStats,
+    SubqueryDiagnostic,
 )
 from orchestrator.outcome_codes import FetchOutcomeCode
-from orchestrator.structured_models import (
-    StructuredExtraction,
-    StructuredLink,
-    StructuredSourceReference,
-)
 
 
 def test_search_request_defaults():
     req = SearchRequest(query="x")
-    assert req.decompose is True
     assert req.search_profile is None
     assert req.token_budget is None
     assert req.max_urls is None
@@ -80,174 +75,48 @@ def test_site_request_enforces_utf8_url_byte_limit():
         MapRequest(url=over_limit)
 
 
-def test_structured_formats_are_closed_unique_and_capability_checked():
-    assert FetchRequest(
-        urls=["https://example.com"],
-        capabilities=["markdown", "links"],
-        structured_formats=["links", "tables"],
-    ).structured_formats == ["links", "tables"]
-    assert CrawlRequest(
-        url="https://example.com",
-        capabilities=["markdown", "links"],
-        structured_formats=["links", "tables"],
-    ).structured_formats == ["links", "tables"]
-
+def test_duplicate_capabilities_rejected_on_fetch_and_crawl():
     with pytest.raises(ValidationError, match="must not contain duplicates"):
         FetchRequest(
             urls=["https://example.com"],
-            capabilities=["links"],
-            structured_formats=["links", "links"],
+            capabilities=["markdown", "markdown"],
         )
-    with pytest.raises(ValidationError, match="requires the links capability"):
-        FetchRequest(
-            urls=["https://example.com"],
-            capabilities=["markdown"],
-            structured_formats=["links"],
-        )
-    with pytest.raises(ValidationError, match="requires the markdown capability"):
+    with pytest.raises(ValidationError, match="must not contain duplicates"):
         CrawlRequest(
             url="https://example.com",
-            capabilities=["links"],
-            structured_formats=["tables"],
+            capabilities=["links", "links"],
         )
+
+
+def test_removed_and_unknown_request_fields_rejected():
     with pytest.raises(ValidationError):
-        FetchRequest(
-            urls=["https://example.com"],
-            structured_formats=["json"],
-        )
+        SearchRequest(query="x", decompose=True)
+    for extra in (
+        {"structured_formats": ["links"]},
+        {"extraction_schema": {"type": "object"}},
+        {"force_refresh": True},
+        {"stale_while_revalidate": True},
+        {"watch": {"target": {"css": "#x"}, "desired": {"text": "y"}}},
+    ):
+        with pytest.raises(ValidationError):
+            FetchRequest(urls=["https://example.com"], **extra)
+    with pytest.raises(ValidationError):
+        MapRequest(url="https://example.com", unexpected=True)
+    for extra in (
+        {"structured_formats": ["links"]},
+        {"extraction_schema": {"type": "object"}},
+    ):
+        with pytest.raises(ValidationError):
+            CrawlRequest(url="https://example.com", **extra)
 
 
-def test_json_ld_and_json_schema_request_contracts_are_bounded():
-    schema = {
-        "type": "object",
-        "properties": {"stock": {"type": "string"}},
-        "required": ["stock"],
-    }
-    request = FetchRequest(
-        urls=["https://example.com"],
-        capabilities=["markdown", "metadata"],
-        structured_formats=["json_ld", "json_schema"],
-        extraction_schema=schema,
-    )
-    assert request.extraction_schema == schema
+def test_subquery_diagnostics_is_bounded_to_direct_query_plus_later_steps():
+    item = SubqueryDiagnostic(query="x", status="ok", elapsed_ms=1, result_count=1)
+    max_items = 1 + MAX_LATER_DISCOVERY_STEPS
 
-    with pytest.raises(ValidationError, match="supplied together"):
-        FetchRequest(
-            urls=["https://example.com"],
-            capabilities=["markdown"],
-            structured_formats=["json_schema"],
-        )
-    with pytest.raises(ValidationError, match="supplied together"):
-        FetchRequest(
-            urls=["https://example.com"],
-            extraction_schema=schema,
-        )
-    with pytest.raises(ValidationError, match="requires the metadata capability"):
-        FetchRequest(
-            urls=["https://example.com"],
-            capabilities=["markdown"],
-            structured_formats=["json_ld"],
-        )
-    with pytest.raises(ValidationError, match="max_pages"):
-        CrawlRequest(
-            url="https://example.com",
-            capabilities=["markdown"],
-            structured_formats=["json_schema"],
-            extraction_schema=schema,
-        )
-
-
-def test_fetch_enforces_schema_url_limit_independently(monkeypatch):
-    monkeypatch.setattr(models_module, "MAX_EXTRACTION_URLS", 2)
-    schema = {"type": "object", "properties": {}}
-
-    with pytest.raises(ValidationError, match="fetch urls"):
-        FetchRequest(
-            urls=[
-                "https://one.test",
-                "https://two.test",
-                "https://three.test",
-            ],
-            capabilities=["markdown"],
-            structured_formats=["json_schema"],
-            extraction_schema=schema,
-        )
-
-
-def test_structured_payloads_cannot_claim_mismatched_or_unsupported_sources():
-    source = StructuredSourceReference(
-        document_id="1" * 64,
-        cleaned_markdown_sha256="2" * 64,
-        source_html_sha256="3" * 64,
-        final_url="https://example.com",
-        start_index=0,
-        end_index=1,
-    )
-    link = StructuredLink(
-        url="https://example.com/next",
-        text="Next",
-        kind="internal",
-        source=source,
-    )
-
-    with pytest.raises(ValidationError, match="cannot claim source data"):
-        StructuredExtraction(
-            format="links",
-            status="unsupported",
-            document_id="1" * 64,
-            links=[link],
-        )
-    with pytest.raises(ValidationError, match="requires document_id"):
-        StructuredExtraction(format="links", status="empty")
-    with pytest.raises(ValidationError, match="must match document_id"):
-        StructuredExtraction(
-            format="links",
-            status="ok",
-            document_id="4" * 64,
-            links=[link],
-        )
-    conflicting = link.model_copy(
-        update={
-            "source": source.model_copy(update={"source_html_sha256": "5" * 64})
-        }
-    )
-    with pytest.raises(ValidationError, match="must identify one source"):
-        StructuredExtraction(
-            format="links",
-            status="ok",
-            document_id="1" * 64,
-            links=[link, conflicting],
-        )
-
-
-def test_schema_extraction_status_and_data_invariants_fail_closed():
-    with pytest.raises(ValidationError, match="only json_schema"):
-        StructuredExtraction(
-            format="links",
-            status="model_failed",
-            document_id="1" * 64,
-        )
-    with pytest.raises(ValidationError, match="requires valid data"):
-        StructuredExtraction(
-            format="json_schema",
-            status="ok",
-            document_id="1" * 64,
-        )
-    with pytest.raises(ValidationError, match="requires validation failures"):
-        StructuredExtraction(
-            format="json_schema",
-            status="validation_failed",
-            document_id="1" * 64,
-            data={},
-        )
-    with pytest.raises(ValidationError, match="bounded JSON"):
-        StructuredExtraction(
-            format="json_schema",
-            status="validation_failed",
-            document_id="1" * 64,
-            data={"value": float("nan")},
-            validation_failures=[{"path": "/value", "code": "type_mismatch"}],
-        )
+    assert len(SearchStats(subquery_diagnostics=[item] * max_items).subquery_diagnostics) == max_items
+    with pytest.raises(ValidationError):
+        SearchStats(subquery_diagnostics=[item] * (max_items + 1))
 
 
 def test_site_stats_accepts_every_closed_fetch_outcome():

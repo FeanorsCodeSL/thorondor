@@ -1,4 +1,5 @@
 import asyncio
+import math
 from collections.abc import AsyncIterator
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass
@@ -8,6 +9,8 @@ from thorondor_contracts import (
     DEFAULT_ADMISSION_WAIT_S,
     DEFAULT_CHUNK_CONCURRENCY,
     DEFAULT_CHUNK_STAGE_DEADLINE_S,
+    DEFAULT_CRAWL_CONCURRENCY,
+    DEFAULT_CRAWL_PER_HOST_CONCURRENCY,
     DEFAULT_DISCOVERY_STAGE_DEADLINE_S,
     DEFAULT_FETCH_ROUTE_DEADLINE_S,
     DEFAULT_MAP_ROUTE_DEADLINE_S,
@@ -60,6 +63,8 @@ class ResourcePolicy:
     max_internal_fanout: int = DEFAULT_MAX_INTERNAL_FANOUT
     max_content_bytes: int = DEFAULT_MAX_CONTENT_BYTES
     chunk_concurrency: int = DEFAULT_CHUNK_CONCURRENCY
+    crawl_concurrency: int = DEFAULT_CRAWL_CONCURRENCY
+    crawl_per_host_concurrency: int = DEFAULT_CRAWL_PER_HOST_CONCURRENCY
 
     def __post_init__(self) -> None:
         integer_fields = (
@@ -73,6 +78,8 @@ class ResourcePolicy:
             "max_internal_fanout",
             "max_content_bytes",
             "chunk_concurrency",
+            "crawl_concurrency",
+            "crawl_per_host_concurrency",
         )
         for name in integer_fields:
             if getattr(self, name) < 1:
@@ -87,10 +94,11 @@ class ResourcePolicy:
             "rerank_stage_deadline_s",
         )
         for name in deadline_fields:
-            if getattr(self, name) <= 0:
-                raise ValueError(f"{name} must be > 0")
-        if self.admission_wait_s < 0:
-            raise ValueError("admission_wait_s must be >= 0")
+            value = getattr(self, name)
+            if not math.isfinite(value) or value <= 0:
+                raise ValueError(f"{name} must be a finite number > 0")
+        if not math.isfinite(self.admission_wait_s) or self.admission_wait_s < 0:
+            raise ValueError("admission_wait_s must be a finite number >= 0")
         if self.max_content_bytes > self.max_response_body_bytes:
             raise ValueError("max_content_bytes must not exceed max_response_body_bytes")
 

@@ -9,7 +9,7 @@ How to prove a change against the running system. `verify` reads this page for G
   ```powershell
   python -m venv .venv
   .\.venv\Scripts\Activate.ps1
-  python -m pip install -e ".[dev]" -r orchestrator/requirements.txt -r orchestrator/requirements-dev.txt -r semantic-chunking-service/requirements.txt -r semantic-chunking-service/requirements-dev.txt
+  python -m pip install -e ".[dev]" -r orchestrator/requirements.txt -r orchestrator/requirements-dev.txt
   ```
 
 - Docker with Compose 2.33.1 or later, for the Compose renders, the release guard and the full stack.
@@ -30,14 +30,13 @@ Pick the row that covers the changed behavior. Record the command, the response 
 | Changed behavior | Check | Expected signal |
 |---|---|---|
 | REST contracts, errors, MCP wire behavior | [Application with faked dependencies](#application-with-faked-dependencies) | Versioned response bodies, status codes, the four tools |
-| Chunking and its fallback | [Chunking service alone](#chunking-service-alone) | `chunk_strategy` and `embedding_degraded` |
+| In-process chunking and embedding fallback | [Full stack](#full-stack) | `stats.chunk_strategy` and `stats.embedding_degraded` (`true` when `embedding` is stopped) |
 | CLI commands and dashboard screens | [Configurator](#configurator) | Printed status, exit code, files written under the temporary directory |
 | Live discovery, crawling, reranking, egress, deployment | [Full stack](#full-stack) | `/health` is `ok` and a search returns passages with `stats.reranked=true` |
-| Crawl-job restart recovery | `bash scripts/test-crawl-jobs-compose.sh`, which uses its own Compose project `thorondor-crawl-jobs-test` and deletes that project's volume | The script exits `0`: the interrupted probe exits `75` and the second run recovers the job |
 
 ### Application with faked dependencies
 
-The server runs the real REST and MCP application; discovery, crawling, chunking and reranking are faked. The page cache and crawl jobs are disabled in it, so check an enabled cache or job in the full stack.
+The server runs the real REST and MCP application; discovery, crawling, chunking and reranking are faked.
 
 ```powershell
 python scripts/mcp_conformance_server.py --port 18091
@@ -47,25 +46,6 @@ python scripts/mcp_conformance_server.py --port 18091
 curl.exe -s http://127.0.0.1:18091/health
 curl.exe -s -X POST http://127.0.0.1:18091/v1/fetch -H "content-type: application/json" -d '{"urls":["https://example.com"]}'
 ```
-
-### Chunking service alone
-
-```powershell
-$env:LOG_LEVEL = 'INFO'; $env:CHUNKER_DEFAULT_STRATEGY_VERSION = 'cluster-semantic@1'
-$env:EMBEDDING_ENDPOINT = 'http://127.0.0.1:9'; $env:EMBEDDING_MODEL = 'unreachable'; $env:EMBEDDING_API_KEY = ' '
-$env:EMBEDDING_BATCH_SIZE = '64'; $env:EMBEDDING_CONCURRENCY = '4'; $env:EMBEDDING_TIMEOUT_S = '2'
-$env:CHUNKER_MAX_SEGMENTS_DP = '10000'; $env:REWARD_CACHE_MAX_SIZE = '1000'
-python -m uvicorn chunking.app:app --app-dir semantic-chunking-service --port 18092
-```
-
-From a second shell, with a text long enough to need the embedding server:
-
-```powershell
-$text = (1..12 | ForEach-Object { "Paragraph $_ has several plain words about one topic. " * 8 }) -join "`n`n"
-Invoke-RestMethod http://127.0.0.1:18092/chunk -Method Post -ContentType 'application/json' -Body (@{ text = $text } | ConvertTo-Json)
-```
-
-The response has `chunk_count` `3`, `chunk_strategy` `cluster-semantic-greedy-token` and `embedding_degraded` `true`, because the embedding server is unreachable.
 
 ### Configurator
 
@@ -98,7 +78,6 @@ docker compose --env-file .env --env-file .env.llamacpp -f docker-compose.yml -f
 Never run these without the repository owner's authorization for that exact run:
 
 - Any command against a deployment other than `thorondor-verify`, including `thorondor uninstall`, which deletes the volumes of the Compose project `thorondor`.
-- The `bundled-models` profile, which needs an NVIDIA GPU.
 - `.\scripts\sonar.ps1`, which replaces the analysis on the SonarQube server.
 - The `publish-images` workflow, a release tag, or any other push to the image registry.
 - More than ten live searches in one verification session: each one queries public search engines.
@@ -153,12 +132,14 @@ The first line of the log is the plan. Each further line is one search, written 
 
 The commands are independent; run them side by side.
 
-- `python -m pytest semantic-chunking-service/tests orchestrator/tests -q`
+- `python -m pytest orchestrator/tests -q`
 - `python -m pytest thorondor_cli/tests -q`
 - `python -m ruff check thorondor_cli`
+- `python scripts/check_requirement_locks.py`
+- `python scripts/check_compose_parity.py`
 - `python scripts/docs/check_knowledge_base.py`, which the release guard also runs
 - `.\scripts\check-release-guard.ps1`, or `bash scripts/check-release-guard.sh`
-- `docker compose --env-file .env.example -f docker-compose.yml --profile bundled-models config -q`
+- `docker compose --env-file .env.example -f docker-compose.yml config -q`
 - `docker compose --env-file .env.example --env-file .env.llamacpp.example -f docker-compose.yml -f docker-compose.llamacpp.yml --profile llamacpp-models config -q`
 - `docker compose --env-file .env.example --env-file .env.production.example -f docker-compose.production.yml config -q`
 

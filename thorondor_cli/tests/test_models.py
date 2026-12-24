@@ -176,3 +176,38 @@ def test_download_model_rejects_existing_checksum_mismatch_without_overwriting(t
         )
 
     assert target.read_bytes() == b"existing"
+
+
+def test_ensure_llamacpp_models_succeeds_when_unmanaged_models_dir_is_symlink(
+    tmp_path,
+    monkeypatch,
+) -> None:
+    from thorondor_cli.models import LLAMACPP_MODEL_SHA256
+
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    shared_models = tmp_path / "shared-models"
+    shared_models.mkdir()
+    try:
+        (checkout / "models").symlink_to(shared_models, target_is_directory=True)
+    except OSError as exc:
+        pytest.skip(f"symlinks unavailable: {exc}")
+
+    payload = b"gguf-bytes"
+    digest = hashlib.sha256(payload).hexdigest()
+    monkeypatch.setitem(LLAMACPP_MODEL_SHA256, "bge-m3.gguf", digest)
+    monkeypatch.setitem(LLAMACPP_MODEL_SHA256, "bge-reranker-v2-m3.gguf", digest)
+    transport = httpx.MockTransport(lambda _request: httpx.Response(200, content=payload))
+    with httpx.Client(transport=transport) as client:
+        downloaded = ensure_llamacpp_models(
+            checkout,
+            {
+                "LLAMACPP_EMBEDDING_MODEL": "/models/bge-m3.gguf",
+                "LLAMACPP_RERANKER_MODEL": "/models/bge-reranker-v2-m3.gguf",
+            },
+            client=client,
+        )
+
+    assert downloaded == ["bge-m3.gguf", "bge-reranker-v2-m3.gguf"]
+    assert (shared_models / "bge-m3.gguf").read_bytes() == payload
+    assert (shared_models / "bge-reranker-v2-m3.gguf").read_bytes() == payload

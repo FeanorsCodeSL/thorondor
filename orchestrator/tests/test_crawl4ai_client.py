@@ -57,6 +57,7 @@ def _extractor(**kwargs) -> Crawl4aiExtractor:
         nat64_networks=[ipaddress.ip_network("64:ff9b::/96")],
         six_to_four_networks=[ipaddress.ip_network("2002::/16")],
         ipv4_compat_networks=[ipaddress.ip_network("::/96")],
+        dns_lookup_timeout_s=5.0,
     )
     values = {
         "base_url": "http://crawl4ai:11235",
@@ -69,6 +70,36 @@ def _extractor(**kwargs) -> Crawl4aiExtractor:
     }
     values.update(kwargs)
     return Crawl4aiExtractor(**values)
+
+
+def _fetch_payload(url: str, payload: object, **extractor_kwargs):
+    async def exercise():
+        client = httpx.AsyncClient(
+            transport=httpx.MockTransport(lambda _req: httpx.Response(200, json=payload))
+        )
+        try:
+            extractor = _extractor(client=client, **extractor_kwargs)
+            outcomes = await extractor.fetch(
+                [url],
+                frozenset({"markdown", "links", "metadata", "raw_html"}),
+                True,
+                REQUESTED_PAGE,
+            )
+            return outcomes[0]
+        finally:
+            await client.aclose()
+
+    return anyio.run(exercise)
+
+
+def _outcome_from_payload(extractor: Crawl4aiExtractor, url: str, payload: object):
+    return anyio.run(
+        extractor._outcome_from_payload,
+        url,
+        payload,
+        frozenset({"markdown", "links", "metadata", "raw_html"}),
+        0.0,
+    )
 
 
 def _utf8_text(byte_count: int) -> str:
@@ -345,25 +376,28 @@ def test_unsafe_redirected_url_is_dropped(monkeypatch):
 )
 def test_final_url_uses_redirected_url_then_item_url_then_requested_url(item, expected_final_url):
     seen = []
-    extractor = _extractor(url_safety=lambda url: seen.append(url) or True)
     payload = {
         "success": True,
         "results": [{"success": True, **item, "markdown": {"raw_markdown": "content"}}],
     }
 
-    page = extractor._page_from_payload("https://requested.example/start", payload)
+    outcome = _fetch_payload(
+        "https://requested.example/start",
+        payload,
+        url_safety=lambda url: seen.append(url) or True,
+    )
+    page = outcome.page
 
+    assert outcome.code == FetchOutcomeCode.CONTENT
     assert page is not None
     assert page.url == "https://requested.example/start"
     assert page.requested_url == "https://requested.example/start"
     assert page.final_url == expected_final_url
-    assert anyio.run(extractor._has_unsafe_final_url, page.url, page.final_url) is False
     assert seen == ([] if expected_final_url == page.url else [expected_final_url])
 
 
 def test_unsafe_item_url_is_dropped_after_final_url_revalidation():
     seen = []
-    extractor = _extractor(url_safety=lambda url: seen.append(url) or False)
     payload = {
         "success": True,
         "results": [
@@ -375,10 +409,14 @@ def test_unsafe_item_url_is_dropped_after_final_url_revalidation():
         ],
     }
 
-    page = extractor._page_from_payload("https://requested.example/start", payload)
+    outcome = _fetch_payload(
+        "https://requested.example/start",
+        payload,
+        url_safety=lambda url: seen.append(url) or False,
+    )
 
-    assert page is not None
-    assert anyio.run(extractor._has_unsafe_final_url, page.url, page.final_url) is True
+    assert outcome.code == FetchOutcomeCode.UNSAFE_REDIRECT
+    assert outcome.page is None
     assert seen == ["https://unsafe.example/final"]
 
 
@@ -386,8 +424,7 @@ def test_final_url_accepts_exact_utf8_byte_limit_and_revalidates():
     prefix = "https://final.example/"
     final_url = prefix + _utf8_text(MAX_FINAL_URL_BYTES - len(prefix.encode("utf-8")))
     seen = []
-    extractor = _extractor(url_safety=lambda url: seen.append(url) or True)
-    page = extractor._page_from_payload(
+    outcome = _fetch_payload(
         "https://requested.example/start",
         {
             "success": True,
@@ -399,19 +436,21 @@ def test_final_url_accepts_exact_utf8_byte_limit_and_revalidates():
                 }
             ],
         },
+        url_safety=lambda url: seen.append(url) or True,
     )
+    page = outcome.page
 
     assert len(final_url.encode("utf-8")) == MAX_FINAL_URL_BYTES
+    assert outcome.code == FetchOutcomeCode.CONTENT
     assert page is not None
     assert page.final_url == final_url
-    assert anyio.run(extractor._has_unsafe_final_url, page.url, page.final_url) is False
     assert seen == [final_url]
 
 
 def test_oversized_final_url_does_not_return_a_page():
     prefix = "https://final.example/"
     final_url = prefix + _utf8_text(MAX_FINAL_URL_BYTES - len(prefix.encode("utf-8"))) + "x"
-    page = _extractor(url_safety=lambda _url: True)._page_from_payload(
+    outcome = _fetch_payload(
         "https://requested.example/start",
         {
             "success": True,
@@ -423,14 +462,17 @@ def test_oversized_final_url_does_not_return_a_page():
                 }
             ],
         },
+        url_safety=lambda _url: True,
     )
 
     assert len(final_url.encode("utf-8")) == MAX_FINAL_URL_BYTES + 1
-    assert page is None
+    assert outcome.code == FetchOutcomeCode.MALFORMED_UPSTREAM_RESPONSE
+    assert outcome.page is None
 
 
 def test_final_url_that_cannot_be_encoded_as_utf8_does_not_return_a_page():
-    page = _extractor(url_safety=lambda _url: True)._page_from_payload(
+    outcome = _outcome_from_payload(
+        _extractor(url_safety=lambda _url: True),
         "https://requested.example/start",
         {
             "success": True,
@@ -444,7 +486,8 @@ def test_final_url_that_cannot_be_encoded_as_utf8_does_not_return_a_page():
         },
     )
 
-    assert page is None
+    assert outcome.code == FetchOutcomeCode.MALFORMED_UPSTREAM_RESPONSE
+    assert outcome.page is None
 
 
 @pytest.mark.parametrize(
@@ -457,8 +500,9 @@ def test_final_url_that_cannot_be_encoded_as_utf8_does_not_return_a_page():
     ],
 )
 def test_allowlisted_response_headers_accept_exact_utf8_byte_limit(header_name, attribute):
-    value = _utf8_text(MAX_RESPONSE_HEADER_BYTES)
-    page = _extractor(url_safety=lambda _url: True)._page_from_payload(
+    prefix = "text/plain; x=" if header_name == "Content-Type" else ""
+    value = prefix + _utf8_text(MAX_RESPONSE_HEADER_BYTES - len(prefix.encode("utf-8")))
+    outcome = _fetch_payload(
         "https://requested.example/start",
         {
             "success": True,
@@ -470,7 +514,9 @@ def test_allowlisted_response_headers_accept_exact_utf8_byte_limit(header_name, 
                 }
             ],
         },
+        url_safety=lambda _url: True,
     )
+    page = outcome.page
 
     assert len(value.encode("utf-8")) == MAX_RESPONSE_HEADER_BYTES
     assert page is not None
@@ -488,7 +534,7 @@ def test_allowlisted_response_headers_accept_exact_utf8_byte_limit(header_name, 
 )
 def test_allowlisted_response_headers_omit_utf8_overflow(header_name, attribute):
     value = _utf8_text(MAX_RESPONSE_HEADER_BYTES) + "x"
-    page = _extractor(url_safety=lambda _url: True)._page_from_payload(
+    outcome = _fetch_payload(
         "https://requested.example/start",
         {
             "success": True,
@@ -500,7 +546,9 @@ def test_allowlisted_response_headers_omit_utf8_overflow(header_name, attribute)
                 }
             ],
         },
+        url_safety=lambda _url: True,
     )
+    page = outcome.page
 
     assert len(value.encode("utf-8")) == MAX_RESPONSE_HEADER_BYTES + 1
     assert page is not None
@@ -524,7 +572,8 @@ def test_allowlisted_response_headers_omit_utf8_overflow(header_name, attribute)
 def test_allowlisted_response_headers_do_not_fall_back_from_invalid_canonical_variant(
     canonical_header, fallback_header, attribute, canonical_value
 ):
-    page = _extractor(url_safety=lambda _url: True)._page_from_payload(
+    outcome = _outcome_from_payload(
+        _extractor(url_safety=lambda _url: True),
         "https://requested.example/start",
         {
             "success": True,
@@ -540,13 +589,14 @@ def test_allowlisted_response_headers_do_not_fall_back_from_invalid_canonical_va
             ],
         },
     )
+    page = outcome.page
 
     assert page is not None
     assert getattr(page, attribute) is None
 
 
 def test_allowlisted_response_headers_reject_unicode_casefold_lookalike():
-    page = _extractor(url_safety=lambda _url: True)._page_from_payload(
+    outcome = _fetch_payload(
         "https://requested.example/start",
         {
             "success": True,
@@ -558,7 +608,9 @@ def test_allowlisted_response_headers_reject_unicode_casefold_lookalike():
                 }
             ],
         },
+        url_safety=lambda _url: True,
     )
+    page = outcome.page
 
     assert page is not None
     assert page.content_type is None
@@ -568,7 +620,6 @@ def test_allowlisted_response_headers_reject_unicode_casefold_lookalike():
 
 
 def test_allowlisted_response_headers_select_lexicographically_first_case_variant():
-    extractor = _extractor(url_safety=lambda _url: True)
     payload = {
         "success": True,
         "results": [
@@ -576,9 +627,9 @@ def test_allowlisted_response_headers_select_lexicographically_first_case_varian
                 "success": True,
                 "status_code": 203,
                 "response_headers": {
-                    "content-type": "lower-content-type",
-                    "Content-Type": "title-content-type",
-                    "CONTENT-TYPE": "upper-content-type",
+                    "content-type": "text/plain; variant=lower",
+                    "Content-Type": "text/plain; variant=title",
+                    "CONTENT-TYPE": "text/plain; variant=upper",
                     "etag": "lower-etag",
                     "ETag": "title-etag",
                     "ETAG": "upper-etag",
@@ -596,11 +647,15 @@ def test_allowlisted_response_headers_select_lexicographically_first_case_varian
         ],
     }
 
-    page = extractor._page_from_payload("https://requested.example/start", payload)
+    page = _fetch_payload(
+        "https://requested.example/start",
+        payload,
+        url_safety=lambda _url: True,
+    ).page
 
     assert page is not None
     assert page.status_code == 203
-    assert page.content_type == "upper-content-type"
+    assert page.content_type == "text/plain; variant=upper"
     assert page.etag == "upper-etag"
     assert page.last_modified == "upper-last-modified"
     assert page.retry_after == "upper-retry-after"
@@ -610,7 +665,6 @@ def test_allowlisted_response_headers_select_lexicographically_first_case_varian
 
 
 def test_malformed_fetch_provenance_is_ignored_without_affecting_page_content():
-    extractor = _extractor(url_safety=lambda _url: True)
     payload = {
         "success": True,
         "results": [
@@ -628,7 +682,11 @@ def test_malformed_fetch_provenance_is_ignored_without_affecting_page_content():
         ],
     }
 
-    page = extractor._page_from_payload("https://requested.example/start", payload)
+    page = _fetch_payload(
+        "https://requested.example/start",
+        payload,
+        url_safety=lambda _url: True,
+    ).page
 
     assert page is not None
     assert page.title == "https://requested.example/start"
@@ -661,10 +719,11 @@ def test_page_title_preserves_utf8_boundary_and_precedence(title_source):
         source_url = source_prefix + _utf8_text(MAX_TITLE_BYTES - len(source_prefix.encode("utf-8")))
         expected_title = source_url
 
-    page = _extractor(url_safety=lambda _url: True)._page_from_payload(
+    page = _fetch_payload(
         source_url,
         {"success": True, "results": [item]},
-    )
+        url_safety=lambda _url: True,
+    ).page
 
     assert page is not None
     assert page.title == expected_title
@@ -689,10 +748,11 @@ def test_page_title_truncates_utf8_overflow_without_changing_precedence(title_so
         source_url = source_prefix + _utf8_text(MAX_TITLE_BYTES - len(source_prefix.encode("utf-8"))) + "🙂"
         expected_title = source_url[:-1]
 
-    page = _extractor(url_safety=lambda _url: True)._page_from_payload(
+    page = _fetch_payload(
         source_url,
         {"success": True, "results": [item]},
-    )
+        url_safety=lambda _url: True,
+    ).page
 
     assert page is not None
     assert page.url == source_url
@@ -702,7 +762,7 @@ def test_page_title_truncates_utf8_overflow_without_changing_precedence(title_so
 
 def test_oversized_metadata_title_is_not_retained_or_unbounded():
     oversized_title = _utf8_text(MAX_METADATA_BYTES + 2)
-    page = _extractor(url_safety=lambda _url: True)._page_from_payload(
+    page = _fetch_payload(
         "https://requested.example/start",
         {
             "success": True,
@@ -714,7 +774,8 @@ def test_oversized_metadata_title_is_not_retained_or_unbounded():
                 }
             ],
         },
-    )
+        url_safety=lambda _url: True,
+    ).page
 
     assert page is not None
     assert page.metadata == {}
@@ -723,7 +784,6 @@ def test_oversized_metadata_title_is_not_retained_or_unbounded():
 
 
 def test_metadata_and_links_nested_item_limits_are_exact():
-    extractor = _extractor(url_safety=lambda _url: True)
     payload = {
         "success": True,
         "results": [
@@ -738,7 +798,11 @@ def test_metadata_and_links_nested_item_limits_are_exact():
         ],
     }
 
-    page = extractor._page_from_payload("https://requested.example/start", payload)
+    page = _fetch_payload(
+        "https://requested.example/start",
+        payload,
+        url_safety=lambda _url: True,
+    ).page
 
     assert page is not None
     assert page.metadata == {
@@ -779,7 +843,8 @@ def test_metadata_and_links_filter_nested_json_in_deterministic_mapping_order(fi
         "z": "outer-last",
     }
 
-    page = _extractor(url_safety=lambda _url: True)._page_from_payload(
+    page = _outcome_from_payload(
+        _extractor(url_safety=lambda _url: True),
         "https://requested.example/start",
         {
             "success": True,
@@ -791,7 +856,7 @@ def test_metadata_and_links_filter_nested_json_in_deterministic_mapping_order(fi
                 }
             ],
         },
-    )
+    ).page
 
     assert page is not None
     retained = getattr(page, field)
@@ -806,7 +871,7 @@ def test_metadata_and_links_filter_nested_json_in_deterministic_mapping_order(fi
 def test_metadata_and_links_retain_max_json_depth_and_drop_deeper_branch(field):
     at_limit = _nested_json_mapping(MAX_JSON_DEPTH, "retained")
     beyond_limit = _nested_json_mapping(MAX_JSON_DEPTH + 1, "dropped")
-    page = _extractor(url_safety=lambda _url: True)._page_from_payload(
+    page = _fetch_payload(
         "https://requested.example/start",
         {
             "success": True,
@@ -818,7 +883,8 @@ def test_metadata_and_links_retain_max_json_depth_and_drop_deeper_branch(field):
                 }
             ],
         },
-    )
+        url_safety=lambda _url: True,
+    ).page
 
     assert page is not None
     retained = getattr(page, field)
@@ -846,13 +912,16 @@ def test_metadata_and_links_byte_limits_use_utf8_without_logging_discarded_conte
     value = "é" * ((max_bytes - len(b'{"a":""}')) // 2)
     discarded_value = f"{field}-discarded-secret"
     field_value = {"z_discarded": discarded_value, "a": value}
-    extractor = _extractor(url_safety=lambda _url: True)
     payload = {
         "success": True,
         "results": [{"success": True, field: field_value, "markdown": {"raw_markdown": "content"}}],
     }
 
-    page = extractor._page_from_payload("https://requested.example/start", payload)
+    page = _fetch_payload(
+        "https://requested.example/start",
+        payload,
+        url_safety=lambda _url: True,
+    ).page
 
     assert page is not None
     retained = getattr(page, field)
@@ -863,7 +932,6 @@ def test_metadata_and_links_byte_limits_use_utf8_without_logging_discarded_conte
 
 
 def test_old_payload_keeps_existing_page_behavior_with_additive_provenance_defaults():
-    extractor = _extractor(url_safety=lambda _url: True)
     payload = {
         "success": True,
         "results": [
@@ -877,7 +945,11 @@ def test_old_payload_keeps_existing_page_behavior_with_additive_provenance_defau
         ],
     }
 
-    page = extractor._page_from_payload("https://requested.example/start", payload)
+    page = _fetch_payload(
+        "https://requested.example/start",
+        payload,
+        url_safety=lambda _url: True,
+    ).page
 
     assert page is not None
     assert page.url == "https://requested.example/start"
@@ -1573,7 +1645,7 @@ def test_xml_page_prefers_well_formed_raw_html_over_cleaned_html():
         "<url><loc>https://example.com/page</loc></url>"
         "</urlset></body></html>"
     )
-    page = _extractor(url_safety=lambda _url: True)._page_from_payload(
+    page = _fetch_payload(
         "https://example.com/sitemap.xml",
         {
             "results": [
@@ -1586,7 +1658,8 @@ def test_xml_page_prefers_well_formed_raw_html_over_cleaned_html():
                 }
             ]
         },
-    )
+        url_safety=lambda _url: True,
+    ).page
 
     assert page is not None
     assert page.html == raw_html
@@ -1594,7 +1667,7 @@ def test_xml_page_prefers_well_formed_raw_html_over_cleaned_html():
 
 
 def test_html_page_keeps_the_html_that_the_browser_rendered():
-    page = _extractor(url_safety=lambda _url: True)._page_from_payload(
+    page = _fetch_payload(
         "https://example.com/product",
         {
             "results": [
@@ -1606,7 +1679,8 @@ def test_html_page_keeps_the_html_that_the_browser_rendered():
                 }
             ]
         },
-    )
+        url_safety=lambda _url: True,
+    ).page
 
     assert page is not None
     assert page.html == '<button id="stock">Out of stock</button>'
@@ -2064,3 +2138,21 @@ def test_process_owned_concurrency_is_shared_across_extract_calls(monkeypatch):
 
     assert peak == 1
     anyio.run(client.aclose)
+
+
+def test_dead_page_extraction_helpers_are_removed():
+    for name in ("_page_from_payload", "_page_from_item", "_result_items"):
+        assert not hasattr(Crawl4aiExtractor, name)
+
+
+@pytest.mark.parametrize("respects_robots", (True, False))
+def test_check_robots_txt_option_overrides_default_without_changing_identity(respects_robots):
+    url = "https://a.test/robots.txt"
+    crawl4ai = StubbedCrawl4ai()
+    extractor = stubbed_extractor(crawl4ai, respect_robots_txt=respects_robots)
+    options = FetchOptions(identity=FetchIdentity.SITE_CRAWLER, check_robots_txt=False)
+
+    outcomes = anyio.run(extractor.fetch, [url], MARKDOWN, False, options)
+
+    assert outcomes[0].code == FetchOutcomeCode.CONTENT
+    assert crawl4ai.urls_by_identity() == {crawler(False): [url]}

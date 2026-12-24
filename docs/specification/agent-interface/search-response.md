@@ -106,8 +106,8 @@ A search without evidence is a success: `200` with empty `passages` and `citatio
 
 | Field | Type | Meaning |
 |---|---|---|
-| `sub_queries` | list of strings | The sub-queries of the search |
-| `subquery_diagnostics` | list of up to 10 [`SubqueryDiagnostic`](#subquerydiagnostic) | One entry per sub-query in the order of `sub_queries`, then one for each later [step of discovery](../search/discovery-and-engines.md#flow) that asked a source |
+| `sub_queries` | list of strings | The search query (`[query]`) |
+| `subquery_diagnostics` | list of up to 3 [`SubqueryDiagnostic`](#subquerydiagnostic) | One entry for the initial query, then one for each later [step of discovery](../search/discovery-and-engines.md#flow) that asked a source |
 | `discovery_status` | `ok`, `degraded` or `unavailable` | `ok`; `degraded` when an engine or a query failed, or an answer was off topic; `unavailable` when that left no result, or when there was no source to ask. A source in `resting_engines` alone changes nothing |
 | `unresponsive_engines` | list of [`UnresponsiveEngine`](#unresponsiveengine) | Engines that SearXNG reports as failed, the [browser backup](../search/browser-backup.md) `duckduckgo-browser` when it failed, and those whose answer was dropped as off topic |
 | `resting_engines` | list of [`RestingEngine`](#restingengine) | Sources that are not asked for a while because they refused |
@@ -128,8 +128,8 @@ A search without evidence is a success: `200` with empty `passages` and `citatio
 | `markdown_blocks_dropped` | integer | Markdown blocks that the cleaner dropped |
 | `markdown_cleaner_version` | string, or `null` | Name and version of the cleaner |
 | `pages_shortened` | integer | Pages of which only the beginning was split into chunks, because the cleaned text has more than 200,000 characters |
-| `pages_unchunked` | integer | Pages without chunks: the chunking service was too slow, refused the page, or gave a malformed or empty answer |
-| `chunks_produced` | integer | Chunks that the chunking service returned |
+| `pages_unchunked` | integer | Pages without chunks: chunking was too slow, failed on the page, or produced no chunks |
+| `chunks_produced` | integer | Chunks that the chunker produced |
 | `chunks_prefiltered` | integer | Chunks dropped before reranking |
 | `chunks_sent_to_reranker` | integer | Chunks kept for reranking |
 | `prefilter_strategy` | string, or `null` | Name and version of the prefilter |
