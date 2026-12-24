@@ -9,7 +9,6 @@ on:
       image_tag:
         description: "Image tag to publish, without the leading v"
         required: true
-        default: "0.1.0"
       create_release:
         description: "Create or update a GitHub release with image digests"
         type: boolean
@@ -147,6 +146,7 @@ jobs:
       - name: Create or update GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ steps.release_tag.outputs.value }}
         run: |
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then

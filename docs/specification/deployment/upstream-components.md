@@ -121,4 +121,3 @@ What the [browser backup](../search/browser-backup.md) relies on. DuckDuckGo doc
 |---|---|
 | `docker/metadata-action` v6.2.0 adds the tag `latest` for a `type=semver` entry unless `flavor` turns it off | [README](https://github.com/docker/metadata-action/blob/v6.2.0/README.md#latest-tag) |
 | A pull request that a workflow opens or updates with `GITHUB_TOKEN` creates workflow runs that wait until a person with write access selects "Approve workflows to run". A plain push with that token starts no workflow | [`GITHUB_TOKEN`](https://docs.github.com/en/actions/concepts/security/github_token) |
-| The tags `0.1.0` and `git-1a86c95` of each first-party image have the same digest | `https://ghcr.io/v2/feanorscodesl/<image>/manifests/<tag>` |

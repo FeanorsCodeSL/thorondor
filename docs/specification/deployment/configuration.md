@@ -198,7 +198,7 @@ No process receives these variables. "Base" is `docker-compose.yml`, "production
 | `ORCHESTRATOR_PORT` | `8080` | Base, managed | Host port of the orchestrator | Always set it: the deploy and smoke scripts stop on a blank value when URLs are not overridden |
 | `ORCHESTRATOR_MEM_LIMIT` | `1536m` | All | [Memory limit](compose-stacks.md#container-limits) of `orchestrator` / `thorondor` (`${ORCHESTRATOR_MEM_LIMIT:?}`) | Compose stops |
 | `CRAWL4AI_MEM_LIMIT` | `3g` | All | [Memory limit](compose-stacks.md#container-limits) of Crawl4AI | Compose stops |
-| `THORONDOR_ORCHESTRATOR_IMAGE` | `ghcr.io/feanorscodesl/thorondor-orchestrator:0.1.0` | Production, managed | Orchestrator image | Compose stops |
+| `THORONDOR_ORCHESTRATOR_IMAGE` | `ghcr.io/feanorscodesl/thorondor-orchestrator:2026.12.24` | Production, managed | Orchestrator image | Compose stops |
 | `THORONDOR_SEARXNG_IMAGE` | [pinned digest](upstream-components.md) of `searxng/searxng` | All | SearXNG image; [the SearXNG update](upgrades.md#let-searxng-update-itself) changes it in the env file of a deployment | Compose stops |
 | `THORONDOR_CRAWL4AI_IMAGE` | [pinned digest](upstream-components.md) of `unclecode/crawl4ai` | Production, managed | Crawl4AI image | Compose stops |
 | `THORONDOR_SEARXNG_CONFIG_DIR` | `./searxng` | Production, managed | Host folder mounted read-only at `/etc/searxng` | Compose stops |
@@ -211,7 +211,7 @@ No process receives these variables. "Base" is `docker-compose.yml`, "production
 
 | Variable | `.env.production.example` | `.env.example` |
 |---|---|---|
-| `THORONDOR_ORCHESTRATOR_IMAGE` | `ghcr.io/feanorscodesl/thorondor-orchestrator:0.1.0` | the same |
+| `THORONDOR_ORCHESTRATOR_IMAGE` | `ghcr.io/feanorscodesl/thorondor-orchestrator:2026.12.24` | the same |
 | `THORONDOR_SEARXNG_IMAGE` | [pinned digest](upstream-components.md) of `searxng/searxng` | the same |
 | `THORONDOR_CRAWL4AI_IMAGE` | [pinned digest](upstream-components.md) of `unclecode/crawl4ai` | the same |
 | `THORONDOR_APP_NETWORK` | `app-network` | absent |
