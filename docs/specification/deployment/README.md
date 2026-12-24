@@ -71,6 +71,7 @@ Other capabilities own what the stack does: [URL safety](../url-safety/README.md
 | The SearXNG update changes one line of the env file and prints no other value | Compare the env file before and after an update, and search the log for a secret | `test_newer_version_takes_over_after_both_checks`, `test_env_file_of_windows_keeps_its_line_endings` and `test_env_file_keeps_its_mode_and_owner` in `thorondor_cli/tests/test_update_searxng.py` |
 | The shipped sources, pauses and rests are the designed ones | Load the settings from `.env.example` | `test_shipped_discovery_settings_are_the_designed_ones` in `orchestrator/tests/test_settings.py` |
 | The orchestrator image ships only runtime modules and excludes test suites, fakes and scripts | Inspect `.dockerignore` and `orchestrator/Dockerfile` `COPY` inputs | `test_orchestrator_dockerfile_and_dockerignore_ship_only_runtime_files` in `orchestrator/tests/test_dockerfile_hygiene.py` |
+| The orchestrator runtime image excludes `pip` and `ensurepip` | Inspect `orchestrator/Dockerfile` and run `pip` / `ensurepip` checks in the built image | `test_orchestrator_dockerfile_strips_pip_and_ensurepip_from_runtime_image` in `orchestrator/tests/test_dockerfile_hygiene.py` |
 | A model file with another SHA-256 is not installed | Run `thorondor download-models` against a changed file | `test_download_model_rejects_checksum_mismatch_without_installing_file` in `thorondor_cli/tests/test_models.py` |
 
 ## Surface

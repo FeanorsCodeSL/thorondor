@@ -326,3 +326,47 @@ def test_hygiene_check_rejects_wholesale_orchestrator_copy_and_unignored_exclusi
         "scripts/mcp_conformance_profile.py" in item
         for item in _hygiene_violations(scripts_dockerfile, dockerignore_text, ROOT)
     )
+
+
+def _runtime_packaging_cleanup_violations(dockerfile_text: str) -> list[str]:
+    collapsed = dockerfile_text.replace("\\\n", " ")
+    install_runs = [
+        line.strip()
+        for line in collapsed.splitlines()
+        if line.strip().startswith("RUN ") and "requirements.lock" in line
+    ]
+    if not install_runs:
+        return ["Dockerfile has no RUN instruction installing requirements.lock"]
+
+    install_run = install_runs[0]
+    required_fragments = (
+        ("pip uninstall", "Dockerfile must uninstall pip in the install layer"),
+        ("/usr/local/bin/pip*", "Dockerfile must remove /usr/local/bin/pip* binaries"),
+        (
+            "/usr/local/lib/python*/site-packages/pip*",
+            "Dockerfile must remove pip from site-packages",
+        ),
+        (
+            "/usr/local/lib/python*/ensurepip",
+            "Dockerfile must remove bundled ensurepip wheels",
+        ),
+    )
+    return [message for fragment, message in required_fragments if fragment not in install_run]
+
+
+def test_orchestrator_dockerfile_strips_pip_and_ensurepip_from_runtime_image():
+    dockerfile_text = DOCKERFILE_PATH.read_text(encoding="utf-8")
+
+    assert _runtime_packaging_cleanup_violations(dockerfile_text) == []
+
+
+def test_packaging_cleanup_check_rejects_unstripped_dockerfile():
+    unstripped = (
+        "FROM python:3.13-slim\n"
+        "COPY orchestrator/requirements.lock ./requirements.lock\n"
+        "RUN pip install --no-cache-dir -r requirements.lock\n"
+    )
+
+    violations = _runtime_packaging_cleanup_violations(unstripped)
+
+    assert len(violations) == 4
