@@ -11,7 +11,7 @@ Where each image reference is kept, what `publish-images` publishes and what use
 | Crawl4AI | `docker-compose.yml`, `.env.example`, `.env.production.example` | Digest |
 | llama.cpp | `.env.llamacpp.example` | Tag `server-v<version>` with a digest |
 | Python base image | `orchestrator/Dockerfile` | Digest |
-| `thorondor-orchestrator` | `.env.example`, `.env.production.example` | Tag `0.1.0` at `ghcr.io/feanorscodesl` |
+| `thorondor-orchestrator` | `.env.example`, `.env.production.example` | Tag `2026.12.24` at `ghcr.io/feanorscodesl` |
 
 `thorondor_cli/templates/` holds a copy of each `.env*.example` file. The release guard rejects `:latest` in the Compose files and templates, a copy that differs, a Crawl4AI image without a digest in `docker-compose.yml`, a SearXNG image without a digest in `.env.example`, and a SearXNG or Crawl4AI image without a digest in `.env.production.example`. It does not check the digest of the other references.
 
@@ -42,8 +42,6 @@ A run by hand with an existing `image_tag` moves that tag to the new image. Only
 
 ## Limits
 
-- The job `release` has no checkout and names no repository, so `gh` cannot tell which repository to use and the job fails. The images are pushed by then. Take the digests from the `image-digest-*` artifacts, and create the release by hand.
-- The images tagged `0.1.0` are built from commit `1a86c95`, whose orchestrator serves `/healthz` and not `/health`. Everything that polls `/health` times out with them.
 - A release does not set a version in the code: `version` in `pyproject.toml` and `THORONDOR_VERSION` in `thorondor_contracts.py` are `0.0.0`.
 - Publishing needs the repository owner's authorization for that run ([verification playbook](../../agents/verify.md#human-gated-full-sweeps)).
 

@@ -41,7 +41,7 @@ The packaged `docker-compose.yml` has no `build:` block: every service takes its
 
 | Variable | Image |
 |---|---|
-| `THORONDOR_ORCHESTRATOR_IMAGE` | `ghcr.io/feanorscodesl/thorondor-orchestrator:0.1.0` |
+| `THORONDOR_ORCHESTRATOR_IMAGE` | `ghcr.io/feanorscodesl/thorondor-orchestrator:2026.12.24` |
 | `THORONDOR_SEARXNG_IMAGE`, `THORONDOR_CRAWL4AI_IMAGE` | Upstream images, each pinned by digest |
 
 A deployment of the project then waits until `GET /health` answers `200` with `status` `ok`: see [Deployment from the dashboard](stack-deployment.md). The images and their release are described in [Deployment](../deployment/README.md).
