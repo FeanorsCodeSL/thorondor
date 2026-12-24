@@ -187,10 +187,11 @@ class SearxngDiscovery:
     def __init__(
         self,
         base_url: str,
+        *,
+        config_cache_ttl_s: float,
         client: httpx.AsyncClient | None = None,
         api_key: str | None = None,
         timeout_s: float = 20.0,
-        config_cache_ttl_s: float = 5.0,
     ) -> None:
         if (
             isinstance(config_cache_ttl_s, bool)

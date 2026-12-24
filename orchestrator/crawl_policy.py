@@ -298,13 +298,32 @@ class CrawlFrontier:
         self.records.append(record)
         return record
 
-    def pop(self) -> FrontierRecord | None:
+    def pop(self, *, blocked_hosts: set[str] | None = None) -> FrontierRecord | None:
+        skipped: list[FrontierRecord] = []
+        selected: FrontierRecord | None = None
         while self._queue:
             record = self._queue.popleft()
-            if record.states[-1] == "queued" and record.order not in self._in_flight:
-                self._in_flight.add(record.order)
-                return record
-        return None
+            if record.states[-1] != "queued" or record.order in self._in_flight:
+                continue
+            host = canonical_host(urlsplit(record.url).hostname)
+            if blocked_hosts and host in blocked_hosts:
+                skipped.append(record)
+                continue
+            self._in_flight.add(record.order)
+            selected = record
+            break
+        for record in reversed(skipped):
+            self._queue.appendleft(record)
+        return selected
+
+    def existing_for_url(self, url: str) -> FrontierRecord | None:
+        normalized = self.policy.normalize(url)
+        if normalized is None:
+            return None
+        return self._by_key.get(str(dedup_key_for(normalized)))
+
+    def is_in_flight(self, record: FrontierRecord) -> bool:
+        return record.order in self._in_flight
 
     def reconcile_final(
         self,

@@ -297,7 +297,9 @@ def test_greedy_semantic_places_boundary_on_clear_topic_shift():
     assert [item.segment_indices for item in out] == [[0, 1], [2, 3]]
 
 
-def test_dp_executor_serializes_concurrent_and_cancelled_calls_to_one_matrix(monkeypatch):
+def test_dp_executor_serializes_concurrent_and_cancelled_calls_to_one_matrix():
+    from concurrent.futures import ThreadPoolExecutor
+
     lock = threading.Lock()
     active = 0
     peak = 0
@@ -306,33 +308,42 @@ def test_dp_executor_serializes_concurrent_and_cancelled_calls_to_one_matrix(mon
     first_entered = threading.Event()
     release_first = threading.Event()
     second_entered = threading.Event()
-    original_compute = ClusterSemanticChunker._compute_similarity_matrix
 
-    def instrumented_compute(self, embeddings):
-        nonlocal active, peak, calls
-        with lock:
-            calls += 1
-            call_number = calls
-            active += 1
-            peak = max(peak, active)
-            thread_names.append(threading.current_thread().name)
-        try:
-            if call_number == 1:
-                first_entered.set()
-                release_first.wait(timeout=5.0)
-            else:
-                second_entered.set()
-            return original_compute(self, embeddings)
-        finally:
-            with lock:
-                active -= 1
+    class _ObservedSingleWorkerExecutor(ThreadPoolExecutor):
+        def __init__(self) -> None:
+            super().__init__(max_workers=1, thread_name_prefix="chunker-dp")
 
-    monkeypatch.setattr(
-        ClusterSemanticChunker, "_compute_similarity_matrix", instrumented_compute
-    )
+        def submit(self, fn, /, *args, **kwargs):
+            def wrapped(*inner_args, **inner_kwargs):
+                nonlocal active, peak, calls
+                with lock:
+                    calls += 1
+                    call_number = calls
+                    active += 1
+                    peak = max(peak, active)
+                    thread_names.append(threading.current_thread().name)
+                try:
+                    if call_number == 1:
+                        first_entered.set()
+                        release_first.wait(timeout=5.0)
+                    else:
+                        second_entered.set()
+                    return fn(*inner_args, **inner_kwargs)
+                finally:
+                    with lock:
+                        active -= 1
+
+            return super().submit(wrapped, *args, **kwargs)
+
+    executor = _ObservedSingleWorkerExecutor()
 
     async def exercise():
-        chunker = ClusterSemanticChunker(fake_embed, max_chunk_size=40, initial_segment_size=10)
+        chunker = ClusterSemanticChunker(
+            fake_embed,
+            max_chunk_size=40,
+            initial_segment_size=10,
+            dp_executor=executor,
+        )
         text = "Alpha beta gamma delta. " * 20
         try:
             first_task = asyncio.create_task(chunker.split_text_with_metadata(text))
@@ -353,12 +364,84 @@ def test_dp_executor_serializes_concurrent_and_cancelled_calls_to_one_matrix(mon
         finally:
             release_first.set()
             await chunker.aclose()
+            executor.shutdown(wait=True)
 
     anyio.run(exercise)
 
     assert calls == 2
     assert peak == 1
     assert all(name.startswith("chunker-dp") for name in thread_names)
+
+
+def test_cluster_semantic_prefers_float32_embed_array_without_python_float_lists():
+    used_embed_array = False
+
+    class _ArrayEmbedder:
+        async def embed_array(self, texts: list[str]) -> np.ndarray:
+            nonlocal used_embed_array
+            used_embed_array = True
+            rows = np.zeros((len(texts), 8), dtype=np.float32)
+            rows[:, 0] = 1.0
+            return rows
+
+        async def embed(self, texts: list[str]) -> list[list[float]]:
+            raise AssertionError("embed_array should be preferred over Python float lists")
+
+    async def exercise():
+        chunker = ClusterSemanticChunker(_ArrayEmbedder(), max_chunk_size=40, initial_segment_size=10)
+        try:
+            return await chunker.split_text_with_metadata("Alpha beta gamma delta. " * 20, preserve_offsets=True)
+        finally:
+            await chunker.aclose()
+
+    chunks = anyio.run(exercise)
+
+    assert used_embed_array is True
+    assert chunks
+    assert all(chunk.chunk_strategy == "cluster-semantic-dp" for chunk in chunks)
+
+
+def test_large_spaceless_text_does_not_starve_concurrent_chunking():
+    import time
+
+    async def fast_array_embed(texts: list[str]) -> np.ndarray:
+        rng = np.random.default_rng(7)
+        return rng.standard_normal((len(texts), 16), dtype=np.float32)
+
+    class _ArrayEmbedder:
+        async def embed_array(self, texts: list[str]) -> np.ndarray:
+            return await fast_array_embed(texts)
+
+    async def exercise():
+        chunker = ClusterSemanticChunker(
+            _ArrayEmbedder(),
+            max_chunk_size=400,
+            min_chunk_size=50,
+            initial_segment_size=50,
+        )
+        spaceless = "A" * 100_000
+        normal = ("Alpha beta gamma delta epsilon. " * 40).strip()
+        try:
+            started = time.perf_counter()
+            big_task = asyncio.create_task(
+                chunker.split_text_with_metadata(spaceless, preserve_offsets=True)
+            )
+            small_task = asyncio.create_task(
+                chunker.split_text_with_metadata(normal, preserve_offsets=True)
+            )
+            big_chunks, small_chunks = await asyncio.gather(big_task, small_task)
+            elapsed = time.perf_counter() - started
+            return big_chunks, small_chunks, elapsed
+        finally:
+            await chunker.aclose()
+
+    big_chunks, small_chunks, elapsed = anyio.run(exercise)
+
+    assert big_chunks
+    assert small_chunks
+    assert all(chunk.chunk_strategy == "cluster-semantic-dp" for chunk in big_chunks)
+    assert all(chunk.chunk_strategy == "cluster-semantic-dp" for chunk in small_chunks)
+    assert elapsed < 3.0
 
 
 def test_token_offsets_are_within_input():

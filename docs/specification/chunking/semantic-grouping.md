@@ -10,8 +10,8 @@ How cleaned text becomes segments, and how the optimizer groups segments into ch
 1. `RecursiveCharacterTextSplitter` cuts the text into segments of at most `initial_segment_tokens` tokens, without overlap ([Segments](#segments)).
 2. A text of one segment becomes one chunk (`cluster-semantic-single`), without an embedding request.
 3. A text of more than `CHUNKER_MAX_SEGMENTS_DP` segments leaves this flow for the [neighbor comparison](fallbacks.md#neighbor-comparison). The count is checked before any vector is requested.
-4. `EmbeddingClient.embed` awaits one vector per segment on the orchestrator's event loop ([Embedding requests](embedding-requests.md)).
-5. `_compute_dp_groupings` runs on a dedicated single-worker `ThreadPoolExecutor(max_workers=1, thread_name_prefix="chunker-dp")`: `_compute_similarity_matrix` normalizes the vectors and multiplies them into a `float32` matrix of pairwise cosine similarities, `_dynamic_programming_chunking` finds the split with the highest total reward ([Reward and limits](#reward-and-limits)), and the matrix and vectors are released before returning.
+4. `EmbeddingClient.embed_array` awaits one `float32` vector per segment on the orchestrator's event loop, converting each batch response immediately into a `float32` NumPy array before returning so concurrent pages do not retain Python float lists ([Embedding requests](embedding-requests.md)).
+5. `_compute_dp_groupings` runs on a dedicated single-worker `ThreadPoolExecutor(max_workers=1, thread_name_prefix="chunker-dp")`: `_compute_similarity_matrix` normalizes the `float32` vectors in place and multiplies them into a `float32` matrix of pairwise cosine similarities, `_dynamic_programming_chunking` finds the split with the highest total reward using incremental per-run reward accumulation ([Reward and limits](#reward-and-limits)), and the matrix and vectors are released before returning.
 6. Each group becomes one `ChunkResult` with exact offsets and token count.
 
 Serializing step 5 on a single-worker executor guarantees that at most one similarity matrix exists in memory at any time, even when multiple pages run concurrently under `CHUNK_CONCURRENCY` or when a caller cancels its wait.
@@ -39,7 +39,7 @@ A segment is never cut again after this step.
 - Only the last group may be smaller than `min_chunk_tokens`.
 - The reward grows with the number of pairs, so with positive similarities the optimizer prefers large groups, and `max_chunk_tokens` decides many boundaries.
 
-Rewards are cached for one run in a bounded LRU cache of at most `REWARD_CACHE_MAX_SIZE` entries. The cache must not outlive the run, because a reward belongs to the matrix of that run; `test_dynamic_programming_reward_cache_is_per_matrix` in `orchestrator/tests/test_cluster_semantic.py` checks it.
+Reward sums are accumulated incrementally per run in a 1D `float64` array and discarded when the run ends, so no reward state outlives its similarity matrix; `test_dynamic_programming_reward_cache_is_per_matrix` in `orchestrator/tests/test_cluster_semantic.py` checks this isolation.
 
 [Deployment](../deployment/README.md) holds the defaults of `CHUNKER_MAX_SEGMENTS_DP` and `REWARD_CACHE_MAX_SIZE`. The sizes, separators and token counter come from the [strategy version](strategy-versions-and-golden-files.md).
 
@@ -47,7 +47,7 @@ Rewards are cached for one run in a bounded LRU cache of at most `REWARD_CACHE_M
 
 - A token is counted by `count_tokens` in `orchestrator/text_tokens.py`: each CJK, Kana or Hangul code point counts as one token, and each maximal contiguous run of non-whitespace non-CJK characters counts as one token. It is not a model tokenizer, so sizes bound model input approximately.
 - Words that only tabs separate contain no separator of the list before `""`. A piece of such words over the segment size is cut between characters.
-- The similarity matrix takes 4 bytes per pair (~381 MiB for 10,000 segments). Because the single-worker `chunker-dp` executor allows at most one matrix at a time, peak memory stays within `ORCHESTRATOR_MEM_LIMIT`.
+- Each page's vectors are kept as a compact `float32` NumPy array (~30 MiB for 7,692 segments at 1,024 dimensions), and the similarity matrix takes 4 bytes per pair (~381 MiB for 10,000 segments). Because vectors are stored as `float32` arrays per batch and the single-worker `chunker-dp` executor allows at most one similarity matrix at a time, peak memory stays well below `ORCHESTRATOR_MEM_LIMIT` (`1536m`) even with `CHUNK_CONCURRENCY=4`.
 - The same text with the same vectors gives the same chunks (`test_determinism` in `orchestrator/tests/test_cluster_semantic.py`).
 
 ## Decision

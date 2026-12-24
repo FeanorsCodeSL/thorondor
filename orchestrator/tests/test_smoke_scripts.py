@@ -495,3 +495,106 @@ def test_deploy_supports_explicit_byo_and_propagates_compose_failure(
         "docker compose --env-file .env -f docker-compose.yml up -d",
         "docker compose --env-file .env -f docker-compose.yml up -d",
     ]
+
+
+@pytest.mark.parametrize("shell_kind", ["bash", "pwsh"])
+@pytest.mark.parametrize("with_base_dotenv", [True, False], ids=("override-dotenv", "custom-env-only"))
+def test_deploy_and_smoke_read_health_and_search_urls_from_active_env_files(
+    tmp_path: Path,
+    shell_kind: str,
+    with_base_dotenv: bool,
+) -> None:
+    workspace, fake_bin, _log_file = _prepare_workspace(tmp_path)
+    payload = _smoke_payload(
+        chunks_produced=12,
+        chunks_sent_to_reranker=12,
+        text="EU AI Act timeline milestones in 2025.",
+    )
+
+    with _StubServer([payload, payload]) as server:
+        port = server.base_url.rsplit(":", 1)[1]
+        if with_base_dotenv:
+            (workspace / ".env").write_text(
+                "ORCHESTRATOR_HOST=127.0.0.1\nORCHESTRATOR_PORT=9\nSEARXNG_SECRET=s\nCRAWL4AI_API_KEY=k\n",
+                encoding="utf-8",
+            )
+            (workspace / "stack.env").write_text(
+                f"ORCHESTRATOR_PORT={port}\n",
+                encoding="utf-8",
+            )
+            env_file_list = [".env", "stack.env"]
+        else:
+            (workspace / ".env").unlink(missing_ok=True)
+            (workspace / "stack.env").write_text(
+                f"ORCHESTRATOR_HOST=127.0.0.1\nORCHESTRATOR_PORT={port}\nSEARXNG_SECRET=s\nCRAWL4AI_API_KEY=k\n",
+                encoding="utf-8",
+            )
+            env_file_list = ["stack.env"]
+
+        if shell_kind == "bash":
+            if BASH is None:
+                pytest.skip("bash is not available")
+            env_args = [item for name in env_file_list for item in ("--env-file", name)]
+            deploy_cmd = [
+                BASH,
+                str(workspace / "scripts" / "deploy.sh"),
+                "--profile",
+                "",
+                "-f",
+                "docker-compose.yml",
+                *env_args,
+            ]
+            smoke_cmd = [
+                BASH,
+                str(workspace / "scripts" / "smoke.sh"),
+                "--profile",
+                "",
+                "-f",
+                "docker-compose.yml",
+                *env_args,
+            ]
+        else:
+            if PWSH is None:
+                pytest.skip("pwsh is not available")
+            ps_env_array = "@(" + ",".join(f"'{name}'" for name in env_file_list) + ")"
+            deploy_script = str(workspace / "scripts" / "deploy.ps1")
+            smoke_script = str(workspace / "scripts" / "smoke.ps1")
+            deploy_cmd = [
+                PWSH,
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-Command",
+                f"& '{deploy_script}' -Profile '' -ComposeFiles @('docker-compose.yml') -EnvFiles {ps_env_array}",
+            ]
+            smoke_cmd = [
+                PWSH,
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-Command",
+                f"& '{smoke_script}' -Profile '' -ComposeFiles @('docker-compose.yml') -EnvFiles {ps_env_array}",
+            ]
+
+        deploy_result = subprocess.run(
+            deploy_cmd,
+            cwd=workspace,
+            env=_command_env(fake_bin),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+        assert deploy_result.returncode == 0, deploy_result.stdout + deploy_result.stderr
+
+        smoke_result = subprocess.run(
+            smoke_cmd,
+            cwd=workspace,
+            env=_command_env(fake_bin),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+        assert smoke_result.returncode == 0, smoke_result.stdout + smoke_result.stderr
+        assert len(server.requests) == 2

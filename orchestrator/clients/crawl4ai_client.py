@@ -221,7 +221,6 @@ class _PageRequest:
 
 class Crawl4aiExtractor:
     supported_capabilities = frozenset(FETCH_CAPABILITIES)
-    supports_before_dispatch = True
 
     def __init__(
         self,
@@ -416,14 +415,6 @@ class Crawl4aiExtractor:
             site_outcome = await self._site_api_outcome(request, capabilities, started)
             if site_outcome is not None:
                 return site_outcome
-            if self._time_to_load_s(request) < MIN_TIME_TO_SEND_S:
-                return self._failure_outcome(
-                    request.url,
-                    FetchOutcomeCode.CAPACITY_UNAVAILABLE,
-                    started,
-                )
-            if request.options.before_dispatch is not None:
-                await request.options.before_dispatch(request.url)
             time_to_load_s = self._time_to_load_s(request)
             if time_to_load_s < MIN_TIME_TO_SEND_S:
                 return self._failure_outcome(
@@ -432,16 +423,13 @@ class Crawl4aiExtractor:
                     started,
                 )
             request.sent = True
-            outcome = await self._crawl(
+            return await self._crawl(
                 request.url,
                 capabilities,
                 request.options,
                 min(self.page_timeout_s, time_to_load_s - TIME_TO_RETURN_S),
                 started,
             )
-            if request.options.after_dispatch is not None:
-                request.options.after_dispatch(outcome)
-            return outcome
 
     @staticmethod
     def _time_to_load_s(request: _PageRequest) -> float:

@@ -269,6 +269,7 @@ class Settings:
                 max_content_bytes=self.max_content_bytes,
                 chunk_concurrency=self.chunk_concurrency,
                 crawl_concurrency=self.crawl_concurrency,
+                crawl_per_host_concurrency=self.crawl_per_host_concurrency,
             )
         except ValueError as exc:
             raise RuntimeError(str(exc)) from exc

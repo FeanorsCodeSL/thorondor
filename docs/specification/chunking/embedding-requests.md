@@ -5,12 +5,12 @@ How `EmbeddingClient` asks an embedding server for the vectors of the segments. 
 
 ## Flow
 
-1. `EmbeddingClient.embed` divides the segments into batches of `EMBEDDING_BATCH_SIZE`.
+1. `EmbeddingClient.embed_array` (and `embed`, which converts the array to nested Python lists for callers needing plain lists) divides the segments into batches of `EMBEDDING_BATCH_SIZE`.
 2. For each batch, as soon as a [place](#parallel-batches) is free, it sends `POST` with the body `{"model": EMBEDDING_MODEL, "input": [<segment>, ...]}`.
 3. It adds `Authorization: Bearer <EMBEDDING_API_KEY>` when the key is not blank, and `X-Request-ID` from `orchestrator/observability.py` ([Logging and request IDs](../agent-interface/logging-and-request-ids.md#request-id)).
 4. When the server answers with `502`, `503` or `504`, or an `httpx.TransportError` occurs, it sends the batch [once more](#second-try).
-5. It accepts only status `200`, orders the entries of `data` by `index`, and takes the `embedding` of each.
-6. It joins the vectors in the order of the segments, whichever batch is answered first.
+5. It accepts only status `200`, orders the entries of `data` by `index`, and converts each batch immediately into a `float32` NumPy array so raw JSON float lists are discarded before stacking.
+6. It stacks the batch arrays in the order of the segments, whichever batch is answered first.
 
 [Deployment](../deployment/README.md) holds the defaults and validation of the `EMBEDDING_*` variables in `orchestrator/settings.py`.
 

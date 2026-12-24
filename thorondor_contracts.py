@@ -42,6 +42,7 @@ DEFAULT_MAX_INTERNAL_FANOUT = 20
 DEFAULT_MAX_CONTENT_BYTES = 262144
 DEFAULT_CHUNK_CONCURRENCY = 4
 DEFAULT_CRAWL_CONCURRENCY = 12
+DEFAULT_CRAWL_PER_HOST_CONCURRENCY = 3
 RESOURCE_POLICY_SUMMARY = (
     "Server-configured shared byte limits, route and stage deadlines, process-wide "
     "admission slots, per-host crawl limits, and internal fan-out caps apply."

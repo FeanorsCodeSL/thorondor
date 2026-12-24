@@ -209,6 +209,7 @@ def _resource_policy(settings: Settings) -> ResourcePolicy:
         max_content_bytes=settings.max_content_bytes,
         chunk_concurrency=settings.chunk_concurrency,
         crawl_concurrency=settings.crawl_concurrency,
+        crawl_per_host_concurrency=settings.crawl_per_host_concurrency,
     )
 
 

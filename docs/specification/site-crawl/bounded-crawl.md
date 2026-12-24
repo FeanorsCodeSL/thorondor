@@ -5,9 +5,9 @@ What a synchronous crawl adds to the [site map](site-map.md) traversal: one type
 
 ## Flow
 
-1. The traversal runs with the capabilities of the request plus `markdown`, `javascript`, `links` and `metadata`, which it needs to follow links, fetching queued pages concurrently up to `min(CRAWL_CONCURRENCY, remaining page budget)`.
-2. Each fetched page whose final URL is in scope is committed in deterministic launch order and becomes a result of the same type as a known-URL fetch ([Page fetch](../page-fetch/README.md)).
-3. A page that fails, that is above its [size limit](../page-fetch/capabilities-and-content-limits.md#limits), or that redirects to a page already fetched or in flight, has a URL record and no result. A page that is fetched but cannot be processed has a result with the outcome `local_processing_failure`.
+1. The traversal runs with the capabilities of the request plus `markdown`, `javascript`, `links` and `metadata`, which it needs to follow links, fetching deterministic waves of queued pages concurrently up to `min(CRAWL_CONCURRENCY, remaining page budget)` and at most `CRAWL_PER_HOST_CONCURRENCY` per host.
+2. Each completed wave commits its pages in deterministic launch order before the next wave pops from the frontier, so outcomes do not depend on network latency; each page whose final URL is in scope becomes a result of the same type as a known-URL fetch ([Page fetch](../page-fetch/README.md)), and when a page redirects to a same-wave URL whose direct fetch fails, the already-fetched redirected content is preserved on the target record.
+3. A page that fails (without a same-wave redirect fallback), that is above its [size limit](../page-fetch/capabilities-and-content-limits.md#limits), or that redirects to a page already fetched or fetched in the same wave, has a URL record and no duplicate result. A page that is fetched but cannot be processed has a result with the outcome `local_processing_failure`.
 4. The response holds the results, the URL records, the counts and the warnings.
 
 A crawl reads every page live.

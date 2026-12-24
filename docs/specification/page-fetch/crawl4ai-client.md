@@ -17,13 +17,11 @@ The caller of `fetch` passes `FetchOptions` from `orchestrator/types.py`. Its fi
 - With `check_robots_txt` `true`, Crawl4AI refuses a page that `robots.txt` forbids before it opens it, and the outcome is `robots_refused`. Site map and site crawl also apply the robots rules themselves, as [Robots policy](../site-crawl/robots-policy.md) describes.
 - Thorondor makes up and rotates no user agent, and uses no proxy pool. A fetch request has no field for headers, cookies, a user agent or a script, so a caller cannot add one.
 
-The other optional fields of `FetchOptions` control page timing, machine-readable addresses, robots-check overrides and pre-dispatch waits:
+The other optional fields of `FetchOptions` control page timing, machine-readable addresses and robots-check overrides:
 
 - `settle_s` is sent as `delay_before_return_html`: the seconds that Crawl4AI waits after the page has loaded and before it reads it. It is `REQUESTED_PAGE_SETTLE_S`, one second, for the pages of a search and of a fetch, because some pages add their text only after they have loaded, and two seconds for the browser backup. A site map, a site crawl and a machine-readable address do not wait, so a page of a crawl can lack such text.
 - `allow_site_api` permits the [machine-readable addresses](#machine-readable-addresses), and is `false` by default.
 - `check_robots_txt` (`bool | None`, default `None`) overrides the default `check_robots_txt` boolean sent in `CrawlerRunConfig` when not `None`. Site operations pass `check_robots_txt=False` when fetching `/robots.txt` while keeping `SITE_CRAWLER` identity.
-- `before_dispatch` is an optional asynchronous callback `(url) -> Awaitable[None]` that runs inside both the per-host and process-wide concurrency slots right before the HTTP request to Crawl4AI is sent. Site map and site crawl pass host-politeness waiting here so pacing and `403`/`429` cooldowns take effect at actual dispatch time.
-- `after_dispatch` is an optional synchronous callback `(outcome) -> None` that runs inside the same concurrency slots right after the Crawl4AI response is classified, before releasing the slots. Site map and site crawl record `403`/`429` cooldowns here so the next waiting request for that host sees the cooldown immediately when it enters `before_dispatch`.
 
 ## Browser session
 
@@ -59,12 +57,11 @@ Some sites refuse programs on their normal pages, or surround the text with much
 1. `fetch` starts one task per URL.
 2. Each task takes a slot of the URL's host, then a process-wide slot. With less than two seconds plus `settle_s` left until the batch deadline, it ends as `capacity_unavailable` and sends nothing.
 3. A page with a [machine-readable address](#machine-readable-addresses) is read there first. When that gives a page, the task ends; otherwise it goes on with the requested URL and the time that is left.
-4. When `options.before_dispatch` is set, the task awaits it while holding its slots and rechecks that at least two seconds plus `settle_s` remain before dispatching.
-5. The task sends the request and reads the answer up to `MAX_CRAWL_RESPONSE_BYTES`. `page_timeout` is the smaller of `CRAWL_PAGE_TIMEOUT_S` and the time left minus `settle_s` minus one second.
-6. It takes the first page of the answer and the final URL from `redirected_url`, else `url`, else the requested URL. The HTML of the page is `html`, the page as the browser rendered it, or `cleaned_html` when `html` is empty. `fit_html` is not used, because Crawl4AI shortens it.
-7. When the final URL differs from the requested one, the URL check runs on it.
-8. The page is classified into one [outcome](fetch-outcomes.md).
-9. After `CRAWL_TIMEOUT_S`, `fetch` cancels the tasks that still run. A URL that was sent ends as `upstream_timeout`, and one that still waited for a slot as `capacity_unavailable`. The finished pages are kept.
+4. The task sends the request and reads the answer up to `MAX_CRAWL_RESPONSE_BYTES`. `page_timeout` is the smaller of `CRAWL_PAGE_TIMEOUT_S` and the time left minus `settle_s` minus one second.
+5. It takes the first page of the answer and the final URL from `redirected_url`, else `url`, else the requested URL. The HTML of the page is `html`, the page as the browser rendered it, or `cleaned_html` when `html` is empty. `fit_html` is not used, because Crawl4AI shortens it.
+6. When the final URL differs from the requested one, the URL check runs on it.
+7. The page is classified into one [outcome](fetch-outcomes.md).
+8. After `CRAWL_TIMEOUT_S`, `fetch` cancels the tasks that still run. A URL that was sent ends as `upstream_timeout`, and one that still waited for a slot as `capacity_unavailable`. The finished pages are kept.
 
 An unexpected error in one task becomes `local_processing_failure` for that URL and is logged with the redacted URL.
 

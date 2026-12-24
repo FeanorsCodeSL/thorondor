@@ -287,3 +287,19 @@ def test_remove_managed_project_prunes_empty_managed_directories(tmp_path):
     assert result.preserved_entries == ()
     assert "models/bge-m3.gguf" in result.removed_files
     assert not managed.exists()
+
+
+def test_record_managed_file_returns_false_for_symlinked_models_in_unmanaged_dir(
+    tmp_path,
+) -> None:
+    unmanaged = tmp_path / "checkout"
+    unmanaged.mkdir()
+    external_models = tmp_path / "shared-models"
+    external_models.mkdir()
+    try:
+        (unmanaged / "models").symlink_to(external_models, target_is_directory=True)
+    except OSError as exc:
+        pytest.skip(f"symlinks unavailable: {exc}")
+
+    assert record_managed_file(unmanaged, "models/bge-m3.gguf") is False
+    assert not (unmanaged / MANAGED_MARKER).exists()

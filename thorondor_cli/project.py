@@ -194,10 +194,6 @@ def verify_managed_paths(
 
 def record_managed_file(project_dir: str | Path, relative_path: str | Path) -> bool:
     root = Path(project_dir).expanduser().resolve()
-    normalized = _normalize_relative_path(relative_path, allow_backslashes=True)
-    target = _checked_managed_path(root, normalized)
-    if target.exists() and target.is_dir():
-        raise ProjectError(f"Refusing directory as managed file: {normalized}")
     marker = root / MANAGED_MARKER
     if _is_reparse_link(marker):
         raise ProjectError(f"Refusing symlink manifest path: {marker}")
@@ -207,6 +203,10 @@ def record_managed_file(project_dir: str | Path, relative_path: str | Path) -> b
         existing = read_managed_manifest(root)
     except ProjectError:
         return False
+    normalized = _normalize_relative_path(relative_path, allow_backslashes=True)
+    target = _checked_managed_path(root, normalized)
+    if target.exists() and target.is_dir():
+        raise ProjectError(f"Refusing directory as managed file: {normalized}")
     if normalized in existing:
         return True
     _write_managed_manifest(root, [*existing, normalized])

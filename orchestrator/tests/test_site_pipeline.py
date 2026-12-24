@@ -1452,7 +1452,11 @@ def test_concurrent_site_crawl_enforces_429_cooldown_at_dispatch_time():
             max_cooldown_s=60,
         ),
     )
-    deps.resource_policy = replace(deps.resource_policy, crawl_concurrency=3)
+    deps.resource_policy = replace(
+        deps.resource_policy,
+        crawl_concurrency=3,
+        crawl_per_host_concurrency=1,
+    )
 
     response, _elapsed = run_in_virtual_time(
         run_crawl,
@@ -1465,3 +1469,321 @@ def test_concurrent_site_crawl_enforces_429_cooldown_at_dispatch_time():
     first_completed_at = crawl4ai.sent_at[first] + 1.0
     assert crawl4ai.sent_at[second] >= first_completed_at + 2.0
     assert crawl4ai.sent_at[third] >= crawl4ai.sent_at[second] + 0.5
+
+
+@pytest.mark.parametrize(
+    ("page_seconds", "crawl_delay", "max_pages"),
+    [
+        (2.0, 10, 10),
+        (2.0, 5, 20),
+        (7.0, None, 12),
+    ],
+    ids=("delay-10-10-pages", "delay-5-20-pages", "slow-7s-12-pages"),
+)
+def test_crawl_preserves_all_pages_under_robots_crawl_delay_and_slow_responses(
+    page_seconds,
+    crawl_delay,
+    max_pages,
+):
+    from orchestrator.politeness import HostPoliteness
+
+    seed = "https://example.com/docs/start"
+    children = [f"https://example.com/docs/page-{index}" for index in range(1, max_pages)]
+    robots = "https://example.com/robots.txt"
+    robots_body = (
+        f"User-agent: *\nAllow: /\nCrawl-delay: {crawl_delay}"
+        if crawl_delay is not None
+        else "User-agent: *\nAllow: /"
+    )
+    answers = {
+        seed: page_answer(
+            seed,
+            "Start",
+            links={"internal": [{"href": url} for url in children], "external": []},
+        ),
+        robots: page_answer(robots, robots_body, html=robots_body, content_type="text/plain"),
+        **{url: page_answer(url, f"Page {url}") for url in children},
+    }
+    seconds = {url: page_seconds for url in children}
+    crawl4ai = StubbedCrawl4ai(answers, seconds=seconds)
+    extractor = stubbed_extractor(
+        crawl4ai,
+        concurrency=12,
+        per_host_concurrency=3,
+        timeout_s=25,
+    )
+    deps = fakes.deps(
+        extractor=extractor,
+        site_politeness=HostPoliteness(
+            default_delay_s=0.5,
+            max_jitter_s=0.0,
+            max_cooldown_s=300,
+        ),
+    )
+
+    response, _elapsed = run_in_virtual_time(
+        run_crawl,
+        CrawlRequest(url=seed, sitemap="skip", max_pages=max_pages, max_depth=1),
+        deps,
+    )
+
+    assert response.outcome == "completed"
+    assert response.stats.pages_succeeded == max_pages
+    assert response.stats.pages_failed == 0
+    assert len(response.results) == max_pages
+
+
+@pytest.mark.parametrize("first_seconds", [0.1, 2.0], ids=("fast-429", "slow-429"))
+def test_crawl_recovers_after_429_retry_after_longer_than_page_timeout(first_seconds):
+    from orchestrator.politeness import HostPoliteness
+
+    seed = "https://example.com/docs/start"
+    children = [f"https://example.com/docs/page-{index}" for index in range(1, 6)]
+    robots = "https://example.com/robots.txt"
+    answers = {
+        seed: page_answer(
+            seed,
+            "Start",
+            links={"internal": [{"href": url} for url in children], "external": []},
+        ),
+        robots: page_answer(
+            robots,
+            "User-agent: *\nAllow: /",
+            html="User-agent: *\nAllow: /",
+            content_type="text/plain",
+        ),
+        children[0]: {
+            **page_answer(children[0], "", html="", status=429, success=False),
+            "response_headers": {"Retry-After": "30"},
+        },
+        **{url: page_answer(url, f"Page {url}") for url in children[1:]},
+    }
+    crawl4ai = StubbedCrawl4ai(answers, seconds={children[0]: first_seconds})
+    extractor = stubbed_extractor(
+        crawl4ai,
+        concurrency=12,
+        per_host_concurrency=3,
+        timeout_s=25,
+    )
+    deps = fakes.deps(
+        extractor=extractor,
+        site_politeness=HostPoliteness(
+            default_delay_s=0.5,
+            max_jitter_s=0.0,
+            max_cooldown_s=300,
+        ),
+    )
+
+    response, _elapsed = run_in_virtual_time(
+        run_crawl,
+        CrawlRequest(url=seed, sitemap="skip", max_pages=6, max_depth=1),
+        deps,
+    )
+
+    outcomes = {item.outcome: item.count for item in response.stats.fetch_outcomes}
+    assert response.stats.pages_succeeded == 5
+    assert response.stats.pages_failed == 1
+    assert outcomes.get("rate_limited") == 1
+    assert outcomes.get("capacity_unavailable", 0) == 0
+
+
+def test_waiting_site_crawls_do_not_starve_unrelated_fetches():
+    import asyncio
+
+    from orchestrator.politeness import HostPoliteness
+    from orchestrator.types import FetchIdentity, FetchOptions
+
+    sites = [f"https://site-{index}.example" for index in range(6)]
+    answers = {}
+    seconds = {}
+    for site in sites:
+        seed = f"{site}/docs/start"
+        robots = f"{site}/robots.txt"
+        children = [f"{site}/docs/p{page}" for page in range(1, 4)]
+        answers[seed] = page_answer(
+            seed,
+            "Start",
+            links={"internal": [{"href": url} for url in children], "external": []},
+        )
+        answers[robots] = page_answer(
+            robots,
+            "User-agent: *\nAllow: /\nCrawl-delay: 30",
+            html="User-agent: *\nAllow: /\nCrawl-delay: 30",
+            content_type="text/plain",
+        )
+        for child in children:
+            answers[child] = page_answer(child, f"Child {child}")
+            seconds[child] = 1.0
+    unrelated = ["https://other-a.example/page", "https://other-b.example/page"]
+    for url in unrelated:
+        answers[url] = page_answer(url, f"Unrelated {url}")
+        seconds[url] = 2.0
+
+    crawl4ai = StubbedCrawl4ai(answers, seconds=seconds)
+    extractor = stubbed_extractor(
+        crawl4ai,
+        concurrency=12,
+        per_host_concurrency=3,
+        timeout_s=25,
+    )
+    politeness = HostPoliteness(
+        default_delay_s=0.5,
+        max_jitter_s=0.0,
+        max_cooldown_s=300,
+    )
+    from orchestrator.models import MapRequest
+    from orchestrator.resource_policy import ResourcePolicy, RuntimeAdmission
+
+    policy = replace(
+        ResourcePolicy(),
+        site_crawl_route_deadline_s=180.0,
+        map_route_deadline_s=180.0,
+    )
+    deps = fakes.deps(
+        extractor=extractor,
+        site_politeness=politeness,
+        resource_policy=policy,
+        admission=RuntimeAdmission(policy),
+    )
+
+    async def exercise():
+        crawl_tasks = [
+            asyncio.create_task(
+                run_crawl(
+                    CrawlRequest(url=f"{site}/docs/start", sitemap="skip", max_pages=4, max_depth=1),
+                    deps,
+                )
+            )
+            for site in sites[:2]
+        ] + [
+            asyncio.create_task(
+                run_map(
+                    MapRequest(url=f"{site}/docs/start", sitemap="skip", max_pages=4, max_depth=1),
+                    deps,
+                )
+            )
+            for site in sites[2:]
+        ]
+        await asyncio.sleep(3.0)
+        started = asyncio.get_running_loop().time()
+        unrelated_outcomes = await extractor.fetch(
+            unrelated,
+            frozenset({"markdown"}),
+            False,
+            FetchOptions(identity=FetchIdentity.REQUESTED_PAGE),
+        )
+        unrelated_elapsed = asyncio.get_running_loop().time() - started
+        await asyncio.gather(*crawl_tasks)
+        return unrelated_outcomes, unrelated_elapsed
+
+    (unrelated_outcomes, unrelated_elapsed), _total = run_in_virtual_time(exercise)
+
+    assert [outcome.code for outcome in unrelated_outcomes] == [
+        FetchOutcomeCode.CONTENT,
+        FetchOutcomeCode.CONTENT,
+    ]
+    assert unrelated_elapsed <= 3.0
+
+
+@pytest.mark.parametrize(
+    "links_order",
+    [
+        ("https://example.com/docs/old", "https://example.com/docs/new"),
+        ("https://example.com/docs/new", "https://example.com/docs/old"),
+    ],
+    ids=("redirect-before-target", "target-before-redirect"),
+)
+def test_concurrent_redirect_preserves_content_when_inflight_target_fails(links_order):
+    seed = "https://example.com/docs/start"
+    old_url = "https://example.com/docs/old"
+    new_url = "https://example.com/docs/new"
+    deps, _extractor = _site_deps(
+        {
+            seed: _content(
+                seed,
+                body="# Start",
+                links={"internal": [{"href": links_order[0]}, {"href": links_order[1]}]},
+            ),
+            old_url: _content(old_url, final_url=new_url, body="# Rescued New Content"),
+            new_url: FetchStageOutcome(
+                requested_url=new_url,
+                final_url=new_url,
+                code=FetchOutcomeCode.UPSTREAM_FAILURE,
+                retrieval_method="crawl4ai_browser",
+                elapsed_ms=5,
+                status_code=500,
+            ),
+        }
+    )
+    deps.resource_policy = replace(deps.resource_policy, crawl_concurrency=3)
+
+    response = anyio.run(
+        run_crawl,
+        CrawlRequest(url=seed, sitemap="skip", max_pages=4, max_depth=1),
+        deps,
+    )
+
+    records = {record.url: record for record in response.urls}
+    assert [result.final_url for result in response.results] == [seed, new_url]
+    assert "Rescued New Content" in response.results[1].markdown
+    assert records[old_url].states[-1] == "failed"
+    assert records[old_url].reason == "duplicate_final_url"
+    assert records[new_url].states[-1] == "fetched"
+    assert response.outcome == "partial"
+
+
+def test_concurrent_crawl_redirect_and_frontier_are_independent_of_response_latency():
+    import asyncio
+
+    seed = "https://example.com/docs/start"
+    url_a = "https://example.com/docs/a"
+    url_b = "https://example.com/docs/b"
+    url_c = "https://example.com/docs/c"
+    url_d = "https://example.com/docs/d"
+    outcomes = {
+        seed: _content(
+            seed,
+            body="# Start",
+            links={
+                "internal": [
+                    {"href": url_a},
+                    {"href": url_b},
+                    {"href": url_c},
+                    {"href": url_d},
+                ]
+            },
+        ),
+        url_a: _content(url_a, final_url=url_c, body="# C via A"),
+        url_b: _content(url_b, body="# B"),
+        url_c: _content(url_c, body="# C direct"),
+        url_d: _content(url_d, body="# D"),
+    }
+
+    def run_with_delays(delays: dict[str, float]):
+        class DelayedExtractor(SiteExtractor):
+            async def fetch(self, urls, capabilities, include_raw_html, options):
+                delay = delays.get(urls[0], 0.0)
+                if delay:
+                    await asyncio.sleep(delay)
+                return await super().fetch(urls, capabilities, include_raw_html, options)
+
+        deps, base = _site_deps(outcomes)
+        deps.extractor = DelayedExtractor(base.outcomes)
+        deps.resource_policy = replace(deps.resource_policy, crawl_concurrency=2)
+        response, _elapsed = run_in_virtual_time(
+            run_crawl,
+            CrawlRequest(url=seed, sitemap="skip", max_pages=4, max_depth=1),
+            deps,
+        )
+        return response
+
+    fast_a = run_with_delays({url_a: 1.0, url_b: 5.0})
+    slow_a = run_with_delays({url_a: 5.0, url_b: 1.0})
+
+    assert fast_a.outcome == slow_a.outcome
+    assert [r.final_url for r in fast_a.results] == [r.final_url for r in slow_a.results]
+    assert [
+        (u.url, tuple(u.states), u.reason) for u in fast_a.urls
+    ] == [
+        (u.url, tuple(u.states), u.reason) for u in slow_a.urls
+    ]

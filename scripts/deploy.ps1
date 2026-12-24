@@ -88,7 +88,7 @@ function Ensure-DotEnvValue {
     Set-Content -Path $Path -Value $lines
 }
 
-if (Test-Path ".env") {
+if (($EnvFiles -contains ".env") -and (Test-Path ".env")) {
     Ensure-DotEnvValue -Path ".env" -Key "SEARXNG_SECRET" -Value (New-SecretValue)
     Ensure-DotEnvValue -Path ".env" -Key "CRAWL4AI_API_KEY" -Value (New-SecretValue)
 }
@@ -117,6 +117,21 @@ function Read-DotEnv {
     return $values
 }
 
+function Read-DotEnvFiles {
+    param([string[]]$Paths)
+
+    $merged = @{}
+    foreach ($path in $Paths) {
+        if (-not $path) {
+            continue
+        }
+        foreach ($entry in (Read-DotEnv $path).GetEnumerator()) {
+            $merged[$entry.Key] = $entry.Value
+        }
+    }
+    return $merged
+}
+
 function Get-RequiredDotEnvValue {
     param(
         [hashtable]$Values,
@@ -143,9 +158,10 @@ function ConvertTo-LocalModelPath {
 }
 
 function Ensure-LlamaCppModels {
-    $llamacppValues = Read-DotEnv ".env.llamacpp"
-    $embeddingModel = Get-RequiredDotEnvValue -Values $llamacppValues -Key "LLAMACPP_EMBEDDING_MODEL" -Path ".env.llamacpp"
-    $rerankerModel = Get-RequiredDotEnvValue -Values $llamacppValues -Key "LLAMACPP_RERANKER_MODEL" -Path ".env.llamacpp"
+    $envDescription = $EnvFiles -join ", "
+    $llamacppValues = Read-DotEnvFiles -Paths $EnvFiles
+    $embeddingModel = Get-RequiredDotEnvValue -Values $llamacppValues -Key "LLAMACPP_EMBEDDING_MODEL" -Path $envDescription
+    $rerankerModel = Get-RequiredDotEnvValue -Values $llamacppValues -Key "LLAMACPP_RERANKER_MODEL" -Path $envDescription
 
     $modelItems = @(
         @{ Name = "LLAMACPP_EMBEDDING_MODEL"; Path = $embeddingModel },
@@ -199,9 +215,10 @@ function Join-OrchestratorUrl {
 }
 
 if ([string]::IsNullOrWhiteSpace($HealthUrl) -or [string]::IsNullOrWhiteSpace($SearchUrl)) {
-    $envValues = Read-DotEnv ".env"
-    $orchestratorHost = Get-RequiredDotEnvValue -Values $envValues -Key "ORCHESTRATOR_HOST" -Path ".env"
-    $orchestratorPort = Get-RequiredDotEnvValue -Values $envValues -Key "ORCHESTRATOR_PORT" -Path ".env"
+    $envDescription = $EnvFiles -join ", "
+    $envValues = Read-DotEnvFiles -Paths $EnvFiles
+    $orchestratorHost = Get-RequiredDotEnvValue -Values $envValues -Key "ORCHESTRATOR_HOST" -Path $envDescription
+    $orchestratorPort = Get-RequiredDotEnvValue -Values $envValues -Key "ORCHESTRATOR_PORT" -Path $envDescription
 
     if ([string]::IsNullOrWhiteSpace($HealthUrl)) {
         $HealthUrl = Join-OrchestratorUrl -HostName $orchestratorHost -Port $orchestratorPort -Path "/health"

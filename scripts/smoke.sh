@@ -86,16 +86,35 @@ read_env_value() {
       gsub(/^[[:space:]]+|[[:space:]]+$/, "", $0)
       gsub(/^["'\'']|["'\'']$/, "", $0)
       print
+      found = 1
       exit
     }
+    END { exit(found ? 0 : 1) }
   ' "$path"
 }
 
+read_env_value_from_files() {
+  local key="$1"
+  shift
+  local resolved=""
+  local path value
+  for path in "$@"; do
+    if [ ! -f "$path" ]; then
+      echo "Env file not found: $path" >&2
+      exit 1
+    fi
+    if value="$(read_env_value "$key" "$path")"; then
+      resolved="$value"
+    fi
+  done
+  printf '%s\n' "$resolved"
+}
+
 if [ -z "$health_url" ] || [ -z "$search_url" ]; then
-  orchestrator_host="$(read_env_value ORCHESTRATOR_HOST .env)"
-  orchestrator_port="$(read_env_value ORCHESTRATOR_PORT .env)"
+  orchestrator_host="$(read_env_value_from_files ORCHESTRATOR_HOST "${env_files[@]}")"
+  orchestrator_port="$(read_env_value_from_files ORCHESTRATOR_PORT "${env_files[@]}")"
   if [ -z "$orchestrator_host" ] || [ -z "$orchestrator_port" ]; then
-    echo "ORCHESTRATOR_HOST and ORCHESTRATOR_PORT must be set explicitly in .env." >&2
+    echo "ORCHESTRATOR_HOST and ORCHESTRATOR_PORT must be set explicitly in the active env files." >&2
     exit 1
   fi
   if [ -z "$health_url" ]; then

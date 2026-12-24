@@ -62,7 +62,7 @@ def test_stage_clients_reuse_one_async_client_per_instance(monkeypatch):
     monkeypatch.setattr(httpx, "AsyncClient", client_factory)
 
     async def exercise():
-        discovery = SearxngDiscovery("http://searxng:8080")
+        discovery = SearxngDiscovery("http://searxng:8080", config_cache_ttl_s=5.0)
         extractor = Crawl4aiExtractor(
             "http://crawl4ai:11235",
             2,

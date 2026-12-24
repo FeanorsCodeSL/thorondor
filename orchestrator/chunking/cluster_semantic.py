@@ -1,7 +1,6 @@
 import asyncio
 from collections.abc import Awaitable, Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from functools import lru_cache
 import gc
 import logging
 import time
@@ -166,7 +165,7 @@ class ClusterSemanticChunker:
     def _compute_dp_groupings(
         self,
         segments: list[str],
-        embeddings_box: list[list[list[float]]],
+        embeddings_box: list[np.ndarray],
         segment_lengths: list[int],
     ) -> tuple[list[tuple[int, int]], float, float]:
         embeddings = embeddings_box.pop()
@@ -281,13 +280,22 @@ class ClusterSemanticChunker:
         )
         return segment_lengths
 
-    async def _call_embedder(self, segments: list[str]) -> list[list[float]]:
-        embed = getattr(self._embedder, "embed", None)
-        if callable(embed):
-            return await embed(segments)
-        return await self._embedder(segments)
+    async def _call_embedder(self, segments: list[str]) -> np.ndarray:
+        embed_array = getattr(self._embedder, "embed_array", None)
+        if callable(embed_array):
+            raw = await embed_array(segments)
+        else:
+            embed = getattr(self._embedder, "embed", None)
+            raw = await (embed(segments) if callable(embed) else self._embedder(segments))
+        if isinstance(raw, np.ndarray):
+            return raw if raw.dtype == np.float32 else raw.astype(np.float32, copy=False)
+        if not raw:
+            return np.empty((0, 0), dtype=np.float32)
+        matrix = np.asarray(raw, dtype=np.float32)
+        del raw
+        return matrix
 
-    async def _embeddings(self, segments: list[str]) -> tuple[list[list[float]] | None, float]:
+    async def _embeddings(self, segments: list[str]) -> tuple[np.ndarray | None, float]:
         logger.info(
             "[ClusterSemantic] Step 3/5 - Generating embeddings for %d segments...",
             len(segments),
@@ -295,11 +303,11 @@ class ClusterSemanticChunker:
         embeddings, embed_time = await self._generate_embeddings_for_segments(segments)
         if embeddings is None:
             return None, embed_time
-        embed_dim = len(embeddings[0]) if embeddings[0] else 0
+        embed_dim = int(embeddings.shape[1]) if embeddings.ndim == 2 else 0
         rate = len(segments) / embed_time if embed_time > 0 else 0.0
         logger.info(
             "[ClusterSemantic] Step 3/5 - Embeddings complete: %d vectors x %d dims in %.2fs (%.1f segments/sec)",
-            len(embeddings),
+            int(embeddings.shape[0]),
             embed_dim,
             embed_time,
             rate,
@@ -309,7 +317,7 @@ class ClusterSemanticChunker:
     def _similarities(
         self,
         segments: list[str],
-        embeddings: list[list[float]],
+        embeddings: np.ndarray | list[list[float]],
     ) -> tuple[np.ndarray, float]:
         estimated_memory_mb = (len(segments) ** 2 * 4) / (1024**2)
         logger.info(
@@ -382,15 +390,16 @@ class ClusterSemanticChunker:
     async def _generate_embeddings_for_segments(
         self,
         segments: list[str],
-    ) -> tuple[list[list[float]] | None, float]:
+    ) -> tuple[np.ndarray | None, float]:
         start = time.perf_counter()
         try:
             embeddings = await self._call_embedder(segments)
             elapsed = time.perf_counter() - start
-            if not embeddings or len(embeddings) != len(segments):
+            row_count = int(embeddings.shape[0]) if embeddings.ndim >= 1 else 0
+            if embeddings.ndim != 2 or row_count != len(segments) or embeddings.shape[1] == 0:
                 logger.error(
                     "[ClusterSemantic] EMBEDDING MISMATCH: Got %d, expected %d. Falling back to non-semantic chunking.",
-                    len(embeddings) if embeddings else 0,
+                    row_count,
                     len(segments),
                 )
                 return None, elapsed
@@ -429,9 +438,12 @@ class ClusterSemanticChunker:
 
     def _compute_similarity_matrix(
         self,
-        embeddings: list[list[float]],
+        embeddings: np.ndarray | list[list[float]],
     ) -> np.ndarray:
-        emb_matrix = np.array(embeddings, dtype=np.float32)
+        if isinstance(embeddings, np.ndarray) and embeddings.dtype == np.float32:
+            emb_matrix = embeddings if embeddings.flags.writeable else embeddings.copy()
+        else:
+            emb_matrix = np.array(embeddings, dtype=np.float32)
         norms = np.linalg.norm(emb_matrix, axis=1, keepdims=True)
         norms = np.where(norms == 0, 1, norms)
         emb_matrix /= norms
@@ -464,22 +476,38 @@ class ClusterSemanticChunker:
         if n == 1:
             return [(0, 1)]
 
-        cumsum = [0]
-        for length in segment_lengths:
-            cumsum.append(cumsum[-1] + length)
+        cumsum = np.empty(n + 1, dtype=np.int64)
+        cumsum[0] = 0
+        np.cumsum(segment_lengths, dtype=np.int64, out=cumsum[1:])
 
-        def get_token_count(start: int, end: int) -> int:
-            return cumsum[end] - cumsum[start]
-
-        @lru_cache(maxsize=self._reward_cache_max_size)
-        def get_reward(start: int, end: int) -> float:
-            return self._calculate_chunk_reward(similarity_matrix, start, end)
-
-        dp = [-float("inf")] * (n + 1)
+        dp = np.full(n + 1, -np.inf, dtype=np.float64)
         parent = [-1] * (n + 1)
         dp[0] = 0.0
+        running_row_sums = np.zeros(n, dtype=np.float64)
+        j_min = 0
 
-        self._fill_dp_table(dp, parent, n, get_token_count, get_reward)
+        for i in range(1, n + 1):
+            limit = int(cumsum[i]) - self._max_chunk_size
+            while j_min < i and int(cumsum[j_min]) < limit:
+                j_min += 1
+            if j_min >= i:
+                continue
+            if i - 1 > j_min:
+                running_row_sums[j_min : i - 1] += 0.5 * (
+                    similarity_matrix[j_min : i - 1, i - 1].astype(np.float64, copy=False)
+                    + similarity_matrix[i - 1, j_min : i - 1].astype(np.float64, copy=False)
+                )
+            rewards = np.cumsum(running_row_sums[j_min:i][::-1], dtype=np.float64)[::-1]
+            totals = dp[j_min:i] + rewards
+            if i < n:
+                chunk_tokens = cumsum[i] - cumsum[j_min:i]
+                totals = np.where(chunk_tokens >= self._min_chunk_size, totals, -np.inf)
+            reversed_totals = totals[::-1]
+            best_rev_idx = int(np.argmax(reversed_totals))
+            best_total = float(reversed_totals[best_rev_idx])
+            if best_total > dp[i]:
+                dp[i] = best_total
+                parent[i] = i - 1 - best_rev_idx
 
         if dp[n] == -float("inf"):
             logger.warning(
@@ -500,54 +528,8 @@ class ClusterSemanticChunker:
             current = prev
         groupings.reverse()
 
-        logger.debug("DP found %d chunks with total reward %.4f", len(groupings), dp[n])
-        cache_info = get_reward.cache_info()
-        get_reward.cache_clear()
-        logger.debug(
-            "Cleared reward_cache LRU (%d entries, hits=%d, misses=%d)",
-            cache_info.currsize,
-            cache_info.hits,
-            cache_info.misses,
-        )
+        logger.debug("DP found %d chunks with total reward %.4f", len(groupings), float(dp[n]))
         return groupings
-
-    def _fill_dp_table(
-        self,
-        dp: list[float],
-        parent: list[int],
-        n: int,
-        get_token_count: Callable[[int, int], int],
-        get_reward: Callable[[int, int], float],
-    ) -> None:
-        for i in range(1, n + 1):
-            for j in range(i - 1, -1, -1):
-                should_break = self._evaluate_chunk_candidate(
-                    dp, parent, i, j, n, get_token_count, get_reward
-                )
-                if should_break:
-                    break
-
-    def _evaluate_chunk_candidate(
-        self,
-        dp: list[float],
-        parent: list[int],
-        i: int,
-        j: int,
-        n: int,
-        get_token_count: Callable[[int, int], int],
-        get_reward: Callable[[int, int], float],
-    ) -> bool:
-        chunk_tokens = get_token_count(j, i)
-        if chunk_tokens > self._max_chunk_size:
-            return True
-        if chunk_tokens < self._min_chunk_size and i < n and dp[j] != -float("inf"):
-            return False
-        chunk_reward = get_reward(j, i)
-        total_reward = dp[j] + chunk_reward
-        if total_reward > dp[i]:
-            dp[i] = total_reward
-            parent[i] = j
-        return False
 
     def _greedy_fallback_chunking(
         self,
@@ -662,11 +644,14 @@ class ClusterSemanticChunker:
     def _compute_greedy_semantic_groupings(
         self,
         n: int,
-        embeddings_box: list[list[list[float]]],
+        embeddings_box: list[np.ndarray],
         segment_lengths: list[int],
     ) -> list[tuple[int, int]]:
         embeddings = embeddings_box.pop()
-        emb_matrix = np.array(embeddings, dtype=np.float32)
+        if isinstance(embeddings, np.ndarray) and embeddings.dtype == np.float32:
+            emb_matrix = embeddings if embeddings.flags.writeable else embeddings.copy()
+        else:
+            emb_matrix = np.array(embeddings, dtype=np.float32)
         del embeddings
         norms = np.linalg.norm(emb_matrix, axis=1, keepdims=True)
         norms = np.where(norms == 0, 1, norms)

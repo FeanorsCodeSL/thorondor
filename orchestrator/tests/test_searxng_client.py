@@ -19,7 +19,9 @@ SOURCES = ("engine-a", "engine-b", "engine-c")
 def search(answer, query="q", sources=SOURCES, freshness=None):
     transport = httpx.MockTransport(answer if callable(answer) else lambda _request: answer)
     discovery = SearxngDiscovery(
-        "http://searxng:8080", client=httpx.AsyncClient(transport=transport)
+        "http://searxng:8080",
+        config_cache_ttl_s=5.0,
+        client=httpx.AsyncClient(transport=transport),
     )
     return anyio.run(discovery.search, query, sources, freshness)
 
@@ -312,6 +314,7 @@ def test_every_request_carries_the_key_the_client_address_and_the_request_id():
 
     discovery = SearxngDiscovery(
         "http://searxng:8080",
+        config_cache_ttl_s=5.0,
         client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
         api_key="secret",
     )

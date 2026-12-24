@@ -108,7 +108,7 @@ def test_host_politeness_evicts_idle_host_state():
     assert "first.example" not in policy._next_allowed
 
 
-def test_dispatch_time_politeness_under_slot_contention_honors_concurrent_429_cooldown():
+def test_politeness_wait_holds_no_crawl4ai_global_slot_and_honors_429_cooldown():
     import asyncio
 
     from orchestrator.outcome_codes import FetchOutcomeCode
@@ -116,13 +116,16 @@ def test_dispatch_time_politeness_under_slot_contention_honors_concurrent_429_co
     from orchestrator.tests.virtual_time import run_in_virtual_time
     from orchestrator.types import FetchIdentity, FetchOptions
 
-    first, second = "https://example.com/1", "https://example.com/2"
+    first = "https://example.com/1"
+    second = "https://example.com/2"
+    other = "https://other.example/page"
     crawl4ai = StubbedCrawl4ai(
         {
             first: page_answer(first, "", html="", status=429, success=False),
             second: page_answer(second, "ok"),
+            other: page_answer(other, "other"),
         },
-        seconds={first: 2.0, second: 0.5},
+        seconds={first: 1.0, second: 0.5, other: 0.5},
     )
     extractor = stubbed_extractor(
         crawl4ai,
@@ -136,41 +139,39 @@ def test_dispatch_time_politeness_under_slot_contention_honors_concurrent_429_co
         max_cooldown_s=60,
     )
 
-    async def fetch_with_politeness(url: str):
-        options = FetchOptions(
-            identity=FetchIdentity.SITE_CRAWLER,
-            before_dispatch=lambda _target: politeness.wait(
-                "example.com",
-                robots_delay_s=None,
-            ),
-            after_dispatch=lambda outcome: politeness.record(
-                "example.com",
-                status_code=outcome.status_code,
-                retry_after_s=None,
-            ),
-        )
+    async def fetch_site_url(url: str):
+        await politeness.wait("example.com", robots_delay_s=10.0)
         [outcome] = await extractor.fetch(
             [url],
             frozenset({"markdown"}),
             False,
-            options,
+            FetchOptions(identity=FetchIdentity.SITE_CRAWLER),
         )
+        politeness.record("example.com", status_code=outcome.status_code, retry_after_s=None)
         return outcome
 
     async def exercise():
-        return await asyncio.gather(
-            fetch_with_politeness(first),
-            fetch_with_politeness(second),
+        first_outcome = await fetch_site_url(first)
+        second_task = asyncio.create_task(fetch_site_url(second))
+        await asyncio.sleep(1.0)
+        [other_outcome] = await extractor.fetch(
+            [other],
+            frozenset({"markdown"}),
+            False,
+            FetchOptions(identity=FetchIdentity.REQUESTED_PAGE),
         )
+        second_outcome = await second_task
+        return first_outcome, other_outcome, second_outcome
 
     outcomes, _elapsed = run_in_virtual_time(exercise)
 
     assert [outcome.code for outcome in outcomes] == [
         FetchOutcomeCode.RATE_LIMITED,
         FetchOutcomeCode.CONTENT,
+        FetchOutcomeCode.CONTENT,
     ]
-    assert crawl4ai.sent_at[first] == 0.0
-    assert crawl4ai.sent_at[second] >= 4.0
+    assert crawl4ai.sent_at[other] < crawl4ai.sent_at[second]
+    assert crawl4ai.sent_at[second] >= 10.0
 
 
 def test_concurrent_same_host_waiters_respect_403_cooldown_added_before_dispatch():

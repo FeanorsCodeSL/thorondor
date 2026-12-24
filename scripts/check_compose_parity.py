@@ -20,9 +20,22 @@ EXPECTED_ORCHESTRATOR_BUILD = {
 EXPECTED_ORCHESTRATOR_IMAGE = "${THORONDOR_ORCHESTRATOR_IMAGE}"
 CRAWL4AI_DIGEST_PATTERN = re.compile(r"^unclecode/crawl4ai@sha256:[0-9a-f]{64}$")
 EXPECTED_CRAWL4AI_PACKAGED_IMAGE = "${THORONDOR_CRAWL4AI_IMAGE}"
-EXPECTED_SEARXNG_CHECKOUT_VOLUMES = ["./searxng:/etc/searxng"]
-EXPECTED_SEARXNG_PACKAGED_VOLUMES = ["${THORONDOR_SEARXNG_CONFIG_DIR}:/etc/searxng:ro"]
-STANDARD_VOLUME_KEYS = {"source", "target", "read_only", "type", "bind", "volume"}
+EXPECTED_SEARXNG_CHECKOUT_VOLUMES = [
+    {
+        "type": "bind",
+        "source": "./searxng",
+        "target": "/etc/searxng",
+        "read_only": False,
+    }
+]
+EXPECTED_SEARXNG_PACKAGED_VOLUMES = [
+    {
+        "type": "volume",
+        "source": "${THORONDOR_SEARXNG_CONFIG_DIR}",
+        "target": "/etc/searxng",
+        "read_only": True,
+    }
+]
 
 
 def _load_via_docker_compose(path: Path) -> dict[str, Any]:
@@ -91,17 +104,37 @@ def _normalize_environment_field(value: Any) -> Any:
     return copy.deepcopy(value)
 
 
+def _short_volume_type(source: str) -> str:
+    if source.startswith((".", "/", "~", "\\")) or "/" in source or "\\" in source:
+        return "bind"
+    return "volume"
+
+
 def _normalize_volume_entry(entry: Any) -> Any:
     if isinstance(entry, str):
+        parts = entry.split(":")
+        if len(parts) in (2, 3):
+            source, target = parts[0], parts[1]
+            mode = parts[2] if len(parts) == 3 else ""
+            result: dict[str, Any] = {
+                "type": _short_volume_type(source),
+                "source": source,
+                "target": target,
+                "read_only": mode == "ro",
+            }
+            if mode and mode not in {"ro", "rw"}:
+                result["mode"] = mode
+            return result
         return entry
-    if (
-        isinstance(entry, dict)
-        and isinstance(entry.get("source"), str)
-        and isinstance(entry.get("target"), str)
-        and set(entry) <= STANDARD_VOLUME_KEYS
-    ):
-        suffix = ":ro" if entry.get("read_only") is True else ""
-        return f"{entry['source']}:{entry['target']}{suffix}"
+    if isinstance(entry, dict):
+        normalized = copy.deepcopy(entry)
+        if "read_only" not in normalized:
+            normalized["read_only"] = False
+        if normalized.get("volume") == {}:
+            normalized.pop("volume", None)
+        if normalized.get("bind") == {"create_host_path": True}:
+            normalized.pop("bind", None)
+        return normalized
     return copy.deepcopy(entry)
 
 

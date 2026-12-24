@@ -6,6 +6,7 @@ import time
 from urllib.parse import urlparse, urlunparse
 
 import httpx
+import numpy as np
 
 from ..observability import redact_url, request_id_headers
 
@@ -101,8 +102,14 @@ class EmbeddingClient:
             await self._client.aclose()
 
     async def embed(self, texts: list[str]) -> list[list[float]]:
-        if not texts:
+        matrix = await self.embed_array(texts)
+        if matrix.size == 0:
             return []
+        return matrix.tolist()
+
+    async def embed_array(self, texts: list[str]) -> np.ndarray:
+        if not texts:
+            return np.empty((0, 0), dtype=np.float32)
 
         batches = [
             texts[start : start + self._batch_size]
@@ -121,18 +128,19 @@ class EmbeddingClient:
         try:
             all_embeddings = await self._embed_batches(batches, headers)
             elapsed = time.perf_counter() - start_time
-            if len(all_embeddings) != len(texts):
+            row_count = int(all_embeddings.shape[0]) if all_embeddings.ndim >= 1 else 0
+            if row_count != len(texts):
                 logger.warning(
                     "[Embedding] Count mismatch after %.2fs: got %d, expected %d",
                     elapsed,
-                    len(all_embeddings),
+                    row_count,
                     len(texts),
                 )
-            embed_dim = len(all_embeddings[0]) if all_embeddings and all_embeddings[0] else 0
+            embed_dim = int(all_embeddings.shape[1]) if all_embeddings.ndim == 2 else 0
             throughput = len(texts) / elapsed if elapsed > 0 else 0.0
             logger.info(
                 "[Embedding] Success: %d embeddings (%d dims) in %.2fs (%.1f texts/sec)",
-                len(all_embeddings),
+                row_count,
                 embed_dim,
                 elapsed,
                 throughput,
@@ -151,8 +159,8 @@ class EmbeddingClient:
         self,
         batches: list[list[str]],
         headers: dict[str, str] | None,
-    ) -> list[list[float]]:
-        requests: list[asyncio.Task[list[list[float]]]] = []
+    ) -> np.ndarray:
+        requests: list[asyncio.Task[np.ndarray]] = []
         try:
             async with asyncio.timeout(self._timeout_s), asyncio.TaskGroup() as text_requests:
                 for batch_num, batch in enumerate(batches, start=1):
@@ -172,7 +180,12 @@ class EmbeddingClient:
             ) from exc
         except builtins.ExceptionGroup as failures:
             raise failures.exceptions[0] from failures
-        return [embedding for request in requests for embedding in request.result()]
+        batch_arrays = [request.result() for request in requests if request.result().size > 0]
+        if not batch_arrays:
+            return np.empty((0, 0), dtype=np.float32)
+        if len(batch_arrays) == 1:
+            return batch_arrays[0]
+        return np.vstack(batch_arrays)
 
     async def _post(
         self,
@@ -207,7 +220,7 @@ class EmbeddingClient:
         batch_num: int,
         total_batches: int,
         headers: dict[str, str] | None,
-    ) -> list[list[float]]:
+    ) -> np.ndarray:
         batch_start_time = time.perf_counter()
         response = await self._post_with_second_try(texts, batch_num, headers)
         batch_elapsed = time.perf_counter() - batch_start_time
@@ -224,10 +237,17 @@ class EmbeddingClient:
             raise RuntimeError(f"embedding upstream status {response.status_code}")
 
         data = response.json()
-        embeddings = [
+        raw_vectors = [
             item["embedding"]
             for item in sorted(data["data"], key=lambda entry: entry["index"])
         ]
+        del data
+        embeddings = (
+            np.asarray(raw_vectors, dtype=np.float32)
+            if raw_vectors
+            else np.empty((0, 0), dtype=np.float32)
+        )
+        del raw_vectors
         logger.debug(
             "[Embedding] Batch %d/%d: %d texts in %.2fs",
             batch_num,

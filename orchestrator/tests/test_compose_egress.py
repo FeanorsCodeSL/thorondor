@@ -308,3 +308,36 @@ def test_compose_parity_enforces_allowlist_rules():
     assert any("must not declare build" in item for item in errors)
     assert any("digest-pinned" in item for item in errors)
     assert any("services.extra" in item for item in errors)
+
+
+def test_compose_parity_rejects_replacing_named_volume_with_host_bind():
+    checkout = load_compose_file(ROOT / "docker-compose.yml")
+    packaged = load_compose_file(ROOT / "thorondor_cli" / "assets" / "docker-compose.yml")
+    packaged["services"]["orchestrator"]["volumes"] = [
+        {
+            "type": "bind",
+            "source": "thorondor-state",
+            "target": "/var/lib/thorondor",
+        }
+    ]
+
+    errors = validate_parity(checkout, packaged)
+
+    assert any("services.orchestrator.volumes" in item for item in errors)
+
+
+def test_compose_parity_rejects_volume_option_drift():
+    checkout = load_compose_file(ROOT / "docker-compose.yml")
+    packaged = load_compose_file(ROOT / "thorondor_cli" / "assets" / "docker-compose.yml")
+    packaged["services"]["orchestrator"]["volumes"] = [
+        {
+            "type": "volume",
+            "source": "thorondor-state",
+            "target": "/var/lib/thorondor",
+            "volume": {"nocopy": True},
+        }
+    ]
+
+    errors = validate_parity(checkout, packaged)
+
+    assert any("services.orchestrator.volumes" in item for item in errors)

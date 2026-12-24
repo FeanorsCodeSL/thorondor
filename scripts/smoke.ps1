@@ -76,6 +76,21 @@ function Read-DotEnv {
     return $values
 }
 
+function Read-DotEnvFiles {
+    param([string[]]$Paths)
+
+    $merged = @{}
+    foreach ($path in $Paths) {
+        if (-not $path) {
+            continue
+        }
+        foreach ($entry in (Read-DotEnv $path).GetEnumerator()) {
+            $merged[$entry.Key] = $entry.Value
+        }
+    }
+    return $merged
+}
+
 function Get-RequiredDotEnvValue {
     param(
         [hashtable]$Values,
@@ -101,9 +116,10 @@ function Join-OrchestratorUrl {
 }
 
 if ([string]::IsNullOrWhiteSpace($HealthUrl) -or [string]::IsNullOrWhiteSpace($SearchUrl)) {
-    $envValues = Read-DotEnv ".env"
-    $orchestratorHost = Get-RequiredDotEnvValue -Values $envValues -Key "ORCHESTRATOR_HOST" -Path ".env"
-    $orchestratorPort = Get-RequiredDotEnvValue -Values $envValues -Key "ORCHESTRATOR_PORT" -Path ".env"
+    $envDescription = $EnvFiles -join ", "
+    $envValues = Read-DotEnvFiles -Paths $EnvFiles
+    $orchestratorHost = Get-RequiredDotEnvValue -Values $envValues -Key "ORCHESTRATOR_HOST" -Path $envDescription
+    $orchestratorPort = Get-RequiredDotEnvValue -Values $envValues -Key "ORCHESTRATOR_PORT" -Path $envDescription
 
     if ([string]::IsNullOrWhiteSpace($HealthUrl)) {
         $HealthUrl = Join-OrchestratorUrl -HostName $orchestratorHost -Port $orchestratorPort -Path "/health"

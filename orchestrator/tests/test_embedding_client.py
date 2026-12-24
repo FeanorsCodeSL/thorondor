@@ -508,3 +508,27 @@ def test_embedding_client_rejects_invalid_constructor_values(kwargs, match):
     }
     with pytest.raises(ValueError, match=match):
         EmbeddingClient(**values)
+
+
+def test_embed_array_returns_compact_float32_matrix_preserving_order():
+    import numpy as np
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        texts = json.loads(request.content)["input"]
+        return _embedding_response(texts)
+
+    async def exercise():
+        embedder, http_client = _client(handler, batch_size=2, concurrency=2)
+        try:
+            return await embedder.embed_array(["alpha", "beta", "gamma", "delta", "epsilon"])
+        finally:
+            await embedder.aclose()
+            await http_client.aclose()
+
+    matrix = anyio.run(exercise)
+
+    assert isinstance(matrix, np.ndarray)
+    assert matrix.dtype == np.float32
+    assert matrix.shape == (5, 16)
+    expected = np.asarray(_fake_embed(["alpha", "beta", "gamma", "delta", "epsilon"]), dtype=np.float32)
+    assert np.allclose(matrix, expected)
