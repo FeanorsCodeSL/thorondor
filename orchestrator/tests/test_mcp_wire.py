@@ -17,7 +17,7 @@ from mcp_types import HEADER_MISMATCH
 from thorondor_contracts import THORONDOR_VERSION
 
 ROOT = Path(__file__).parents[2]
-SERVER_SCRIPT = ROOT / "scripts" / "mcp-conformance-server.py"
+SERVER_SCRIPT = ROOT / "scripts" / "mcp_conformance_server.py"
 SERVER_INFO_KEY = "io.modelcontextprotocol/serverInfo"
 PROTOCOL_VERSION_KEY = "io.modelcontextprotocol/protocolVersion"
 CLIENT_INFO_KEY = "io.modelcontextprotocol/clientInfo"
@@ -215,6 +215,37 @@ def test_modern_http_contract_has_identity_routing_and_sessionless_results(serve
                 "version": THORONDOR_VERSION,
             }
             assert "mcp-session-id" not in call.headers
+
+    anyio.run(exercise)
+
+
+def test_modern_http_emits_literal_utf8_without_ascii_escaping(server_url):
+    async def exercise():
+        async with httpx2.AsyncClient(base_url=server_url) as client:
+            call = await _post(
+                client,
+                "tools/call",
+                14,
+                {
+                    "name": "web_search",
+                    "arguments": {"query": "東京 café"},
+                    "_meta": _meta(),
+                },
+            )
+            assert call.status_code == 200
+            assert b"\\\\u6771" not in call.content
+            assert b"\\\\u4eac" not in call.content
+            assert b"\\\\u00e9" not in call.content
+            call_result = _json(call)["result"]
+            assert "東京 café" in call_result["content"][0]["text"]
+            assert "\\u6771" not in call_result["content"][0]["text"]
+            assert "\\u4eac" not in call_result["content"][0]["text"]
+            assert "\\u00e9" not in call_result["content"][0]["text"]
+            assert call_result["structuredContent"]["query"] == "東京 café"
+            assert (
+                json.loads(call_result["content"][0]["text"])
+                == call_result["structuredContent"]
+            )
 
     anyio.run(exercise)
 

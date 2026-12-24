@@ -29,7 +29,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-python@v7.0.0
+      - uses: actions/setup-python@v7.1.0
         with:
           python-version: "3.13"
           cache: pip
@@ -37,21 +37,17 @@ jobs:
             pyproject.toml
             orchestrator/requirements*.txt
             orchestrator/requirements*.lock
-            semantic-chunking-service/requirements*.txt
-            semantic-chunking-service/requirements*.lock
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev]"
-          python -m pip install \
-            -r orchestrator/requirements-dev.lock \
-            -r semantic-chunking-service/requirements-dev.lock
+          python -m pip install -r orchestrator/requirements-dev.lock
       - name: Check release guard
         run: bash scripts/check-release-guard.sh
       - name: Compile Python sources
-        run: python -m compileall orchestrator semantic-chunking-service ssrf-proxy thorondor_cli -q
+        run: python -m compileall orchestrator thorondor_cli -q
       - name: Run offline tests
-        run: python -m pytest semantic-chunking-service/tests orchestrator/tests thorondor_cli/tests -v
+        run: python -m pytest orchestrator/tests thorondor_cli/tests -v
       - name: Validate production Compose config
         run: |
           docker compose \
@@ -70,17 +66,11 @@ jobs:
           - name: thorondor-orchestrator
             context: .
             dockerfile: orchestrator/Dockerfile
-          - name: thorondor-chunker
-            context: semantic-chunking-service
-            dockerfile: semantic-chunking-service/Dockerfile
-          - name: thorondor-egress-proxy
-            context: ssrf-proxy
-            dockerfile: ssrf-proxy/Dockerfile
     steps:
       - uses: actions/checkout@v7.0.1
-      - uses: docker/setup-qemu-action@v4.2.0
-      - uses: docker/setup-buildx-action@v4.2.0
-      - uses: docker/login-action@v4.6.0
+      - uses: docker/setup-qemu-action@v4.4.0
+      - uses: docker/setup-buildx-action@v4.4.1
+      - uses: docker/login-action@v4.8.0
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -93,7 +83,7 @@ jobs:
             type=semver,pattern={{version}}
             type=raw,value=${{ inputs.image_tag }},enable=${{ github.event_name == 'workflow_dispatch' }}
             type=sha,prefix=git-
-      - uses: docker/build-push-action@v7.3.0
+      - uses: docker/build-push-action@v7.4.0
         id: build
         with:
           context: ${{ matrix.image.context }}
@@ -118,7 +108,7 @@ jobs:
             echo "tags:"
             echo "${IMAGE_TAGS}"
           } > "image-digests/${{ matrix.image.name }}.txt"
-      - uses: actions/upload-artifact@v7.0.1
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: image-digest-${{ matrix.image.name }}
           path: image-digests/${{ matrix.image.name }}.txt
@@ -128,7 +118,7 @@ jobs:
     needs: images
     if: ${{ (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) || (github.event_name == 'workflow_dispatch' && inputs.create_release) }}
     steps:
-      - uses: actions/download-artifact@v8.0.1
+      - uses: actions/download-artifact@v8.0.2
         with:
           pattern: image-digest-*
           path: image-digests

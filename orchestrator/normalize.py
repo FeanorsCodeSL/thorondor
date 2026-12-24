@@ -1,7 +1,14 @@
-"""URL normalization helpers."""
+"""URL and text normalization helpers."""
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 from .url_safety import parse_ip_literal
+
+
+def truncate_utf8(value: str, max_bytes: int) -> str:
+    encoded = value.encode("utf-8")
+    if len(encoded) <= max_bytes:
+        return value
+    return encoded[:max_bytes].decode("utf-8", errors="ignore")
 
 
 def canonical_host(host: str | None) -> str:
@@ -37,3 +44,11 @@ def normalize_url(url: str) -> str:
     )
     path = parsed.path.rstrip("/") or ""
     return urlunparse((scheme, netloc, path, "", query, ""))
+
+
+def is_readable_address(url: str) -> bool:
+    try:
+        normalize_url(url)
+    except ValueError:
+        return False
+    return True

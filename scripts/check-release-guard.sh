@@ -3,7 +3,14 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
-PYTHON_BIN="${PYTHON:-python3}"
+
+if [ -n "${PYTHON:-}" ]; then
+  PYTHON_BIN="$PYTHON"
+elif command -v python3 >/dev/null 2>&1 && python3 -c 'import sys' >/dev/null 2>&1; then
+  PYTHON_BIN="python3"
+else
+  PYTHON_BIN="python"
+fi
 
 runtime_files=(
   docker-compose.yml
@@ -39,25 +46,20 @@ if ! grep -Eq 'image:[[:space:]]+unclecode/crawl4ai@sha256:' docker-compose.yml;
   exit 1
 fi
 
+if ! grep -Eq '^THORONDOR_SEARXNG_IMAGE=.+@sha256:' .env.example; then
+  echo ".env.example: THORONDOR_SEARXNG_IMAGE must be pinned by digest." >&2
+  exit 1
+fi
+
 if grep -nE '^[[:space:]]+build:[[:space:]]*$' docker-compose.production.yml; then
   echo "docker-compose.production.yml must consume published images only." >&2
   exit 1
 fi
 
-first_party_images=(
-  'THORONDOR_ORCHESTRATOR_IMAGE=ghcr.io/feanorscodesl/thorondor-orchestrator'
-  'THORONDOR_CHUNKER_IMAGE=ghcr.io/feanorscodesl/thorondor-chunker'
-  'THORONDOR_EGRESS_PROXY_IMAGE=ghcr.io/feanorscodesl/thorondor-egress-proxy'
-)
-
-for image_entry in "${first_party_images[@]}"; do
-  image_var="${image_entry%%=*}"
-  image_ref="${image_entry#*=}"
-  if ! grep -Eq "^${image_var}=${image_ref}(:|@sha256:)" .env.production.example; then
-    echo ".env.production.example: ${image_var} must point at ${image_ref} by tag or digest." >&2
-    exit 1
-  fi
-done
+if ! grep -Eq '^THORONDOR_ORCHESTRATOR_IMAGE=ghcr\.io/feanorscodesl/thorondor-orchestrator(:|@sha256:)' .env.production.example; then
+  echo ".env.production.example: THORONDOR_ORCHESTRATOR_IMAGE must point at ghcr.io/feanorscodesl/thorondor-orchestrator by tag or digest." >&2
+  exit 1
+fi
 
 for image_var in THORONDOR_SEARXNG_IMAGE THORONDOR_CRAWL4AI_IMAGE; do
   if ! grep -Eq "^${image_var}=.+@sha256:" .env.production.example; then
@@ -66,14 +68,60 @@ for image_var in THORONDOR_SEARXNG_IMAGE THORONDOR_CRAWL4AI_IMAGE; do
   fi
 done
 
-for dockerfile in orchestrator/Dockerfile semantic-chunking-service/Dockerfile ssrf-proxy/Dockerfile; do
-  if ! grep -Eq '^USER[[:space:]]+' "$dockerfile"; then
-    echo "$dockerfile: first-party images must run as a non-root user." >&2
-    exit 1
-  fi
-done
+if ! grep -Eq '^USER[[:space:]]+' orchestrator/Dockerfile; then
+  echo "orchestrator/Dockerfile: first-party image must run as a non-root user." >&2
+  exit 1
+fi
+
+"$PYTHON_BIN" - <<'PY'
+import shlex
+import sys
+from pathlib import Path
+
+root = Path(".")
+dockerfile_text = (root / "orchestrator/Dockerfile").read_text(encoding="utf-8")
+dockerignore_lines = {
+    line.strip()
+    for line in (root / ".dockerignore").read_text(encoding="utf-8").splitlines()
+    if line.strip() and not line.strip().startswith("#")
+}
+errors = []
+for required_ignore in ("orchestrator/fakes.py", "orchestrator/tests"):
+    if required_ignore not in dockerignore_lines:
+        errors.append(f".dockerignore must exclude {required_ignore}")
+
+for instruction in dockerfile_text.replace("\\\n", " ").splitlines():
+    stripped = instruction.strip()
+    if not stripped.startswith("COPY "):
+        continue
+    positional = [part for part in shlex.split(stripped)[1:] if not part.startswith("--")]
+    for pattern in positional[:-1]:
+        matches = sorted(root.glob(pattern))
+        for source in matches:
+            candidates = [source] if source.is_file() else [
+                child for child in source.rglob("*") if child.is_file()
+            ]
+            for item in candidates:
+                rel = item.relative_to(root).as_posix()
+                if (
+                    rel == "orchestrator/fakes.py"
+                    or rel.startswith("orchestrator/tests/")
+                    or rel == "orchestrator/mcp_conformance_profile.py"
+                    or rel.startswith("scripts/")
+                ):
+                    errors.append(f"orchestrator/Dockerfile COPY includes excluded path: {rel}")
+
+if errors:
+    for error in errors:
+        print(error, file=sys.stderr)
+    raise SystemExit(1)
+PY
+
+"$PYTHON_BIN" scripts/check_compose_parity.py
 
 "$PYTHON_BIN" scripts/check_requirement_locks.py
+
+"$PYTHON_BIN" scripts/docs/check_knowledge_base.py
 
 if ! grep -q '\$health.status -eq "ok"' scripts/deploy.ps1; then
   echo "scripts/deploy.ps1: deploy health polling must require local status ok." >&2
@@ -85,7 +133,7 @@ if ! grep -q 'd.get("status") == "ok"' scripts/deploy.sh; then
   exit 1
 fi
 
-if grep -Eq '/(livez|healthz)' scripts/deploy.ps1 scripts/deploy.sh scripts/smoke.ps1 scripts/smoke.sh; then
+if grep -Eq '/(livez|healthz)' scripts/deploy.ps1 scripts/deploy.sh scripts/deploy-llamacpp.ps1 scripts/deploy-llamacpp.sh scripts/smoke.ps1 scripts/smoke.sh; then
   echo "Deploy and smoke scripts must use only the Thorondor /health endpoint." >&2
   exit 1
 fi
@@ -108,7 +156,6 @@ fi
 asset_pairs=(
   'docker-compose.llamacpp.yml thorondor_cli/assets/docker-compose.llamacpp.yml'
   'searxng/settings.yml thorondor_cli/assets/searxng/settings.yml'
-  'searxng/limiter.toml thorondor_cli/assets/searxng/limiter.toml'
 )
 
 for pair in "${asset_pairs[@]}"; do
@@ -127,6 +174,18 @@ fi
 docker compose \
   --env-file thorondor_cli/templates/env.example \
   -f thorondor_cli/assets/docker-compose.yml \
+  config --format json \
+  | "$PYTHON_BIN" scripts/check_compose_egress.py \
+      --crawl-service crawl4ai \
+      --control-peer-service orchestrator \
+      --provider-service searxng
+
+docker compose \
+  --env-file .env.example \
+  --env-file .env.llamacpp.example \
+  -f docker-compose.yml \
+  -f docker-compose.llamacpp.yml \
+  --profile llamacpp-models \
   config --format json \
   | "$PYTHON_BIN" scripts/check_compose_egress.py \
       --crawl-service crawl4ai \
@@ -161,12 +220,17 @@ fi
 sh -n scripts/install.sh
 
 overlay_dir="$(mktemp -d)"
-overlay="$overlay_dir/docker-compose.host-endpoints.yml"
 cleanup_overlay() {
   rm -rf "$overlay_dir"
 }
 trap cleanup_overlay EXIT
-"$PYTHON_BIN" - "$overlay_dir" <<'PY'
+if command -v cygpath >/dev/null 2>&1; then
+  overlay_dir_native="$(cygpath -w "$overlay_dir")"
+else
+  overlay_dir_native="$overlay_dir"
+fi
+overlay="$overlay_dir_native/docker-compose.host-endpoints.yml"
+"$PYTHON_BIN" - "$overlay_dir_native" <<'PY'
 import sys
 from thorondor_cli.state import write_host_endpoints_overlay
 

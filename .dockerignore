@@ -1,0 +1,15 @@
+*
+!orchestrator/*.py
+!orchestrator/**/*.py
+!orchestrator/requirements.lock
+!thorondor_contracts.py
+!thorondor_mcp.py
+!thorondor_cli/__init__.py
+!thorondor_cli/mcp_proxy.py
+orchestrator/fakes.py
+orchestrator/tests
+orchestrator/tests/**
+scripts
+scripts/**
+**/__pycache__
+**/*.py[cod]

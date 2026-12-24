@@ -332,3 +332,80 @@ def test_frontier_reconciles_redirect_scope_and_final_url_collisions():
     assert rejected is None
     assert outside.states[-1] == "failed"
     assert outside.reason == "outside_origin"
+
+
+def test_frontier_in_flight_redirect_dedup_does_not_clobber_active_worker():
+    frontier = CrawlFrontier(_policy())
+    target = frontier.discover(
+        "/guide/target",
+        source="sitemap",
+        depth=2,
+        safe=True,
+        robots_allowed=True,
+    )
+    alias = frontier.discover(
+        "/guide/alias",
+        source="link",
+        depth=1,
+        safe=True,
+        robots_allowed=True,
+    )
+
+    popped_target = frontier.pop()
+    popped_alias = frontier.pop()
+    assert popped_target is target
+    assert popped_alias is alias
+    assert frontier.is_in_flight(target) is True
+    assert frontier.is_in_flight(alias) is True
+
+    merged = frontier.reconcile_final(
+        alias,
+        "https://docs.example.com/guide/target",
+        safe=True,
+        robots_allowed=True,
+    )
+
+    assert merged is None
+    assert alias.states[-1] == "failed"
+    assert alias.reason == "duplicate_final_url"
+    assert frontier.is_in_flight(alias) is False
+    assert frontier.is_in_flight(target) is True
+    assert target.states[-1] == "queued"
+    assert target.sources == ["sitemap", "link"]
+    assert target.depth == 1
+
+    final_target = frontier.reconcile_final(
+        target,
+        "https://docs.example.com/guide/target",
+        safe=True,
+        robots_allowed=True,
+    )
+    assert final_target is target
+    frontier.mark_fetched(final_target)
+    assert target.states[-1] == "fetched"
+    assert frontier.is_in_flight(target) is False
+
+
+def test_frontier_cancel_queued_sets_explicit_reason_and_skips_in_flight():
+    frontier = CrawlFrontier(_policy())
+    active = frontier.discover(
+        "/guide/active", source="link", depth=1, safe=True, robots_allowed=True
+    )
+    first_waiting = frontier.discover(
+        "/guide/waiting-1", source="link", depth=1, safe=True, robots_allowed=True
+    )
+    second_waiting = frontier.discover(
+        "/guide/waiting-2", source="link", depth=1, safe=True, robots_allowed=True
+    )
+
+    assert frontier.pop() is active
+    cancelled = frontier.cancel_queued(reason="page_limit_reached")
+
+    assert cancelled == 2
+    assert active.states[-1] == "queued"
+    assert frontier.is_in_flight(active) is True
+    assert first_waiting.states[-1] == "cancelled"
+    assert first_waiting.reason == "page_limit_reached"
+    assert second_waiting.states[-1] == "cancelled"
+    assert second_waiting.reason == "page_limit_reached"
+    assert frontier.pop() is None

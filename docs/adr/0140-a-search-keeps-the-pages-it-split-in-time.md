@@ -1,0 +1,5 @@
+# A search keeps the pages it split in time
+
+The orchestrator chunks the pages of a search concurrently inside the process. When one page was slow or broken, failing the whole stage would lose the passages of the other pages. `InProcessSemanticChunker.chunk` therefore owns the only deadline of the stage, `CHUNK_TIMEOUT_S`, and keeps every page that was split before it. A second deadline around the chunker was rejected, because it ends the chunker before it can return those pages. A page whose task times out, fails or returns malformed output costs only itself and is counted in `stats.pages_unchunked`; the call fails only when no page has chunks. A text over 200,000 characters is cut at a paragraph break (or whitespace) and counted in `stats.pages_shortened` to keep chunking work bounded, while its identity and offsets still refer to the full text.
+
+Governs [Search](../specification/search/README.md), [Degraded modes](../specification/search/degraded-modes.md), [Cleaning and deduplication](../specification/search/cleaning-and-deduplication.md), `orchestrator/chunking/service.py` and `orchestrator/pipeline.py`.

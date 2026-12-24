@@ -2,7 +2,7 @@
 import hashlib
 import re
 from typing import Literal, NewType
-from urllib.parse import unquote_plus, urldefrag, urlsplit, urlunsplit
+from urllib.parse import SplitResult, unquote_plus, urldefrag, urlsplit, urlunsplit
 
 import idna
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -133,7 +133,7 @@ def _dedup_query(query: str) -> tuple[str, bool]:
     return "&".join(retained), bool(retained)
 
 
-def _dedup_netloc(parsed, scheme: str) -> str:
+def _dedup_netloc(parsed: SplitResult, scheme: str) -> str:
     host = _canonical_host(parsed.hostname)
     if not host:
         return parsed.netloc

@@ -2,6 +2,7 @@ import anyio
 import httpx
 
 from orchestrator import fakes
+from orchestrator import types as pipeline_types
 from orchestrator.clients.reranker_client import RerankerClient
 from orchestrator.models import SearchRequest
 from orchestrator.pipeline import run_search
@@ -9,8 +10,8 @@ from orchestrator.prefilter import CandidatePrefilterImpl
 from orchestrator.types import Chunk, DiscoveryOutcome, DiscoveryResult, Page
 
 
-class _InvestigationDiscovery:
-    async def search(self, subquery: str, freshness: str | None = None):
+class _InvestigationDiscovery(fakes.FakeDiscovery):
+    async def search(self, subquery: str, sources, freshness: str | None = None):
         return DiscoveryOutcome(
             [
                 DiscoveryResult(
@@ -79,7 +80,7 @@ class _BoilerplateExtractor:
 
 
 class _ManyInvestigationChunks:
-    async def chunk(self, pages: list[Page]) -> list[Chunk]:
+    async def chunk(self, pages: list[Page]):
         chunks: list[Chunk] = []
         for page in pages:
             assert "Navigation Menu" not in page.markdown
@@ -99,7 +100,7 @@ class _ManyInvestigationChunks:
                         source_id=page.source_id,
                     )
                 )
-        return chunks
+        return pipeline_types.ChunkOutcome(chunks)
 
 
 def test_investigation_flow_broadens_cleans_prefilters_batches_and_shapes_results():
@@ -130,6 +131,7 @@ def test_investigation_flow_broadens_cleans_prefilters_batches_and_shapes_result
         client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
         batch_size=5,
         timeout_s=30.0,
+        stage_timeout_s=45.0,
     )
 
     resp = anyio.run(

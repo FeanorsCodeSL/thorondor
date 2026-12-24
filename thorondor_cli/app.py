@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import sys
@@ -15,8 +16,20 @@ from .models import (
     ensure_llamacpp_models,
     llamacpp_models_status,
 )
-from .project import ProjectError, default_project_dir, remove_managed_project, resolve_project_dir
-from .state import build_llamacpp_env_values, compute_issues, load_draft
+from .project import (
+    ProjectError,
+    default_project_dir,
+    read_managed_manifest,
+    remove_managed_project,
+    resolve_project_dir,
+    verify_managed_paths,
+)
+from .state import (
+    HOST_ENDPOINTS_OVERLAY,
+    build_llamacpp_env_values,
+    compute_issues,
+    load_draft,
+)
 
 HELP = """thorondor - configure and deploy the Thorondor search stack.
 
@@ -176,9 +189,6 @@ def build_llamacpp_env_values_from_draft(draft) -> dict[str, str]:
         reranker_model=draft.env.get("RERANKER_MODEL", ""),
         reranker_path=draft.env.get("RERANKER_PATH", "/rerank"),
         reranker_api_key=draft.env.get("RERANKER_API_KEY", ""),
-        llm_endpoint=draft.env.get("LLM_ENDPOINT", ""),
-        llm_model=draft.env.get("LLM_MODEL", ""),
-        llm_api_key=draft.env.get("LLM_API_KEY", ""),
         orchestrator_host=draft.env.get("ORCHESTRATOR_HOST", "127.0.0.1"),
         orchestrator_port=draft.env.get("ORCHESTRATOR_PORT", "8080"),
         llamacpp_overrides=draft.llamacpp_env,
@@ -186,22 +196,109 @@ def build_llamacpp_env_values_from_draft(draft) -> dict[str, str]:
     return build_llamacpp_env_values(answers)
 
 
+_COMPOSE_WORKING_DIR_FORMAT = '{{index .Config.Labels "com.docker.compose.project.working_dir"}}'
+
+
+def _uninstall_compose_plan(project_dir: Path) -> ComposePlan:
+    compose_files = ["docker-compose.yml"]
+    env_files = [".env"]
+    if (project_dir / ".env.production").exists():
+        env_files.append(".env.production")
+    if (project_dir / HOST_ENDPOINTS_OVERLAY).exists():
+        compose_files.append(HOST_ENDPOINTS_OVERLAY)
+    profile = ""
+    if (
+        (project_dir / "docker-compose.llamacpp.yml").exists()
+        and (project_dir / ".env.llamacpp").exists()
+    ):
+        compose_files.append("docker-compose.llamacpp.yml")
+        env_files.append(".env.llamacpp")
+        profile = "llamacpp-models"
+    return ComposePlan(
+        project_dir=project_dir,
+        compose_files=compose_files,
+        env_files=env_files,
+        profile=profile,
+    )
+
+
+def _normalized_dir_key(path: str | Path) -> str:
+    resolved = Path(path).expanduser().resolve()
+    return os.path.normcase(os.path.normpath(str(resolved)))
+
+
+def _matches_project_dir(working_dir: str, project_dir: Path) -> bool:
+    candidate = working_dir.strip()
+    if not candidate or candidate == "<no value>":
+        return False
+    candidate_path = Path(candidate).expanduser()
+    if not candidate_path.is_absolute():
+        return False
+    try:
+        candidate_key = _normalized_dir_key(candidate_path)
+    except OSError:
+        return False
+    return candidate_key == _normalized_dir_key(project_dir)
+
+
+def _verify_compose_ownership(
+    plan: ComposePlan,
+    *,
+    runner: Callable[..., subprocess.CompletedProcess] = subprocess.run,
+) -> tuple[bool, str]:
+    listed = run_compose(plan, ["ps", "--all", "-q"], runner=runner)
+    if listed.returncode != 0:
+        detail = listed.stderr.strip() or listed.stdout.strip()
+        return False, f"Failed to inspect Compose containers before uninstall: {detail}".strip()
+    container_ids = [line.strip() for line in listed.stdout.splitlines() if line.strip()]
+    if not container_ids:
+        return True, ""
+    inspected = runner(
+        ["docker", "inspect", "--format", _COMPOSE_WORKING_DIR_FORMAT, *container_ids],
+        cwd=plan.project_dir,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    if inspected.returncode != 0:
+        detail = inspected.stderr.strip() or inspected.stdout.strip()
+        return False, f"Failed to inspect container ownership before uninstall: {detail}".strip()
+    working_dirs = inspected.stdout.splitlines()
+    if len(working_dirs) != len(container_ids):
+        return (
+            False,
+            "Failed to verify container ownership before uninstall: "
+            "unexpected docker inspect output.",
+        )
+    for container_id, raw_dir in zip(container_ids, working_dirs, strict=True):
+        working_dir = raw_dir.strip()
+        if not _matches_project_dir(working_dir, plan.project_dir):
+            owner = working_dir or "(unknown)"
+            return (
+                False,
+                "Refusing to stop Compose stack owned by another directory "
+                f"({owner}) for container {container_id}.",
+            )
+    return True, ""
+
+
 def _stop_managed_stack(
     project_dir: Path,
     *,
     runner: Callable[..., subprocess.CompletedProcess] = subprocess.run,
 ) -> tuple[bool, str]:
-    if not shutil.which("docker") or not (project_dir / "docker-compose.yml").exists():
-        return False, "Docker not found or compose file missing; skipped stack shutdown."
-    env_files = [".env"]
-    if (project_dir / ".env.production").exists():
-        env_files.append(".env.production")
-    plan = ComposePlan(
-        project_dir=project_dir,
-        compose_files=["docker-compose.yml"],
-        env_files=env_files,
-        profile="",
-    )
+    if not shutil.which("docker"):
+        return False, "Docker is not available on PATH; aborting uninstall with all files kept."
+    if not (project_dir / "docker-compose.yml").exists():
+        return (
+            False,
+            "docker-compose.yml is missing from the managed project; "
+            "aborting uninstall with all files kept.",
+        )
+    plan = _uninstall_compose_plan(project_dir)
+    owned, error = _verify_compose_ownership(plan, runner=runner)
+    if not owned:
+        return False, error
     completed = run_compose(
         plan,
         ["down", "--volumes", "--remove-orphans"],
@@ -210,7 +307,10 @@ def _stop_managed_stack(
     if completed.returncode == 0:
         return True, "Stopped Thorondor containers and removed compose volumes."
     detail = completed.stderr.strip() or completed.stdout.strip()
-    return False, f"Stack shutdown failed; removing files anyway. {detail}"
+    return (
+        False,
+        f"Stack shutdown failed; aborting uninstall with all files kept. {detail}".strip(),
+    )
 
 
 def uninstall(
@@ -220,14 +320,26 @@ def uninstall(
     runner: Callable[..., subprocess.CompletedProcess] = subprocess.run,
 ) -> int:
     root = Path(project_dir).expanduser().resolve() if project_dir else default_project_dir()
-    stopped, message = _stop_managed_stack(root, runner=runner)
-    print(message)
     try:
-        removed = remove_managed_project(root)
+        managed_files = read_managed_manifest(root)
+        verify_managed_paths(root, managed_files)
     except ProjectError as exc:
         print(f"Thorondor uninstall failed: {exc}", file=sys.stderr)
         return 1
-    print(f"Removed Thorondor managed files: {removed}")
+    stopped, message = _stop_managed_stack(root, runner=runner)
+    if not stopped:
+        print(f"Thorondor uninstall failed: {message}", file=sys.stderr)
+        return 1
+    print(message)
+    try:
+        result = remove_managed_project(root)
+    except ProjectError as exc:
+        print(f"Thorondor uninstall failed: {exc}", file=sys.stderr)
+        return 1
+    print(f"Removed Thorondor managed files: {result.root}")
+    if result.preserved_entries:
+        preserved = ", ".join(result.preserved_entries)
+        print(f"Preserved unrelated files in {result.root}: {preserved}")
     if keep_tool:
         print("Kept the thorondor command.")
         return 0
@@ -244,8 +356,7 @@ def uninstall(
         detail = completed.stderr.strip() or completed.stdout.strip()
         print(f"uv tool uninstall failed: {detail}", file=sys.stderr)
         return 1
-    if stopped:
-        print("Removed the installed thorondor command.")
+    print("Removed the installed thorondor command.")
     return 0
 
 

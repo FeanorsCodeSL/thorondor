@@ -23,7 +23,6 @@ def test_repository_requirement_locks_match_sources_and_dockerfiles():
 
 def test_requirement_lock_validation_reports_direct_version_drift(tmp_path):
     _write_service(tmp_path, "orchestrator", "example==0.9\n")
-    _write_service(tmp_path, "semantic-chunking-service", "example==1.0\n")
 
     assert validate(tmp_path) == [
         "orchestrator/requirements.lock: example is 0.9, expected 1.0"

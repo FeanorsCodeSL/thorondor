@@ -15,11 +15,11 @@
         "token_budget": null,
         "max_urls": null,
         "max_passages": null,
-        "decompose": true,
         "freshness": null,
         "domains": null,
         "exclude_domains": null,
-        "include_raw_markdown": false
+        "include_raw_markdown": false,
+        "topic": "general"
       }
     },
     {
@@ -40,11 +40,11 @@
         "token_budget": null,
         "max_urls": null,
         "max_passages": null,
-        "decompose": true,
         "freshness": null,
         "domains": null,
         "exclude_domains": null,
-        "include_raw_markdown": false
+        "include_raw_markdown": false,
+        "topic": "general"
       }
     },
     {
@@ -55,7 +55,6 @@
         "token_budget": 320,
         "max_urls": 2,
         "max_passages": 2,
-        "decompose": false,
         "freshness": "week",
         "domains": [
           "docs.fixture.test"
@@ -71,7 +70,6 @@
         "token_budget": 320,
         "max_urls": 2,
         "max_passages": 2,
-        "decompose": false,
         "freshness": "week",
         "domains": [
           "docs.fixture.test"
@@ -79,7 +77,8 @@
         "exclude_domains": [
           "ads.fixture.test"
         ],
-        "include_raw_markdown": true
+        "include_raw_markdown": true,
+        "topic": "general"
       }
     }
   ],
@@ -94,6 +93,11 @@
       "week",
       "month",
       "year"
+    ],
+    "topic": [
+      "general",
+      "code",
+      "science"
     ]
   },
   "response_required_fields": {

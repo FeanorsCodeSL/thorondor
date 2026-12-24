@@ -1,5 +1,7 @@
 """Internal pipeline data types."""
+from collections.abc import Iterator
 from dataclasses import dataclass, field
+from enum import Enum
 
 from .outcome_codes import FetchOutcomeCode
 
@@ -85,6 +87,22 @@ class Page:
     evidence_metadata: DocumentMetadata | None = None
 
 
+REQUESTED_PAGE_SETTLE_S = 1.0
+
+
+class FetchIdentity(str, Enum):
+    REQUESTED_PAGE = "requested_page"
+    SITE_CRAWLER = "site_crawler"
+
+
+@dataclass(frozen=True)
+class FetchOptions:
+    identity: FetchIdentity
+    settle_s: float | None = None
+    allow_site_api: bool = False
+    check_robots_txt: bool | None = None
+
+
 @dataclass
 class FetchStageOutcome:
     requested_url: str
@@ -96,6 +114,7 @@ class FetchStageOutcome:
     content_type: str | None = None
     title: str | None = None
     links: dict[str, JsonValue] = field(default_factory=dict)
+    link_targets: tuple[str, ...] = ()
     metadata: dict[str, JsonValue] = field(default_factory=dict)
     etag: str | None = None
     last_modified: str | None = None
@@ -133,6 +152,13 @@ class Chunk:
     evidence_metadata: DocumentMetadata | None = None
 
 
+@dataclass
+class ChunkOutcome:
+    chunks: list[Chunk]
+    pages_unchunked: int = 0
+    pages_shortened: int = 0
+
+
 @dataclass(frozen=True)
 class ScoreComponent:
     name: str
@@ -161,10 +187,10 @@ class RerankOutcome:
     telemetry: RerankerTelemetry
     strategy: str
 
-    def __getitem__(self, index):
+    def __getitem__(self, index: int) -> ScoredChunk:
         return self.scored[index]
 
-    def __iter__(self):
+    def __iter__(self) -> Iterator[ScoredChunk]:
         return iter(self.scored)
 
     def __len__(self) -> int:

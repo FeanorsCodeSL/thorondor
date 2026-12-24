@@ -1,0 +1,41 @@
+# Model servers
+[Deployment](README.md) · [System specification](../README.md)
+
+Where the embedding model and the reranker run, and what a server must speak. Read this page before you point Thorondor at your own server or change the `llamacpp-models` profile. No first-party image contains a model: each model is an HTTP endpoint that the operator configures.
+
+## Endpoint contracts
+
+| Role | Caller | Request | Answer the caller reads |
+|---|---|---|---|
+| Embedding | Orchestrator | `POST` with `model` and `input`, a list of texts | `data`, a list of items with `index` and `embedding` |
+| Reranker | Orchestrator | `POST <RERANKER_ENDPOINT><RERANKER_PATH>` with `query`, `documents` and `model` | An object with `results` or `data`, a list of items with `index` and `score`, `relevance_score` or `rank_score` |
+
+- The embedding URL is `EMBEDDING_ENDPOINT` when its path ends in `/embeddings`, `EMBEDDING_ENDPOINT` plus `/embeddings` when it ends in `/v1`, and `EMBEDDING_ENDPOINT` plus `/v1/embeddings` otherwise.
+- Each API key that is set is sent as `Authorization: Bearer`.
+- When the embedding server fails, [chunking](../chunking/README.md) uses its fallback and a search answers with `stats.embedding_degraded` `true`. When the reranker fails, a [search](../search/README.md) answers with `stats.reranked` `false`.
+
+## Your own endpoints
+
+1. Set `EMBEDDING_ENDPOINT`, `EMBEDDING_MODEL`, `RERANKER_ENDPOINT`, `RERANKER_MODEL` and `RERANKER_PATH` in `.env`, and the API keys the servers ask for.
+2. Start the base stack without a profile: `.\scripts\deploy.ps1 -Profile ""`, `PROFILE="" bash scripts/deploy.sh`, or `docker compose up -d`.
+3. For a model server running on the Docker host, add the generated overlay `docker-compose.host-endpoints.yml` so `orchestrator` maps `host.docker.internal` to `host-gateway` ([configurator](../configurator/README.md)). The orchestrator already joins `egress` in the base stack ([URL safety](../url-safety/README.md)), so remote model servers need no overlay.
+
+`localhost` in an endpoint means the container itself. A server on the Docker host is reachable from a container at `host.docker.internal`, which Docker on Linux resolves only when the service maps that name to `host-gateway`.
+
+## llama.cpp servers
+
+The profile `llamacpp-models` of `docker-compose.llamacpp.yml` is the sole bundled model-server profile. It defines self-contained `embedding` and `reranker` services (`restart: unless-stopped`, `networks: [internal]`) using `LLAMACPP_IMAGE`. The image has no GPU build and runs on `linux/amd64` and `linux/arm64`.
+
+Before the first start, both model files must be in `models/`, under the names that `LLAMACPP_EMBEDDING_MODEL` and `LLAMACPP_RERANKER_MODEL` give after `/models/`. `thorondor --project-dir . download-models` downloads the two files of the template and checks their SHA-256. Another GGUF file works when you place it there and change the variable.
+
+The overlay sets the endpoints, the model names and the rerank path `/reranking` on `orchestrator`. The orchestrator sees the names in `LLAMACPP_RERANKER_ALIAS` and `LLAMACPP_EMBEDDING_ALIAS`. The servers do not receive these names.
+
+## Licenses
+
+A model or a model server has its own license, and a license can change between releases. Check the license of the exact version before you add it to a stack, a template or an image, and record it in [upstream components](upstream-components.md) and in [THIRD-PARTY-NOTICES.md](../../../THIRD-PARTY-NOTICES.md). The repository contains no model file, and `.gitignore` excludes `models/`.
+
+## Decision
+
+- [Model servers are operator endpoints with optional profiles](../../adr/0803-operator-model-endpoints.md)
+- [llama.cpp context, batch and pooling values](../../adr/0810-llamacpp-server-values.md)
+- [llama.cpp is the sole bundled model profile](../../adr/0818-llamacpp-is-the-sole-bundled-model-profile.md)

@@ -1,0 +1,5 @@
+# A strategy version pins chunk boundaries
+
+A consumer that stores chunks must be able to tell that the chunking has changed and to chunk its texts again on purpose, instead of mixing incompatible chunks. `CHUNKER_DEFAULT_STRATEGY_VERSION` is validated at startup against the production strategy registry (`cluster-semantic@2`), which pins sizes, separators and the token counter. Golden files with stub vectors and tests of the registered sizes fail when a boundary moves, because without them an edit of a size, separator, token counter or algorithm would change the boundaries of the same version unnoticed. A change of the boundaries becomes a new version, while retired versions such as `cluster-semantic@1` are rejected at startup and kept only in offline historical parity tests.
+
+Governs [Chunking](../specification/chunking/README.md), [Strategy versions and golden files](../specification/chunking/strategy-versions-and-golden-files.md), `orchestrator/chunking/strategies.py`, `orchestrator/settings.py`, `orchestrator/tests/golden` and `scripts/gen_cluster_semantic_golden.py`.

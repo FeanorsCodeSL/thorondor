@@ -1,23 +1,31 @@
-import asyncio
 from dataclasses import dataclass
 from html.parser import HTMLParser
 from typing import Literal
 from urllib.parse import urljoin, urlsplit
-from weakref import WeakValueDictionary
+
+from .outcome_codes import FetchOutcomeCode
+from .types import FetchStageOutcome
 
 UNRESERVED = frozenset(
     "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
 )
 ROBOTS_FAILURE_CACHE_TTL_S = 60.0
+UNREAD_ROBOTS_OUTCOMES = frozenset(
+    {
+        FetchOutcomeCode.CONTENT_TOO_LARGE,
+        FetchOutcomeCode.CHALLENGE,
+        FetchOutcomeCode.UPSTREAM_FAILURE,
+    }
+)
 
 
 class _PreTextParser(HTMLParser):
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.depth = 0
         self.parts: list[str] = []
 
-    def handle_starttag(self, tag: str, _attrs) -> None:
+    def handle_starttag(self, tag: str, _attrs: list[tuple[str, str | None]]) -> None:
         if tag.casefold() == "pre":
             self.depth += 1
         elif self.depth and tag.casefold() == "br":
@@ -41,6 +49,18 @@ def robots_body(markdown: str | None, html: str | None, content_type: str | None
         if body:
             return body
     return html or markdown or ""
+
+
+def robots_text(outcome: FetchStageOutcome) -> str | None:
+    if outcome.code in UNREAD_ROBOTS_OUTCOMES:
+        return None
+    if outcome.page is None:
+        return ""
+    return robots_body(
+        outcome.page.markdown,
+        outcome.page.raw_html or outcome.page.html,
+        outcome.content_type or outcome.page.content_type,
+    )
 
 
 def _normalize_octets(value: str) -> str:
@@ -140,7 +160,7 @@ class RobotsSnapshot:
         origin: str,
         user_agent: str,
         status_code: int | None,
-        body: str,
+        body: str | None,
         fetched_at: float,
         max_bytes: int = 524288,
         cached: "RobotsSnapshot | None" = None,
@@ -169,6 +189,17 @@ class RobotsSnapshot:
                 fetched_at,
                 "upstream_unreachable",
             )
+        if body is None:
+            return cls(
+                origin,
+                user_agent,
+                "unreachable",
+                (),
+                (),
+                None,
+                fetched_at,
+                "body_unread",
+            )
         if len(body.encode("utf-8")) > max_bytes:
             return cls(
                 origin,
@@ -196,7 +227,7 @@ class _RobotsGroup:
 
 
 class _RobotsParser:
-    def __init__(self, origin: str):
+    def __init__(self, origin: str) -> None:
         self._origin = origin
         self._groups: list[_RobotsGroup] = []
         self._current: _RobotsGroup | None = None
@@ -289,12 +320,11 @@ def parse_robots(
 
 
 class RobotsCache:
-    def __init__(self, ttl_s: float):
+    def __init__(self, ttl_s: float) -> None:
         if not 0 < ttl_s <= 86400:
             raise ValueError("robots cache ttl must be between 0 and 86400 seconds")
         self.ttl_s = ttl_s
         self._values: dict[str, RobotsSnapshot] = {}
-        self._locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
 
     def get(self, origin: str, *, now: float) -> RobotsSnapshot | None:
         snapshot = self._values.get(origin)
@@ -311,10 +341,3 @@ class RobotsCache:
 
     def put(self, snapshot: RobotsSnapshot) -> None:
         self._values[snapshot.origin] = snapshot
-
-    def lock_for(self, origin: str) -> asyncio.Lock:
-        lock = self._locks.get(origin)
-        if lock is None:
-            lock = asyncio.Lock()
-            self._locks[origin] = lock
-        return lock

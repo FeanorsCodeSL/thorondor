@@ -1,5 +1,7 @@
 import asyncio
-from contextlib import asynccontextmanager
+import math
+from collections.abc import AsyncIterator
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass
 
 from thorondor_contracts import (
@@ -7,7 +9,8 @@ from thorondor_contracts import (
     DEFAULT_ADMISSION_WAIT_S,
     DEFAULT_CHUNK_CONCURRENCY,
     DEFAULT_CHUNK_STAGE_DEADLINE_S,
-    DEFAULT_CRAWL_STAGE_DEADLINE_S,
+    DEFAULT_CRAWL_CONCURRENCY,
+    DEFAULT_CRAWL_PER_HOST_CONCURRENCY,
     DEFAULT_DISCOVERY_STAGE_DEADLINE_S,
     DEFAULT_FETCH_ROUTE_DEADLINE_S,
     DEFAULT_MAP_ROUTE_DEADLINE_S,
@@ -26,7 +29,7 @@ from thorondor_contracts import (
 
 
 class CapacityUnavailable(Exception):
-    def __init__(self, route: str, retry_after_s: int):
+    def __init__(self, route: str, retry_after_s: int) -> None:
         super().__init__(route)
         self.route = route
         self.retry_after_s = retry_after_s
@@ -35,7 +38,7 @@ class CapacityUnavailable(Exception):
 class RouteDeadlineExceeded(Exception):
     reason = "deadline_cancelled"
 
-    def __init__(self, route: str):
+    def __init__(self, route: str) -> None:
         super().__init__(route)
         self.route = route
 
@@ -49,7 +52,6 @@ class ResourcePolicy:
     map_route_deadline_s: float = DEFAULT_MAP_ROUTE_DEADLINE_S
     site_crawl_route_deadline_s: float = DEFAULT_SITE_CRAWL_ROUTE_DEADLINE_S
     discovery_stage_deadline_s: float = DEFAULT_DISCOVERY_STAGE_DEADLINE_S
-    crawl_stage_deadline_s: float = DEFAULT_CRAWL_STAGE_DEADLINE_S
     chunk_stage_deadline_s: float = DEFAULT_CHUNK_STAGE_DEADLINE_S
     rerank_stage_deadline_s: float = DEFAULT_RERANK_STAGE_DEADLINE_S
     max_inflight_searches: int = DEFAULT_MAX_INFLIGHT_SEARCHES
@@ -61,6 +63,8 @@ class ResourcePolicy:
     max_internal_fanout: int = DEFAULT_MAX_INTERNAL_FANOUT
     max_content_bytes: int = DEFAULT_MAX_CONTENT_BYTES
     chunk_concurrency: int = DEFAULT_CHUNK_CONCURRENCY
+    crawl_concurrency: int = DEFAULT_CRAWL_CONCURRENCY
+    crawl_per_host_concurrency: int = DEFAULT_CRAWL_PER_HOST_CONCURRENCY
 
     def __post_init__(self) -> None:
         integer_fields = (
@@ -74,6 +78,8 @@ class ResourcePolicy:
             "max_internal_fanout",
             "max_content_bytes",
             "chunk_concurrency",
+            "crawl_concurrency",
+            "crawl_per_host_concurrency",
         )
         for name in integer_fields:
             if getattr(self, name) < 1:
@@ -84,21 +90,21 @@ class ResourcePolicy:
             "map_route_deadline_s",
             "site_crawl_route_deadline_s",
             "discovery_stage_deadline_s",
-            "crawl_stage_deadline_s",
             "chunk_stage_deadline_s",
             "rerank_stage_deadline_s",
         )
         for name in deadline_fields:
-            if getattr(self, name) <= 0:
-                raise ValueError(f"{name} must be > 0")
-        if self.admission_wait_s < 0:
-            raise ValueError("admission_wait_s must be >= 0")
+            value = getattr(self, name)
+            if not math.isfinite(value) or value <= 0:
+                raise ValueError(f"{name} must be a finite number > 0")
+        if not math.isfinite(self.admission_wait_s) or self.admission_wait_s < 0:
+            raise ValueError("admission_wait_s must be a finite number >= 0")
         if self.max_content_bytes > self.max_response_body_bytes:
             raise ValueError("max_content_bytes must not exceed max_response_body_bytes")
 
 
 class _AdmissionPool:
-    def __init__(self, route: str, limit: int, wait_s: float, retry_after_s: int):
+    def __init__(self, route: str, limit: int, wait_s: float, retry_after_s: int) -> None:
         self.route = route
         self._semaphore = asyncio.Semaphore(limit)
         self._wait_s = wait_s
@@ -106,7 +112,7 @@ class _AdmissionPool:
         self.active = 0
 
     @asynccontextmanager
-    async def slot(self):
+    async def slot(self) -> AsyncIterator[None]:
         acquired = False
         try:
             if self._wait_s == 0:
@@ -131,7 +137,7 @@ class _AdmissionPool:
 
 
 class RuntimeAdmission:
-    def __init__(self, policy: ResourcePolicy):
+    def __init__(self, policy: ResourcePolicy) -> None:
         self.policy = policy
         self._searches = _AdmissionPool(
             "search",
@@ -174,14 +180,14 @@ class RuntimeAdmission:
     def active_crawls(self) -> int:
         return self._crawls.active
 
-    def search_slot(self):
+    def search_slot(self) -> AbstractAsyncContextManager[None]:
         return self._searches.slot()
 
-    def fetch_slot(self):
+    def fetch_slot(self) -> AbstractAsyncContextManager[None]:
         return self._fetches.slot()
 
-    def map_slot(self):
+    def map_slot(self) -> AbstractAsyncContextManager[None]:
         return self._maps.slot()
 
-    def crawl_slot(self):
+    def crawl_slot(self) -> AbstractAsyncContextManager[None]:
         return self._crawls.slot()

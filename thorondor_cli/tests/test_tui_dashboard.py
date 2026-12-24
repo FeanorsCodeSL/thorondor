@@ -74,7 +74,10 @@ async def _wait_for(pilot, predicate, message: str) -> None:
 
 def test_dashboard_renders_brand_and_components_for_configured_project(tmp_path):
     root = _make_project(tmp_path)
-    persist_env_changes(root, ConfigAnswers(mode="bundled-models"))
+    (root / "models").mkdir()
+    (root / "models" / "bge-m3.gguf").write_bytes(b"gguf")
+    (root / "models" / "bge-reranker-v2-m3.gguf").write_bytes(b"gguf")
+    persist_env_changes(root, ConfigAnswers(mode="llamacpp"))
 
     async def run() -> None:
         app = ThorondorApp(root)
@@ -88,14 +91,21 @@ def test_dashboard_renders_brand_and_components_for_configured_project(tmp_path)
             assert "◆" in brand
             assert "✦" in brand
             assert "╔" in brand and "║" in brand
-            assert "mode: bundled-models" in paths
+            assert "mode: llamacpp" in paths
             assert "searxng" in components
             assert "crawl4ai" in components
-            assert "chunker" in components
+            assert "chunker" not in components
             assert "embedding" in components
             assert "reranker" in components
-            assert "llm planner" in components
+            assert "llm planner" not in components
             assert "configured" in components
+            table = app.screen.query_one("#components", DataTable)
+            assert [str(table.get_row_at(idx)[0]) for idx in range(table.row_count)] == [
+                "searxng",
+                "crawl4ai",
+                "embedding",
+                "reranker",
+            ]
 
     asyncio.run(run())
 
@@ -201,7 +211,7 @@ def test_dashboard_action_menu_has_initial_focus_and_arrow_keys_move(tmp_path):
 
 def test_dashboard_right_then_left_toggles_focus_between_components_and_actions(tmp_path):
     root = _make_project(tmp_path)
-    persist_env_changes(root, ConfigAnswers(mode="bundled-models"))
+    persist_env_changes(root, ConfigAnswers(mode="byo"))
 
     async def run() -> None:
         app = ThorondorApp(root)
@@ -330,7 +340,7 @@ def test_dashboard_refresh_action_reloads_state(tmp_path):
         async with app.run_test(size=(120, 36)) as pilot:
             await pilot.pause()
             assert "Missing .env" in _issues_text(app)
-            persist_env_changes(root, ConfigAnswers(mode="bundled-models"))
+            persist_env_changes(root, ConfigAnswers(mode="byo"))
             for _ in range(6):
                 await pilot.press("down")
                 await pilot.pause()
@@ -366,7 +376,7 @@ def test_dashboard_brand_uses_thorondor_outer_title_and_subtitle(tmp_path):
 
 def test_dashboard_surfaces_missing_gguf_in_issues_for_llamacpp(tmp_path):
     root = _make_project(tmp_path)
-    persist_env_changes(root, ConfigAnswers(mode="bundled-models"))
+    persist_env_changes(root, ConfigAnswers(mode="byo"))
     (root / "models").mkdir()
     (root / "models" / "bge-m3.gguf").write_bytes(b"\x00" * 8)
     from thorondor_cli.envfile import LLAMACPP_TEMPLATE, seed_from_example

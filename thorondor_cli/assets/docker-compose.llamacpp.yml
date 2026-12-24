@@ -3,17 +3,16 @@ name: thorondor
 services:
   orchestrator:
     environment:
+      EMBEDDING_ENDPOINT: "http://embedding:8080"
+      EMBEDDING_MODEL: "${LLAMACPP_EMBEDDING_ALIAS}"
       RERANKER_ENDPOINT: "http://reranker:8080"
       RERANKER_MODEL: "${LLAMACPP_RERANKER_ALIAS}"
       RERANKER_PATH: "/reranking"
 
-  chunker:
-    environment:
-      EMBEDDING_ENDPOINT: "http://embedding:8080"
-      EMBEDDING_MODEL: "${LLAMACPP_EMBEDDING_ALIAS}"
-
   embedding:
     profiles: ["llamacpp-models"]
+    restart: unless-stopped
+    networks: [internal]
     image: "${LLAMACPP_IMAGE}"
     volumes:
       - ./models:/models:ro
@@ -34,6 +33,8 @@ services:
 
   reranker:
     profiles: ["llamacpp-models"]
+    restart: unless-stopped
+    networks: [internal]
     image: "${LLAMACPP_IMAGE}"
     volumes:
       - ./models:/models:ro

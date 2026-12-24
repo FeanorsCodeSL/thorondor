@@ -81,3 +81,9 @@ models/
 tools/mcp-conformance/node_modules/
 tools/mcp-conformance/results/
 tools/mcp-conformance/.cache/
+
+# Ticket worktrees
+/.worktrees/
+
+# State and log of scripts/update-searxng.sh
+searxng-update/

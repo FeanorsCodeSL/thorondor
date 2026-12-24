@@ -1,63 +1,38 @@
 # Contributing
 
-Thorondor is a Python/FastAPI project split into an orchestrator service, a
-semantic chunking service, and a retained first-party SSRF proxy used for
-deployment compatibility. Crawl4AI remains an unmodified upstream service.
+How to set up a development copy, check a change and propose it. Everyone who takes part follows the [code of conduct](CODE_OF_CONDUCT.md).
 
-## Setup
+## Set up
 
-Use Python 3.13. From the repository root:
+You need Python 3.13, and Docker with Compose for the checks that read the Compose files.
 
-```bash
-python3 -m venv .venv
-./.venv/bin/python -m pip install --upgrade pip
-./.venv/bin/python -m pip install \
-  -r orchestrator/requirements.txt \
-  -r orchestrator/requirements-dev.txt \
-  -r semantic-chunking-service/requirements.txt \
-  -r semantic-chunking-service/requirements-dev.txt
-```
+- On Windows, follow [prerequisites](docs/agents/verify.md#prerequisites-and-environment-setupteardown) in the verification playbook.
+- On Linux, create and activate a virtual environment, then install the locks that the workflows use:
 
-On Windows, use `.\.venv\Scripts\python` and the backslash-separated paths in
-the corresponding PowerShell scripts.
+  ```bash
+  python3.13 -m venv .venv
+  source .venv/bin/activate
+  python -m pip install -r orchestrator/requirements-dev.lock
+  python -m pip install -e ".[dev]"
+  ```
 
-## Checks
+Set `THORONDOR_HOME` to a new temporary folder before you run the tests, so that they do not touch a `~/.thorondor` you use.
 
-Run the relevant checks before opening a change:
+## Make a change
 
-```bash
-./.venv/bin/python -m pytest semantic-chunking-service/tests orchestrator/tests -v
-./.venv/bin/python -m pytest thorondor_cli/tests -q
-PYTHON=./.venv/bin/python bash scripts/check-release-guard.sh
-docker compose --env-file .env.example -f docker-compose.yml --profile bundled-models config
-docker compose --env-file .env.example --env-file .env.llamacpp.example \
-  -f docker-compose.yml -f docker-compose.llamacpp.yml \
-  --profile llamacpp-models config
-```
+1. Find the capability that owns the files you want to change in the [implementation map](docs/specification/implementation.md), and read its page.
+2. Read the row for your kind of change in [Engineering](docs/specification/engineering/README.md#your-change). It names the rules to follow and says when the change is done.
+3. Keep the change small and limited to its purpose, and prove a change of behavior with a test ([conventions](docs/specification/engineering/README.md#conventions)).
+4. Update the documents that the [review triggers](docs/DOCUMENTATION_GOVERNANCE.md#review-triggers) name for it.
 
-The PowerShell equivalents are `.\scripts\check-release-guard.ps1` and the
-same pytest and Compose commands with Windows path separators. Focused changes
-should also run their directly relevant tests and lint checks.
+Do not add source, text or tests of another project, or model files. A new component needs its license checked first and an entry in the [third-party notices](THIRD-PARTY-NOTICES.md).
 
-## Scope
+## Check it
 
-Keep changes surgical. Do not vendor SearXNG, Crawl4AI, model weights, or
-third-party source into this repository. Keep every key from `.env.example`
-explicit in local `.env` files; do not rely on fallback configuration values.
-Structured profiles must remain explicit opt-ins with bounded,
-source-addressed output and untrusted-content labels. Do not make structured
-extraction part of ordinary search or add caller-controlled code, headers,
-cookies, regular expressions, or model endpoints.
+Run the [Gate 1 commands](docs/agents/verify.md#gate-1-deterministic-checks-reference) from the root of the repository. [Quality checks](docs/specification/engineering/quality-checks.md) explains what each one verifies.
 
-## Documentation
+## Propose it
 
-Keep `README.md` and the documents under `docs/architecture/` synchronized with
-the implemented REST/MCP contracts, limits, deployment topology, and security
-boundaries. `docs/reviews/` contains historical snapshots and should not be
-rewritten unless the user explicitly requests a revised artifact.
+Start your branch from `dev` and open a pull request against `dev` that says what changes for a person who uses Thorondor, which commands you ran, and whether the change affects a license, a model or a deployment. [Commits and pull requests](docs/specification/engineering/README.md#commits-and-pull-requests) has the rules, and the one about authors applies to every commit.
 
-## Pull Requests
-
-Summaries should state the user-facing behavior change, commands run, and any
-license, model, or deployment impact. Do not commit, amend, or push without
-explicit user authorization, and never add AI tools as authors or co-authors.
+Never describe a weakness that someone could exploit in an issue, a commit or a pull request. Report it as the [security policy](SECURITY.md#reporting-a-vulnerability) says.

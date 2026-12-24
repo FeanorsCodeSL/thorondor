@@ -2,23 +2,43 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit, urlunsplit
 
 from .envfile import ENV_TEMPLATE, LLAMACPP_TEMPLATE, read_env, seed_from_example, write_env
-from .project import missing_project_paths
+from .project import missing_project_paths, record_managed_file
 from .secret import generate_crawl4ai_api_key, generate_searxng_secret
 
-Mode = Literal["byo", "bundled-models", "llamacpp"]
+Mode = Literal["byo", "llamacpp"]
 Action = Literal["Mode", "Endpoints", "Search/crawl", "Validate", "Deploy", "MCP", "Manual repair"]
 
 HOST_ENDPOINTS_OVERLAY = "docker-compose.host-endpoints.yml"
+UPGRADES_GUIDE = "docs/specification/deployment/upgrades.md"
+LEGACY_COMPOSE_FILES = (
+    "docker-compose.yml",
+    "docker-compose.llamacpp.yml",
+    HOST_ENDPOINTS_OVERLAY,
+)
+LEGACY_COMPOSE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("chunker", re.compile(r"^\s{2}(?:thorondor-)?chunker\s*:")),
+    ("chunker", re.compile(r"\b(?:THORONDOR_CHUNKER_IMAGE|CHUNKER_URL)\b")),
+    ("egress-proxy", re.compile(r"^\s{2}(?:thorondor-)?egress-proxy\s*:")),
+    ("egress-proxy", re.compile(r"\bTHORONDOR_EGRESS_PROXY_IMAGE\b")),
+    ("bundled-models", re.compile(r"\bbundled-models\b")),
+    ("THORONDOR_TEI_IMAGE", re.compile(r"\bTHORONDOR_TEI_IMAGE\b")),
+)
+LEGACY_ENV_KEYS: tuple[tuple[str, str], ...] = (
+    ("THORONDOR_CHUNKER_IMAGE", "chunker"),
+    ("CHUNKER_URL", "chunker"),
+    ("THORONDOR_EGRESS_PROXY_IMAGE", "egress-proxy"),
+    ("THORONDOR_TEI_IMAGE", "THORONDOR_TEI_IMAGE"),
+)
 
 INTEGER_KEYS = {
     "ORCHESTRATOR_PORT",
-    "MAX_SUBQUERIES",
     "SEARCH_PROFILE_QUICK_TOKEN_BUDGET",
     "SEARCH_PROFILE_QUICK_MAX_URLS",
     "SEARCH_PROFILE_QUICK_MAX_PASSAGES",
@@ -29,6 +49,7 @@ INTEGER_KEYS = {
     "SEARCH_PROFILE_DEEP_MAX_URLS",
     "SEARCH_PROFILE_DEEP_MAX_PASSAGES",
     "EMBEDDING_BATCH_SIZE",
+    "EMBEDDING_CONCURRENCY",
     "RERANKER_BATCH_SIZE",
     "RERANKER_TIMEOUT_S",
     "MAX_URLS",
@@ -36,17 +57,12 @@ INTEGER_KEYS = {
     "CRAWL_PER_HOST_CONCURRENCY",
     "CRAWL_TIMEOUT_S",
     "DEFAULT_TOKEN_BUDGET",
-    "PROXY_PORT",
-    "PROXY_MAX_HEADER_BYTES",
-    "PROXY_READ_CHUNK_BYTES",
-    "PROXY_RELAY_CHUNK_BYTES",
 }
 FLOAT_KEYS = {"EMBEDDING_TIMEOUT_S", "RELEVANCE_SCORE_FLOOR"}
 BOOL_KEYS = {
     "MARKDOWN_EXTRACTOR_FAVOR_RECALL",
     "MARKDOWN_EXTRACTOR_INCLUDE_COMMENTS",
     "MARKDOWN_EXTRACTOR_INCLUDE_TABLES",
-    "MARKDOWN_EXTRACTOR_DEDUPLICATE",
     "CRAWL_RESPECT_ROBOTS_TXT",
     "ALLOWLIST_ONLY",
 }
@@ -78,6 +94,7 @@ class Draft:
     env_exists: bool
     llamacpp_env_exists: bool
     token_present: dict[str, bool] = field(default_factory=dict)
+    legacy_references: list[str] = field(default_factory=list)
     last_validation: str | None = None
     last_deploy: str | None = None
 
@@ -85,16 +102,13 @@ class Draft:
 @dataclass(frozen=True)
 class ConfigAnswers:
     mode: Mode = "byo"
-    embedding_endpoint: str = "http://embedding:80"
-    embedding_model: str = "BAAI/bge-m3"
+    embedding_endpoint: str = "http://embedding:8080"
+    embedding_model: str = "bge-m3"
     embedding_api_key: str = ""
-    reranker_endpoint: str = "http://reranker:80"
-    reranker_model: str = "BAAI/bge-reranker-v2-m3"
-    reranker_path: str = "/rerank"
+    reranker_endpoint: str = "http://reranker:8080"
+    reranker_model: str = "bge-reranker-v2-m3"
+    reranker_path: str = "/reranking"
     reranker_api_key: str = ""
-    llm_endpoint: str = ""
-    llm_model: str = ""
-    llm_api_key: str = ""
     orchestrator_host: str = "127.0.0.1"
     orchestrator_port: str = "8080"
     search_overrides: dict[str, str] = field(default_factory=dict)
@@ -126,20 +140,43 @@ def _invalid_values(values: dict[str, str]) -> list[str]:
 
 def _mode_from_env(values: dict[str, str], llamacpp_env_exists: bool) -> Mode:
     embedding = values.get("EMBEDDING_ENDPOINT", "")
-    reranker = values.get("RERANKER_ENDPOINT", "")
     if llamacpp_env_exists and embedding == "http://embedding:8080":
         return "llamacpp"
-    if embedding == "http://embedding:80" and reranker == "http://reranker:80":
-        return "bundled-models"
     return "byo"
 
 
 def _profile_for_mode(mode: Mode) -> str:
-    if mode == "bundled-models":
-        return "bundled-models"
     if mode == "llamacpp":
         return "llamacpp-models"
     return ""
+
+
+def detect_legacy_project_references(
+    project_dir: str | Path,
+    actual_env: dict[str, str] | None = None,
+) -> list[str]:
+    root = Path(project_dir).expanduser().resolve()
+    found: set[str] = set()
+    for relative in LEGACY_COMPOSE_FILES:
+        path = root / relative
+        if not path.is_file():
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        for raw_line in text.splitlines():
+            code_line = raw_line.split("#", 1)[0]
+            if not code_line.strip():
+                continue
+            for label, pattern in LEGACY_COMPOSE_PATTERNS:
+                if pattern.search(code_line):
+                    found.add(label)
+    env_values = read_env(root / ".env") if actual_env is None else actual_env
+    for key, label in LEGACY_ENV_KEYS:
+        if key in env_values:
+            found.add(label)
+    return sorted(found)
 
 
 def _endpoint_host(endpoint: str) -> str:
@@ -161,11 +198,6 @@ def rewrite_host_for_docker(url: str) -> tuple[str, bool]:
     return urlunsplit((parsed.scheme, netloc, parsed.path, parsed.query, parsed.fragment)), True
 
 
-def embedding_needs_overlay(endpoint: str) -> bool:
-    host = _endpoint_host(endpoint)
-    return bool(host and host not in {"embedding"})
-
-
 def endpoint_is_host_rewritten(endpoint: str) -> bool:
     return _endpoint_host(endpoint) == "host.docker.internal"
 
@@ -182,7 +214,10 @@ def load_draft(project_dir: str | Path) -> Draft:
     llamacpp_env = {**template_llamacpp, **actual_llamacpp}
     missing_keys = sorted(key for key in template_env if key not in actual_env)
     mode = _mode_from_env(env, llamacpp_env_path.exists())
-    overlay_needed = mode == "byo" and embedding_needs_overlay(env.get("EMBEDDING_ENDPOINT", ""))
+    host_rewritten = endpoint_is_host_rewritten(
+        env.get("EMBEDDING_ENDPOINT", "")
+    ) or endpoint_is_host_rewritten(env.get("RERANKER_ENDPOINT", ""))
+    overlay_needed = mode == "byo" and host_rewritten
     return Draft(
         project_dir=root,
         env_path=env_path,
@@ -197,15 +232,14 @@ def load_draft(project_dir: str | Path) -> Draft:
         mode=mode,
         profile=_profile_for_mode(mode),
         overlay_needed=overlay_needed,
-        host_rewritten=endpoint_is_host_rewritten(env.get("EMBEDDING_ENDPOINT", ""))
-        or endpoint_is_host_rewritten(env.get("RERANKER_ENDPOINT", "")),
+        host_rewritten=host_rewritten,
         env_exists=env_path.exists(),
         llamacpp_env_exists=llamacpp_env_path.exists(),
         token_present={
             "embedding": bool(env.get("EMBEDDING_API_KEY", "").strip()),
             "reranker": bool(env.get("RERANKER_API_KEY", "").strip()),
-            "llm": bool(env.get("LLM_API_KEY", "").strip()),
         },
+        legacy_references=detect_legacy_project_references(root, actual_env),
     )
 
 
@@ -215,6 +249,16 @@ def compute_issues(draft: Draft, harness_status: dict[str, bool] | None = None) 
         issues.append(
             Issue(
                 f"Project directory is missing {', '.join(draft.missing_project_paths)}",
+                "Manual repair",
+                "error",
+            )
+        )
+    if draft.legacy_references:
+        joined = ", ".join(draft.legacy_references)
+        issues.append(
+            Issue(
+                f"Incompatible legacy project files reference retired {joined} - "
+                f"see {UPGRADES_GUIDE}",
                 "Manual repair",
                 "error",
             )
@@ -244,7 +288,10 @@ def compute_issues(draft: Draft, harness_status: dict[str, bool] | None = None) 
             issues.append(Issue("Reranker endpoint is blank", "Endpoints", "error"))
         if draft.overlay_needed:
             issues.append(
-                Issue("External embedding requires generated host-endpoints overlay", "Validate")
+                Issue(
+                    "Host-local model server requires generated host-endpoints overlay",
+                    "Validate",
+                )
             )
     if draft.mode == "llamacpp":
         missing = missing_llamacpp_models(draft.project_dir, draft.llamacpp_env)
@@ -272,17 +319,7 @@ def build_env_values(
     embedding_endpoint, _ = _with_docker_rewrite(answers.embedding_endpoint, answers.docker_run)
     reranker_endpoint, _ = _with_docker_rewrite(answers.reranker_endpoint, answers.docker_run)
 
-    if answers.mode == "bundled-models":
-        embedding_endpoint = "http://embedding:80"
-        reranker_endpoint = "http://reranker:80"
-        values.update(
-            EMBEDDING_MODEL="BAAI/bge-m3",
-            EMBEDDING_MODEL_REVISION="5617a9f61b028005a4858fdac845db406aefb181",
-            RERANKER_MODEL="BAAI/bge-reranker-v2-m3",
-            RERANKER_MODEL_REVISION="953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e",
-            RERANKER_PATH="/rerank",
-        )
-    elif answers.mode == "llamacpp":
+    if answers.mode == "llamacpp":
         embedding_endpoint = "http://embedding:8080"
         reranker_endpoint = "http://reranker:8080"
         llamacpp = {
@@ -308,9 +345,6 @@ def build_env_values(
         EMBEDDING_API_KEY=answers.embedding_api_key,
         RERANKER_ENDPOINT=reranker_endpoint,
         RERANKER_API_KEY=answers.reranker_api_key,
-        LLM_ENDPOINT=answers.llm_endpoint,
-        LLM_MODEL=answers.llm_model,
-        LLM_API_KEY=answers.llm_api_key,
     )
     values.update(answers.search_overrides)
     if not values.get("SEARXNG_SECRET", "").strip():
@@ -332,38 +366,35 @@ def compose_overlays(config: ConfigAnswers | Draft | dict[str, str]) -> list[str
     if isinstance(config, ConfigAnswers):
         if config.mode != "byo":
             return []
-        endpoint, _ = _with_docker_rewrite(config.embedding_endpoint, config.docker_run)
+        embedding_endpoint, _ = _with_docker_rewrite(config.embedding_endpoint, config.docker_run)
+        reranker_endpoint, _ = _with_docker_rewrite(config.reranker_endpoint, config.docker_run)
     else:
-        endpoint = config.get("EMBEDDING_ENDPOINT", "")
-    return [HOST_ENDPOINTS_OVERLAY] if embedding_needs_overlay(endpoint) else []
+        embedding_endpoint = config.get("EMBEDDING_ENDPOINT", "")
+        reranker_endpoint = config.get("RERANKER_ENDPOINT", "")
+    host_rewritten = endpoint_is_host_rewritten(
+        embedding_endpoint
+    ) or endpoint_is_host_rewritten(reranker_endpoint)
+    return [HOST_ENDPOINTS_OVERLAY] if host_rewritten else []
 
 
 def host_endpoints_overlay_text(*, host_rewritten: bool) -> str:
-    extra_hosts = (
-        '\n    extra_hosts:\n      - "host.docker.internal:host-gateway"'
-        if host_rewritten
-        else ""
-    )
-    orchestrator_extra_hosts = (
-        '\n    extra_hosts:\n      - "host.docker.internal:host-gateway"'
-        if host_rewritten
-        else ""
-    )
+    if not host_rewritten:
+        return "services: {}\n"
     return (
         "services:\n"
-        "  chunker:\n"
-        "    networks:\n"
-        "      - internal\n"
-        "      - egress"
-        f"{extra_hosts}\n"
-        "  orchestrator:"
-        f"{orchestrator_extra_hosts}\n"
+        "  orchestrator:\n"
+        "    extra_hosts:\n"
+        '      - "host.docker.internal:host-gateway"\n'
     )
 
 
 def write_host_endpoints_overlay(project_dir: str | Path, *, host_rewritten: bool) -> Path:
-    target = Path(project_dir).expanduser().resolve() / HOST_ENDPOINTS_OVERLAY
+    root = Path(project_dir).expanduser().resolve()
+    target = root / HOST_ENDPOINTS_OVERLAY
+    existed = target.exists()
     target.write_text(host_endpoints_overlay_text(host_rewritten=host_rewritten), encoding="utf-8")
+    if not existed:
+        record_managed_file(root, HOST_ENDPOINTS_OVERLAY)
     return target
 
 
@@ -396,7 +427,9 @@ class MissingLlamaCppModelsError(ValueError):
 def persist_env_changes(project_dir: str | Path, answers: ConfigAnswers) -> Draft:
     root = Path(project_dir).expanduser().resolve()
     template = seed_from_example(template_name=ENV_TEMPLATE, project_dir=root)
-    existing = read_env(root / ".env")
+    env_path = root / ".env"
+    env_existed = env_path.exists()
+    existing = read_env(env_path)
     values = build_env_values(answers, existing=existing)
     llamacpp_values: dict[str, str] | None = None
     if answers.mode == "llamacpp":
@@ -405,17 +438,23 @@ def persist_env_changes(project_dir: str | Path, answers: ConfigAnswers) -> Draf
         if missing:
             raise MissingLlamaCppModelsError(missing)
     write_env(
-        root / ".env",
+        env_path,
         values,
         template_values=template,
         preserve_existing_nonblank=("SEARXNG_SECRET", "CRAWL4AI_API_KEY"),
     )
+    if not env_existed:
+        record_managed_file(root, ".env")
     if answers.mode == "llamacpp":
+        llamacpp_env_path = root / ".env.llamacpp"
+        llamacpp_env_existed = llamacpp_env_path.exists()
         write_env(
-            root / ".env.llamacpp",
+            llamacpp_env_path,
             llamacpp_values or {},
             template_values=seed_from_example(template_name=LLAMACPP_TEMPLATE, project_dir=root),
         )
+        if not llamacpp_env_existed:
+            record_managed_file(root, ".env.llamacpp")
     overlays = compose_overlays(values)
     if HOST_ENDPOINTS_OVERLAY in overlays:
         write_host_endpoints_overlay(

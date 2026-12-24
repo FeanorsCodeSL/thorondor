@@ -1,20 +1,15 @@
 """Pure candidate prefilter before expensive reranking."""
-import re
-
+from .text_tokens import lexical_terms
 from .types import Chunk, PrefilteredChunks
 
 PREFILTER_STRATEGY = "lexical-source-preserving@1"
 
 
-def _tokens(value: str) -> set[str]:
-    return {token for token in re.findall(r"[a-z0-9]+", value.lower()) if len(token) > 1}
-
-
 def _score(query_terms: set[str], chunk: Chunk) -> float:
     if not query_terms:
         return 1.0 / (chunk.position + 1)
-    text_terms = _tokens(chunk.text)
-    title_terms = _tokens(chunk.title)
+    text_terms = lexical_terms(chunk.text)
+    title_terms = lexical_terms(chunk.title)
     text_overlap = len(query_terms & text_terms) / len(query_terms)
     title_overlap = len(query_terms & title_terms) / len(query_terms)
     position_boost = 1.0 / ((chunk.position + 1) * 100.0)
@@ -28,14 +23,14 @@ def _source_key(chunk: Chunk) -> str:
 
 
 class CandidatePrefilterImpl:
-    def __init__(self, max_candidates: int = 50):
+    def __init__(self, max_candidates: int = 50) -> None:
         self.max_candidates = max(1, max_candidates)
 
     def filter(self, query: str, chunks: list[Chunk]) -> PrefilteredChunks:
         if len(chunks) <= self.max_candidates:
             return PrefilteredChunks(chunks, 0, len(chunks), PREFILTER_STRATEGY)
 
-        query_terms = _tokens(query)
+        query_terms = lexical_terms(query)
         scored = [
             (_score(query_terms, chunk), index, chunk)
             for index, chunk in enumerate(chunks)

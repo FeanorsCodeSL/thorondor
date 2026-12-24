@@ -35,9 +35,9 @@ class HostPoliteness:
         default_delay_s: float,
         max_jitter_s: float,
         max_cooldown_s: int,
-        clock: Callable[[], float] = time.monotonic,
-        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
-    ):
+        clock: Callable[[], float] | None = None,
+        sleep: Callable[[float], Awaitable[None]] | None = None,
+    ) -> None:
         self.default_delay_s = default_delay_s
         self.max_jitter_s = max_jitter_s
         self.max_cooldown_s = max_cooldown_s
@@ -46,6 +46,16 @@ class HostPoliteness:
         self._next_allowed: dict[str, float] = {}
         self._failures: dict[str, int] = {}
         self._locks: dict[str, asyncio.Lock] = {}
+        self._waiters: dict[str, int] = {}
+
+    def _now(self) -> float:
+        return time.monotonic() if self._clock is None else self._clock()
+
+    async def _sleep_for(self, delay: float) -> None:
+        if self._sleep is None:
+            await asyncio.sleep(delay)
+        else:
+            await self._sleep(delay)
 
     def _jitter(self, host: str) -> float:
         if self.max_jitter_s <= 0:
@@ -54,14 +64,16 @@ class HostPoliteness:
         return self.max_jitter_s * (value / 65535)
 
     def _evict_idle(self, retained_host: str) -> None:
-        now = self._clock()
+        now = self._now()
         for host, lock in self._locks.copy().items():
             if (
                 host != retained_host
                 and not lock.locked()
+                and self._waiters.get(host, 0) == 0
                 and self._next_allowed.get(host, 0) <= now
             ):
                 self._locks.pop(host, None)
+                self._waiters.pop(host, None)
                 self._next_allowed.pop(host, None)
                 self._failures.pop(host, None)
 
@@ -70,18 +82,26 @@ class HostPoliteness:
             self._evict_idle(host)
             self._locks[host] = asyncio.Lock()
         lock = self._locks[host]
-        async with lock:
-            while True:
-                now = self._clock()
-                delay = max(0.0, self._next_allowed.get(host, now) - now)
-                if not delay:
-                    break
-                await self._sleep(delay)
-            spacing = max(self.default_delay_s, robots_delay_s or 0) + self._jitter(host)
-            self._next_allowed[host] = max(
-                self._next_allowed.get(host, 0),
-                self._clock() + spacing,
-            )
+        self._waiters[host] = self._waiters.get(host, 0) + 1
+        try:
+            async with lock:
+                while True:
+                    now = self._now()
+                    delay = max(0.0, self._next_allowed.get(host, now) - now)
+                    if not delay:
+                        break
+                    await self._sleep_for(delay)
+                spacing = max(self.default_delay_s, robots_delay_s or 0) + self._jitter(host)
+                self._next_allowed[host] = max(
+                    self._next_allowed.get(host, 0),
+                    self._now() + spacing,
+                )
+        finally:
+            remaining = self._waiters.get(host, 1) - 1
+            if remaining <= 0:
+                self._waiters.pop(host, None)
+            else:
+                self._waiters[host] = remaining
 
     def record(
         self,
@@ -97,7 +117,7 @@ class HostPoliteness:
             cooldown = max(adaptive, retry_after_s or 0)
             self._next_allowed[host] = max(
                 self._next_allowed.get(host, 0),
-                self._clock() + cooldown,
+                self._now() + cooldown,
             )
         elif status_code is not None and 200 <= status_code < 400:
             self._failures.pop(host, None)

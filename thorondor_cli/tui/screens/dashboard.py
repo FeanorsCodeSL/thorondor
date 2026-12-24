@@ -10,7 +10,13 @@ from textual.containers import Horizontal, Vertical
 from textual.screen import Screen
 from textual.widgets import DataTable, OptionList, Static
 
-from ...state import Draft, Issue, compute_issues, load_draft
+from ...state import (
+    Draft,
+    Issue,
+    compute_issues,
+    endpoint_is_host_rewritten,
+    load_draft,
+)
 
 BRAND_TITLE = "thorondor"
 BRAND_SUBTITLE = "Search Stack Configurator"
@@ -205,41 +211,26 @@ class DashboardScreen(Screen[None]):
                 "proxied",
             )
         )
-        rows.append(
-            (
-                "chunker",
-                self._truncate(env.get("CHUNKER_URL", ""), endpoint_width),
-                "-",
-                "configured",
-                "internal",
-            )
-        )
+        embedding_endpoint = env.get("EMBEDDING_ENDPOINT", "")
+        reranker_endpoint = env.get("RERANKER_ENDPOINT", "")
+        embedding_rewritten = endpoint_is_host_rewritten(embedding_endpoint)
+        reranker_rewritten = endpoint_is_host_rewritten(reranker_endpoint)
         rows.append(
             (
                 "embedding",
-                self._truncate(env.get("EMBEDDING_ENDPOINT", ""), endpoint_width),
+                self._truncate(embedding_endpoint, endpoint_width),
                 self._truncate(env.get("EMBEDDING_MODEL", ""), model_width),
-                "overlay" if draft.overlay_needed else "configured",
-                "host rewritten" if draft.host_rewritten else "",
+                "overlay" if draft.overlay_needed and embedding_rewritten else "configured",
+                "host rewritten" if embedding_rewritten else "",
             )
         )
         rows.append(
             (
                 "reranker",
-                self._truncate(env.get("RERANKER_ENDPOINT", ""), endpoint_width),
+                self._truncate(reranker_endpoint, endpoint_width),
                 self._truncate(env.get("RERANKER_MODEL", ""), model_width),
-                "configured",
-                "host rewritten" if draft.host_rewritten else "",
-            )
-        )
-        llm_endpoint = env.get("LLM_ENDPOINT", "")
-        rows.append(
-            (
-                "llm planner",
-                self._truncate(llm_endpoint or "—", endpoint_width),
-                self._truncate(env.get("LLM_MODEL", ""), model_width),
-                "enabled" if llm_endpoint else "disabled",
-                "optional",
+                "overlay" if draft.overlay_needed and reranker_rewritten else "configured",
+                "host rewritten" if reranker_rewritten else "",
             )
         )
         return rows

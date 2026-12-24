@@ -14,7 +14,7 @@ import httpx2
 import pytest
 
 ROOT = Path(__file__).parents[2]
-SERVER_SCRIPT = ROOT / "scripts" / "mcp-conformance-server.py"
+SERVER_SCRIPT = ROOT / "scripts" / "mcp_conformance_server.py"
 PROXY_CODE = "from thorondor_cli.mcp_proxy import main; main()"
 SERVER_INFO_KEY = "io.modelcontextprotocol/serverInfo"
 
@@ -239,3 +239,76 @@ def test_proxy_modern_stdio_cancellation_keeps_transport_usable():
             _stop_server(server)
 
     asyncio.run(exercise())
+
+
+def test_proxy_stdio_sequential_calls_emit_utf8_and_exit_cleanly():
+    async def exercise():
+        server, base_url = _start_server()
+        proxy = await _start_proxy(base_url)
+        try:
+            search, search_line = await _send(
+                proxy,
+                _request(
+                    "tools/call",
+                    71,
+                    {
+                        "name": "web_search",
+                        "arguments": {"query": "東京 café"},
+                        "_meta": _meta(),
+                    },
+                ),
+            )
+            assert "東京 café".encode() in search_line
+            assert b"\\u6771" not in search_line
+            assert b"\\u00e9" not in search_line
+            search_result = search["result"]
+            assert search_result["isError"] is False
+            assert "東京 café" in search_result["content"][0]["text"]
+            assert (
+                json.loads(search_result["content"][0]["text"])
+                == search_result["structuredContent"]
+            )
+
+            fetch, fetch_line = await _send(
+                proxy,
+                _request(
+                    "tools/call",
+                    72,
+                    {
+                        "name": "web_fetch",
+                        "arguments": {"urls": ["https://a.test/東京"]},
+                        "_meta": _meta(),
+                    },
+                ),
+            )
+            assert "東京".encode() in fetch_line
+            assert b"\\u6771" not in fetch_line
+            assert fetch["result"]["isError"] is False
+            assert fetch["result"]["structuredContent"]["schema_version"] == "thorondor.fetch.v1"
+
+            site_map, _ = await _send(
+                proxy,
+                _request(
+                    "tools/call",
+                    73,
+                    {
+                        "name": "web_map",
+                        "arguments": {
+                            "url": "https://a.test/article",
+                            "sitemap": "skip",
+                            "max_pages": 1,
+                        },
+                        "_meta": _meta(),
+                    },
+                ),
+            )
+            assert site_map["result"]["isError"] is False
+            assert site_map["result"]["structuredContent"]["schema_version"] == "thorondor.map.v1"
+        finally:
+            proxy.stdin.close()
+            exit_code = await asyncio.wait_for(proxy.wait(), timeout=5)
+            await proxy.stderr.read()
+            _stop_server(server)
+        return exit_code
+
+    assert asyncio.run(exercise()) == 0

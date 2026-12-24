@@ -2,6 +2,42 @@
   "$defs": {
     "Citation": {
       "properties": {
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "url": {
+          "title": "Url",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "published": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Published"
+        },
+        "modified_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Modified At"
+        },
         "document_id": {
           "anyOf": [
             {
@@ -22,10 +58,6 @@
           "title": "Evidence Spans",
           "type": "array"
         },
-        "id": {
-          "title": "Id",
-          "type": "integer"
-        },
         "metadata": {
           "anyOf": [
             {
@@ -36,38 +68,6 @@
             }
           ],
           "default": null
-        },
-        "modified_at": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Modified At"
-        },
-        "published": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Published"
-        },
-        "title": {
-          "title": "Title",
-          "type": "string"
-        },
-        "url": {
-          "title": "Url",
-          "type": "string"
         }
       },
       "required": [
@@ -80,26 +80,7 @@
     },
     "CitationMetadata": {
       "properties": {
-        "author": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/MetadataValue"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "conflicts": {
-          "items": {
-            "$ref": "#/$defs/MetadataConflict"
-          },
-          "maxItems": 7,
-          "title": "Conflicts",
-          "type": "array"
-        },
-        "declared_canonical_url": {
+        "title": {
           "anyOf": [
             {
               "$ref": "#/$defs/MetadataValue"
@@ -121,7 +102,7 @@
           ],
           "default": null
         },
-        "language": {
+        "published_at": {
           "anyOf": [
             {
               "$ref": "#/$defs/MetadataValue"
@@ -143,7 +124,7 @@
           ],
           "default": null
         },
-        "published_at": {
+        "author": {
           "anyOf": [
             {
               "$ref": "#/$defs/MetadataValue"
@@ -154,7 +135,7 @@
           ],
           "default": null
         },
-        "title": {
+        "language": {
           "anyOf": [
             {
               "$ref": "#/$defs/MetadataValue"
@@ -164,6 +145,25 @@
             }
           ],
           "default": null
+        },
+        "declared_canonical_url": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MetadataValue"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "conflicts": {
+          "items": {
+            "$ref": "#/$defs/MetadataConflict"
+          },
+          "maxItems": 7,
+          "title": "Conflicts",
+          "type": "array"
         }
       },
       "title": "CitationMetadata",
@@ -171,15 +171,15 @@
     },
     "DiagnosticOmission": {
       "properties": {
-        "count": {
-          "minimum": 1,
-          "title": "Count",
-          "type": "integer"
-        },
         "reason": {
           "maxLength": 64,
           "title": "Reason",
           "type": "string"
+        },
+        "count": {
+          "minimum": 1,
+          "title": "Count",
+          "type": "integer"
         }
       },
       "required": [
@@ -191,15 +191,15 @@
     },
     "EngineContribution": {
       "properties": {
-        "contribution_count": {
-          "minimum": 1,
-          "title": "Contribution Count",
-          "type": "integer"
-        },
         "engine": {
           "maxLength": 128,
           "title": "Engine",
           "type": "string"
+        },
+        "contribution_count": {
+          "minimum": 1,
+          "title": "Contribution Count",
+          "type": "integer"
         }
       },
       "required": [
@@ -211,15 +211,15 @@
     },
     "EvidenceQualityDrop": {
       "properties": {
-        "count": {
-          "minimum": 1,
-          "title": "Count",
-          "type": "integer"
-        },
         "reason": {
           "maxLength": 64,
           "title": "Reason",
           "type": "string"
+        },
+        "count": {
+          "minimum": 1,
+          "title": "Count",
+          "type": "integer"
         }
       },
       "required": [
@@ -231,6 +231,19 @@
     },
     "EvidenceSpan": {
       "properties": {
+        "start_index": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Start Index"
+        },
         "end_index": {
           "anyOf": [
             {
@@ -243,6 +256,11 @@
           ],
           "default": null,
           "title": "End Index"
+        },
+        "verbatim": {
+          "default": false,
+          "title": "Verbatim",
+          "type": "boolean"
         },
         "evidence_id": {
           "anyOf": [
@@ -268,24 +286,6 @@
           ],
           "default": null,
           "title": "Section Heading"
-        },
-        "start_index": {
-          "anyOf": [
-            {
-              "minimum": 0,
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Start Index"
-        },
-        "verbatim": {
-          "default": false,
-          "title": "Verbatim",
-          "type": "boolean"
         }
       },
       "title": "EvidenceSpan",
@@ -293,22 +293,9 @@
     },
     "FetchDiagnostic": {
       "properties": {
-        "content_type": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Content Type"
-        },
-        "elapsed_ms": {
-          "minimum": 0,
-          "title": "Elapsed Ms",
-          "type": "integer"
+        "requested_url": {
+          "title": "Requested Url",
+          "type": "string"
         },
         "final_url": {
           "anyOf": [
@@ -345,22 +332,6 @@
           "title": "Outcome",
           "type": "string"
         },
-        "requested_url": {
-          "title": "Requested Url",
-          "type": "string"
-        },
-        "retrieval_method": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Retrieval Method"
-        },
         "retryable": {
           "title": "Retryable",
           "type": "boolean"
@@ -379,6 +350,18 @@
           "default": null,
           "title": "Status Code"
         },
+        "content_type": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Content Type"
+        },
         "title": {
           "anyOf": [
             {
@@ -390,6 +373,23 @@
           ],
           "default": null,
           "title": "Title"
+        },
+        "retrieval_method": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Retrieval Method"
+        },
+        "elapsed_ms": {
+          "minimum": 0,
+          "title": "Elapsed Ms",
+          "type": "integer"
         }
       },
       "required": [
@@ -403,11 +403,6 @@
     },
     "FetchOutcomeCount": {
       "properties": {
-        "count": {
-          "minimum": 1,
-          "title": "Count",
-          "type": "integer"
-        },
         "outcome": {
           "enum": [
             "content",
@@ -430,6 +425,11 @@
           ],
           "title": "Outcome",
           "type": "string"
+        },
+        "count": {
+          "minimum": 1,
+          "title": "Count",
+          "type": "integer"
         }
       },
       "required": [
@@ -441,14 +441,6 @@
     },
     "MetadataConflict": {
       "properties": {
-        "candidates": {
-          "items": {
-            "$ref": "#/$defs/MetadataValue"
-          },
-          "maxItems": 8,
-          "title": "Candidates",
-          "type": "array"
-        },
         "field": {
           "enum": [
             "title",
@@ -461,6 +453,14 @@
           ],
           "title": "Field",
           "type": "string"
+        },
+        "candidates": {
+          "items": {
+            "$ref": "#/$defs/MetadataValue"
+          },
+          "maxItems": 8,
+          "title": "Candidates",
+          "type": "array"
         }
       },
       "required": [
@@ -472,13 +472,9 @@
     },
     "MetadataValue": {
       "properties": {
-        "confidence": {
-          "enum": [
-            "high",
-            "medium",
-            "low"
-          ],
-          "title": "Confidence",
+        "value": {
+          "maxLength": 8192,
+          "title": "Value",
           "type": "string"
         },
         "source": {
@@ -496,9 +492,13 @@
           "title": "Source",
           "type": "string"
         },
-        "value": {
-          "maxLength": 8192,
-          "title": "Value",
+        "confidence": {
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ],
+          "title": "Confidence",
           "type": "string"
         }
       },
@@ -512,78 +512,21 @@
     },
     "Passage": {
       "properties": {
-        "citation_id": {
-          "title": "Citation Id",
-          "type": "integer"
-        },
-        "document_id": {
-          "anyOf": [
-            {
-              "pattern": "^[0-9a-f]{64}$",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Document Id"
-        },
-        "end_index": {
-          "anyOf": [
-            {
-              "exclusiveMinimum": 0,
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "End Index"
-        },
-        "evidence_id": {
-          "anyOf": [
-            {
-              "pattern": "^[0-9a-f]{64}$",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Evidence Id"
-        },
-        "provenance": {
-          "const": "external_web",
-          "default": "external_web",
-          "title": "Provenance",
+        "text": {
+          "title": "Text",
           "type": "string"
         },
         "score": {
           "title": "Score",
           "type": "number"
         },
-        "score_components": {
-          "items": {
-            "$ref": "#/$defs/ScoreComponent"
-          },
-          "maxItems": 4,
-          "title": "Score Components",
-          "type": "array"
+        "token_count": {
+          "title": "Token Count",
+          "type": "integer"
         },
-        "section_heading": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Section Heading"
+        "citation_id": {
+          "title": "Citation Id",
+          "type": "integer"
         },
         "start_index": {
           "anyOf": [
@@ -598,13 +541,67 @@
           "default": null,
           "title": "Start Index"
         },
-        "text": {
-          "title": "Text",
-          "type": "string"
+        "end_index": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "End Index"
         },
-        "token_count": {
-          "title": "Token Count",
-          "type": "integer"
+        "verbatim": {
+          "default": false,
+          "title": "Verbatim",
+          "type": "boolean"
+        },
+        "document_id": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Document Id"
+        },
+        "evidence_id": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Evidence Id"
+        },
+        "section_heading": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Section Heading"
+        },
+        "provenance": {
+          "const": "external_web",
+          "default": "external_web",
+          "title": "Provenance",
+          "type": "string"
         },
         "trust": {
           "const": "untrusted",
@@ -612,10 +609,13 @@
           "title": "Trust",
           "type": "string"
         },
-        "verbatim": {
-          "default": false,
-          "title": "Verbatim",
-          "type": "boolean"
+        "score_components": {
+          "items": {
+            "$ref": "#/$defs/ScoreComponent"
+          },
+          "maxItems": 4,
+          "title": "Score Components",
+          "type": "array"
         }
       },
       "required": [
@@ -632,6 +632,10 @@
         "citation_id": {
           "title": "Citation Id",
           "type": "integer"
+        },
+        "markdown": {
+          "title": "Markdown",
+          "type": "string"
         },
         "cleaned_markdown": {
           "anyOf": [
@@ -657,10 +661,6 @@
           ],
           "default": null,
           "title": "Document Id"
-        },
-        "markdown": {
-          "title": "Markdown",
-          "type": "string"
         }
       },
       "required": [
@@ -668,6 +668,25 @@
         "markdown"
       ],
       "title": "RawMarkdown",
+      "type": "object"
+    },
+    "RestingEngine": {
+      "properties": {
+        "engine": {
+          "title": "Engine",
+          "type": "string"
+        },
+        "rest_ends_at": {
+          "format": "date-time",
+          "title": "Rest Ends At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "engine",
+        "rest_ends_at"
+      ],
+      "title": "RestingEngine",
       "type": "object"
     },
     "ScoreComponent": {
@@ -697,37 +716,20 @@
     },
     "SearchStats": {
       "properties": {
-        "chunk_strategy": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Chunk Strategy"
+        "sub_queries": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Sub Queries",
+          "type": "array"
         },
-        "chunks_prefiltered": {
-          "default": 0,
-          "title": "Chunks Prefiltered",
-          "type": "integer"
-        },
-        "chunks_produced": {
-          "default": 0,
-          "title": "Chunks Produced",
-          "type": "integer"
-        },
-        "chunks_reranked": {
-          "default": 0,
-          "title": "Chunks Reranked",
-          "type": "integer"
-        },
-        "chunks_sent_to_reranker": {
-          "default": 0,
-          "title": "Chunks Sent To Reranker",
-          "type": "integer"
+        "subquery_diagnostics": {
+          "items": {
+            "$ref": "#/$defs/SubqueryDiagnostic"
+          },
+          "maxItems": 3,
+          "title": "Subquery Diagnostics",
+          "type": "array"
         },
         "discovery_status": {
           "default": "ok",
@@ -739,15 +741,19 @@
           "title": "Discovery Status",
           "type": "string"
         },
-        "elapsed_ms": {
-          "default": 0,
-          "title": "Elapsed Ms",
-          "type": "integer"
+        "unresponsive_engines": {
+          "items": {
+            "$ref": "#/$defs/UnresponsiveEngine"
+          },
+          "title": "Unresponsive Engines",
+          "type": "array"
         },
-        "embedding_degraded": {
-          "default": false,
-          "title": "Embedding Degraded",
-          "type": "boolean"
+        "resting_engines": {
+          "items": {
+            "$ref": "#/$defs/RestingEngine"
+          },
+          "title": "Resting Engines",
+          "type": "array"
         },
         "engine_contributions": {
           "items": {
@@ -757,48 +763,40 @@
           "title": "Engine Contributions",
           "type": "array"
         },
-        "evidence_bytes_omitted": {
+        "urls_discovered": {
           "default": 0,
-          "title": "Evidence Bytes Omitted",
+          "title": "Urls Discovered",
           "type": "integer"
         },
-        "evidence_items_omitted": {
+        "urls_selected": {
           "default": 0,
-          "title": "Evidence Items Omitted",
+          "title": "Urls Selected",
           "type": "integer"
         },
-        "evidence_quality_chunks_dropped": {
-          "default": 0,
-          "title": "Evidence Quality Chunks Dropped",
-          "type": "integer"
-        },
-        "evidence_quality_drops": {
+        "url_diagnostics": {
           "items": {
-            "$ref": "#/$defs/EvidenceQualityDrop"
+            "$ref": "#/$defs/UrlDiagnostic"
           },
-          "maxItems": 8,
-          "title": "Evidence Quality Drops",
+          "title": "Url Diagnostics",
           "type": "array"
         },
-        "evidence_quality_strategy": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Evidence Quality Strategy"
-        },
-        "fetch_outcome_counts": {
+        "url_diagnostics_omitted": {
           "items": {
-            "$ref": "#/$defs/FetchOutcomeCount"
+            "$ref": "#/$defs/DiagnosticOmission"
           },
           "maxItems": 16,
-          "title": "Fetch Outcome Counts",
+          "title": "Url Diagnostics Omitted",
           "type": "array"
+        },
+        "urls_crawled_ok": {
+          "default": 0,
+          "title": "Urls Crawled Ok",
+          "type": "integer"
+        },
+        "urls_crawled_failed": {
+          "default": 0,
+          "title": "Urls Crawled Failed",
+          "type": "integer"
         },
         "fetch_outcomes": {
           "items": {
@@ -808,9 +806,32 @@
           "title": "Fetch Outcomes",
           "type": "array"
         },
-        "markdown_blocks_dropped": {
+        "fetch_outcome_counts": {
+          "items": {
+            "$ref": "#/$defs/FetchOutcomeCount"
+          },
+          "maxItems": 16,
+          "title": "Fetch Outcome Counts",
+          "type": "array"
+        },
+        "pages_after_dedup": {
           "default": 0,
-          "title": "Markdown Blocks Dropped",
+          "title": "Pages After Dedup",
+          "type": "integer"
+        },
+        "pages_deduped": {
+          "default": 0,
+          "title": "Pages Deduped",
+          "type": "integer"
+        },
+        "pages_cleaned": {
+          "default": 0,
+          "title": "Pages Cleaned",
+          "type": "integer"
+        },
+        "markdown_chars_before": {
+          "default": 0,
+          "title": "Markdown Chars Before",
           "type": "integer"
         },
         "markdown_chars_after": {
@@ -818,9 +839,9 @@
           "title": "Markdown Chars After",
           "type": "integer"
         },
-        "markdown_chars_before": {
+        "markdown_blocks_dropped": {
           "default": 0,
-          "title": "Markdown Chars Before",
+          "title": "Markdown Blocks Dropped",
           "type": "integer"
         },
         "markdown_cleaner_version": {
@@ -835,24 +856,29 @@
           "default": null,
           "title": "Markdown Cleaner Version"
         },
-        "pages_after_dedup": {
+        "pages_shortened": {
           "default": 0,
-          "title": "Pages After Dedup",
+          "title": "Pages Shortened",
           "type": "integer"
         },
-        "pages_cleaned": {
+        "pages_unchunked": {
           "default": 0,
-          "title": "Pages Cleaned",
+          "title": "Pages Unchunked",
           "type": "integer"
         },
-        "pages_deduped": {
+        "chunks_produced": {
           "default": 0,
-          "title": "Pages Deduped",
+          "title": "Chunks Produced",
           "type": "integer"
         },
-        "passages_dropped_below_threshold": {
+        "chunks_prefiltered": {
           "default": 0,
-          "title": "Passages Dropped Below Threshold",
+          "title": "Chunks Prefiltered",
+          "type": "integer"
+        },
+        "chunks_sent_to_reranker": {
+          "default": 0,
+          "title": "Chunks Sent To Reranker",
           "type": "integer"
         },
         "prefilter_strategy": {
@@ -867,9 +893,113 @@
           "default": null,
           "title": "Prefilter Strategy"
         },
+        "reranker_batches": {
+          "default": 0,
+          "title": "Reranker Batches",
+          "type": "integer"
+        },
+        "reranker_batches_failed": {
+          "default": 0,
+          "title": "Reranker Batches Failed",
+          "type": "integer"
+        },
+        "reranker_floor_filled": {
+          "default": false,
+          "title": "Reranker Floor Filled",
+          "type": "boolean"
+        },
+        "chunks_reranked": {
+          "default": 0,
+          "title": "Chunks Reranked",
+          "type": "integer"
+        },
+        "passages_dropped_below_threshold": {
+          "default": 0,
+          "title": "Passages Dropped Below Threshold",
+          "type": "integer"
+        },
+        "relevance_threshold_policy": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Relevance Threshold Policy"
+        },
+        "evidence_quality_strategy": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Evidence Quality Strategy"
+        },
+        "evidence_quality_chunks_dropped": {
+          "default": 0,
+          "title": "Evidence Quality Chunks Dropped",
+          "type": "integer"
+        },
+        "evidence_quality_drops": {
+          "items": {
+            "$ref": "#/$defs/EvidenceQualityDrop"
+          },
+          "maxItems": 8,
+          "title": "Evidence Quality Drops",
+          "type": "array"
+        },
+        "evidence_items_omitted": {
+          "default": 0,
+          "title": "Evidence Items Omitted",
+          "type": "integer"
+        },
+        "evidence_bytes_omitted": {
+          "default": 0,
+          "title": "Evidence Bytes Omitted",
+          "type": "integer"
+        },
         "raw_markdown_omitted": {
           "default": 0,
           "title": "Raw Markdown Omitted",
+          "type": "integer"
+        },
+        "chunk_strategy": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Chunk Strategy"
+        },
+        "embedding_degraded": {
+          "default": false,
+          "title": "Embedding Degraded",
+          "type": "boolean"
+        },
+        "reranked": {
+          "default": false,
+          "title": "Reranked",
+          "type": "boolean"
+        },
+        "tokens_returned": {
+          "default": 0,
+          "title": "Tokens Returned",
+          "type": "integer"
+        },
+        "elapsed_ms": {
+          "default": 0,
+          "title": "Elapsed Ms",
           "type": "integer"
         },
         "reason": {
@@ -893,100 +1023,6 @@
           ],
           "default": null,
           "title": "Reason"
-        },
-        "relevance_threshold_policy": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Relevance Threshold Policy"
-        },
-        "reranked": {
-          "default": false,
-          "title": "Reranked",
-          "type": "boolean"
-        },
-        "reranker_batches": {
-          "default": 0,
-          "title": "Reranker Batches",
-          "type": "integer"
-        },
-        "reranker_batches_failed": {
-          "default": 0,
-          "title": "Reranker Batches Failed",
-          "type": "integer"
-        },
-        "reranker_floor_filled": {
-          "default": false,
-          "title": "Reranker Floor Filled",
-          "type": "boolean"
-        },
-        "sub_queries": {
-          "items": {
-            "type": "string"
-          },
-          "title": "Sub Queries",
-          "type": "array"
-        },
-        "subquery_diagnostics": {
-          "items": {
-            "$ref": "#/$defs/SubqueryDiagnostic"
-          },
-          "maxItems": 8,
-          "title": "Subquery Diagnostics",
-          "type": "array"
-        },
-        "tokens_returned": {
-          "default": 0,
-          "title": "Tokens Returned",
-          "type": "integer"
-        },
-        "unresponsive_engines": {
-          "items": {
-            "$ref": "#/$defs/UnresponsiveEngine"
-          },
-          "title": "Unresponsive Engines",
-          "type": "array"
-        },
-        "url_diagnostics": {
-          "items": {
-            "$ref": "#/$defs/UrlDiagnostic"
-          },
-          "title": "Url Diagnostics",
-          "type": "array"
-        },
-        "url_diagnostics_omitted": {
-          "items": {
-            "$ref": "#/$defs/DiagnosticOmission"
-          },
-          "maxItems": 16,
-          "title": "Url Diagnostics Omitted",
-          "type": "array"
-        },
-        "urls_crawled_failed": {
-          "default": 0,
-          "title": "Urls Crawled Failed",
-          "type": "integer"
-        },
-        "urls_crawled_ok": {
-          "default": 0,
-          "title": "Urls Crawled Ok",
-          "type": "integer"
-        },
-        "urls_discovered": {
-          "default": 0,
-          "title": "Urls Discovered",
-          "type": "integer"
-        },
-        "urls_selected": {
-          "default": 0,
-          "title": "Urls Selected",
-          "type": "integer"
         }
       },
       "title": "SearchStats",
@@ -994,9 +1030,27 @@
     },
     "SubqueryDiagnostic": {
       "properties": {
+        "query": {
+          "maxLength": 500,
+          "title": "Query",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "ok",
+            "failed"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
         "elapsed_ms": {
           "minimum": 0,
           "title": "Elapsed Ms",
+          "type": "integer"
+        },
+        "result_count": {
+          "minimum": 0,
+          "title": "Result Count",
           "type": "integer"
         },
         "failure_reason": {
@@ -1007,7 +1061,8 @@
                 "transport_error",
                 "upstream_status_error",
                 "malformed_response",
-                "unavailable"
+                "unavailable",
+                "search_provider_unavailable"
               ],
               "type": "string"
             },
@@ -1017,24 +1072,6 @@
           ],
           "default": null,
           "title": "Failure Reason"
-        },
-        "query": {
-          "maxLength": 500,
-          "title": "Query",
-          "type": "string"
-        },
-        "result_count": {
-          "minimum": 0,
-          "title": "Result Count",
-          "type": "integer"
-        },
-        "status": {
-          "enum": [
-            "ok",
-            "failed"
-          ],
-          "title": "Status",
-          "type": "string"
         }
       },
       "required": [
@@ -1066,17 +1103,33 @@
     },
     "UrlDiagnostic": {
       "properties": {
-        "best_upstream_score": {
-          "anyOf": [
-            {
-              "type": "number"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Best Upstream Score"
+        "url": {
+          "title": "Url",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "engine": {
+          "title": "Engine",
+          "type": "string"
+        },
+        "engines": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 16,
+          "title": "Engines",
+          "type": "array"
+        },
+        "positions": {
+          "items": {
+            "type": "integer"
+          },
+          "maxItems": 16,
+          "title": "Positions",
+          "type": "array"
         },
         "contributing_subqueries": {
           "items": {
@@ -1092,52 +1145,32 @@
           "title": "Contribution Count",
           "type": "integer"
         },
-        "discovery_score": {
-          "title": "Discovery Score",
-          "type": "number"
-        },
-        "engine": {
-          "title": "Engine",
-          "type": "string"
-        },
-        "engines": {
-          "items": {
-            "type": "string"
-          },
-          "maxItems": 16,
-          "title": "Engines",
-          "type": "array"
-        },
-        "filtered_reason": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Filtered Reason"
-        },
         "independent_subquery_count": {
           "default": 0,
           "minimum": 0,
           "title": "Independent Subquery Count",
           "type": "integer"
         },
+        "best_upstream_score": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Best Upstream Score"
+        },
+        "discovery_score": {
+          "title": "Discovery Score",
+          "type": "number"
+        },
         "lexical_selection_score": {
           "default": 0.0,
           "title": "Lexical Selection Score",
           "type": "number"
-        },
-        "positions": {
-          "items": {
-            "type": "integer"
-          },
-          "maxItems": 16,
-          "title": "Positions",
-          "type": "array"
         },
         "selected": {
           "title": "Selected",
@@ -1155,13 +1188,17 @@
           "default": null,
           "title": "Selection Reason"
         },
-        "title": {
-          "title": "Title",
-          "type": "string"
-        },
-        "url": {
-          "title": "Url",
-          "type": "string"
+        "filtered_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Filtered Reason"
         }
       },
       "required": [
@@ -1176,12 +1213,9 @@
     }
   },
   "properties": {
-    "citations": {
-      "items": {
-        "$ref": "#/$defs/Citation"
-      },
-      "title": "Citations",
-      "type": "array"
+    "query": {
+      "title": "Query",
+      "type": "string"
     },
     "passages": {
       "items": {
@@ -1190,9 +1224,15 @@
       "title": "Passages",
       "type": "array"
     },
-    "query": {
-      "title": "Query",
-      "type": "string"
+    "citations": {
+      "items": {
+        "$ref": "#/$defs/Citation"
+      },
+      "title": "Citations",
+      "type": "array"
+    },
+    "stats": {
+      "$ref": "#/$defs/SearchStats"
     },
     "raw_markdown": {
       "anyOf": [
@@ -1214,9 +1254,6 @@
       "default": "thorondor.search.v1",
       "title": "Schema Version",
       "type": "string"
-    },
-    "stats": {
-      "$ref": "#/$defs/SearchStats"
     }
   },
   "required": [
