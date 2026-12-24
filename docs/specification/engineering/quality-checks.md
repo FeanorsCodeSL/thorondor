@@ -13,6 +13,7 @@ This page owns what each quality check of the repository verifies and where it r
 | Compose renders of the base and llama.cpp stacks | Gate 1 | Job `test` of `release-guard` |
 | Compose render of the production slice | Gate 1 | Job `test` of `release-guard`, job `validate` of `publish-images` |
 | MCP conformance profile | [Agent interface](../agent-interface/README.md) | Job `mcp-conformance` of `release-guard` |
+| Container runtime smoke check and Trivy `0.76.2` vulnerability scan (`HIGH,CRITICAL`, fixable only) | No | Job `image-scan` of `release-guard`, job `images` of `publish-images` (both `linux/amd64` and `linux/arm64` before pushing) |
 | [Ruff](#ruff) | Gate 1 | Job `prepare` of `propose-updates` |
 | [SonarQube](#sonarqube) | `scripts/sonar.ps1`, which needs the owner's authorization | Job `scan` of `SonarQube` |
 | [Endurance check](../../agents/verify.md#endurance-check) of a running deployment | `scripts/endurance.py`, which needs the owner's authorization | No |
@@ -84,8 +85,9 @@ It reads `name` and `name[extra]`, each with an optional `==version` and an opti
 | `release-guard` | The `thorondor` package | `scripts/check-release-guard.sh` |
 | `test` | The package with its `dev` extra and `orchestrator/requirements-dev.lock` | `compileall`, both suites, and the Compose renders of the base, llama.cpp and production stacks |
 | `mcp-conformance` | The same as `test`, and the runner that `tools/mcp-conformance/package-lock.json` pins | `scripts/run_mcp_conformance.py`; the job uploads the evidence even when the run fails |
+| `image-scan` | Docker and SHA-256-verified Trivy `0.76.2` | Builds `orchestrator/Dockerfile`, checks non-root read-only startup, absence of `pip`/`ensurepip`, and `/health`, and fails on fixable `HIGH` or `CRITICAL` vulnerabilities |
 
-The `validate` job of `.github/workflows/publish-images.yml` runs the Bash release guard, `compileall`, both suites and the production render before any image is built. [Deployment](../deployment/README.md) owns the rest of that workflow.
+The `validate` job of `.github/workflows/publish-images.yml` runs the Bash release guard, `compileall`, both suites and the production render before any image is built, and its `images` job runs the read-only runtime check and Trivy `0.76.2` scan on both `linux/amd64` and `linux/arm64` before pushing. [Deployment](../deployment/README.md) owns the rest of that workflow.
 
 `.github/workflows/sonar.yml` runs on a push to the branch `dev` and by hand. `.github/workflows/propose-updates.yml` has [its own section](#update-proposals).
 

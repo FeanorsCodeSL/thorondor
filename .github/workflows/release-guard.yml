@@ -91,3 +91,74 @@ jobs:
         with:
           name: thorondor-mcp-conformance
           path: ${{ runner.temp }}/thorondor-mcp-conformance
+
+  image-scan:
+    runs-on: ubuntu-latest
+    env:
+      TRIVY_VERSION: "0.76.2"
+      TRIVY_SHA256_X64: "bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf"
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Build orchestrator image
+        run: docker build -f orchestrator/Dockerfile -t thorondor-orchestrator:ci .
+      - name: Verify read-only container runtime and health
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            --read-only \
+            --cap-drop ALL \
+            --security-opt no-new-privileges:true \
+            --tmpfs /tmp \
+            thorondor-orchestrator:ci \
+            sh -c '
+              test "$(id -u)" = "10001"
+              test "$(stat -c "%u:%g" /var/lib/thorondor)" = "10001:10001"
+              ! command -v pip >/dev/null 2>&1
+              ! command -v pip3 >/dev/null 2>&1
+              ! python -c "import pip" 2>/dev/null
+              ! python -c "import ensurepip" 2>/dev/null
+            '
+          cid=""
+          cleanup() {
+            if [ -n "$cid" ]; then
+              docker rm -f "$cid" >/dev/null 2>&1 || true
+            fi
+          }
+          trap cleanup EXIT
+          cid="$(docker run -d \
+            --read-only \
+            --cap-drop ALL \
+            --security-opt no-new-privileges:true \
+            --tmpfs /tmp \
+            --tmpfs /var/lib/thorondor:uid=10001,gid=10001 \
+            --env-file .env.example \
+            thorondor-orchestrator:ci)"
+          ready=0
+          for _ in $(seq 1 30); do
+            if docker exec "$cid" python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8080/health').status==200 else 1)" 2>/dev/null; then
+              ready=1
+              break
+            fi
+            sleep 0.5
+          done
+          if [ "$ready" -ne 1 ]; then
+            docker logs "$cid" || true
+            exit 1
+          fi
+      - name: Install Trivy
+        run: |
+          set -euo pipefail
+          archive="${RUNNER_TEMP}/trivy-${TRIVY_VERSION}.tar.gz"
+          curl -fsSL "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz" -o "$archive"
+          printf '%s  %s\n' "${TRIVY_SHA256_X64}" "$archive" | sha256sum -c -
+          tar -xzf "$archive" -C "${RUNNER_TEMP}" trivy
+          chmod 0755 "${RUNNER_TEMP}/trivy"
+      - name: Scan image for fixable HIGH and CRITICAL vulnerabilities
+        run: |
+          "${RUNNER_TEMP}/trivy" image \
+            --scanners vuln \
+            --severity HIGH,CRITICAL \
+            --ignore-unfixed \
+            --skip-version-check \
+            --exit-code 1 \
+            thorondor-orchestrator:ci

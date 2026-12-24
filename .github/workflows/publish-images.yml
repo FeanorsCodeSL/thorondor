@@ -58,6 +58,9 @@ jobs:
   images:
     runs-on: ubuntu-latest
     needs: validate
+    env:
+      TRIVY_VERSION: "0.76.2"
+      TRIVY_SHA256_X64: "bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf"
     strategy:
       fail-fast: false
       matrix:
@@ -69,6 +72,98 @@ jobs:
       - uses: actions/checkout@v7.0.1
       - uses: docker/setup-qemu-action@v4.4.0
       - uses: docker/setup-buildx-action@v4.4.1
+      - name: Install Trivy
+        run: |
+          set -euo pipefail
+          archive="${RUNNER_TEMP}/trivy-${TRIVY_VERSION}.tar.gz"
+          curl -fsSL "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz" -o "$archive"
+          printf '%s  %s\n' "${TRIVY_SHA256_X64}" "$archive" | sha256sum -c -
+          tar -xzf "$archive" -C "${RUNNER_TEMP}" trivy
+          chmod 0755 "${RUNNER_TEMP}/trivy"
+      - name: Build linux/amd64 image for verification
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: ${{ matrix.image.context }}
+          file: ${{ matrix.image.dockerfile }}
+          platforms: linux/amd64
+          load: true
+          tags: ${{ matrix.image.name }}:scan-amd64
+          cache-from: type=gha,scope=${{ matrix.image.name }}
+      - name: Build linux/arm64 archive for vulnerability scan
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: ${{ matrix.image.context }}
+          file: ${{ matrix.image.dockerfile }}
+          platforms: linux/arm64
+          tags: ${{ matrix.image.name }}:scan-arm64
+          outputs: type=docker,dest=${{ runner.temp }}/${{ matrix.image.name }}-arm64.tar
+          cache-from: type=gha,scope=${{ matrix.image.name }}
+      - name: Verify read-only container runtime and health
+        env:
+          IMAGE_NAME: ${{ matrix.image.name }}
+        run: |
+          set -euo pipefail
+          image="${IMAGE_NAME}:scan-amd64"
+          docker run --rm \
+            --read-only \
+            --cap-drop ALL \
+            --security-opt no-new-privileges:true \
+            --tmpfs /tmp \
+            "$image" \
+            sh -c '
+              test "$(id -u)" = "10001"
+              test "$(stat -c "%u:%g" /var/lib/thorondor)" = "10001:10001"
+              ! command -v pip >/dev/null 2>&1
+              ! command -v pip3 >/dev/null 2>&1
+              ! python -c "import pip" 2>/dev/null
+              ! python -c "import ensurepip" 2>/dev/null
+            '
+          cid=""
+          cleanup() {
+            if [ -n "$cid" ]; then
+              docker rm -f "$cid" >/dev/null 2>&1 || true
+            fi
+          }
+          trap cleanup EXIT
+          cid="$(docker run -d \
+            --read-only \
+            --cap-drop ALL \
+            --security-opt no-new-privileges:true \
+            --tmpfs /tmp \
+            --tmpfs /var/lib/thorondor:uid=10001,gid=10001 \
+            --env-file .env.example \
+            "$image")"
+          ready=0
+          for _ in $(seq 1 30); do
+            if docker exec "$cid" python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8080/health').status==200 else 1)" 2>/dev/null; then
+              ready=1
+              break
+            fi
+            sleep 0.5
+          done
+          if [ "$ready" -ne 1 ]; then
+            docker logs "$cid" || true
+            exit 1
+          fi
+      - name: Scan linux/amd64 and linux/arm64 images with Trivy
+        env:
+          IMAGE_NAME: ${{ matrix.image.name }}
+        run: |
+          set -euo pipefail
+          "${RUNNER_TEMP}/trivy" image \
+            --scanners vuln \
+            --severity HIGH,CRITICAL \
+            --ignore-unfixed \
+            --skip-version-check \
+            --exit-code 1 \
+            "${IMAGE_NAME}:scan-amd64"
+          "${RUNNER_TEMP}/trivy" image \
+            --scanners vuln \
+            --severity HIGH,CRITICAL \
+            --ignore-unfixed \
+            --skip-version-check \
+            --exit-code 1 \
+            --input "${RUNNER_TEMP}/${IMAGE_NAME}-arm64.tar"
       - uses: docker/login-action@v4.8.0
         with:
           registry: ${{ env.REGISTRY }}
@@ -151,6 +246,7 @@ jobs:
         run: |
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" THORONDOR_IMAGE_DIGESTS.md --clobber
+            gh release edit "$RELEASE_TAG" --notes-file THORONDOR_IMAGE_DIGESTS.md
           elif [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
             gh release create "$RELEASE_TAG" THORONDOR_IMAGE_DIGESTS.md \
               --title "Thorondor ${RELEASE_TAG}" \

@@ -5,7 +5,13 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 COPY orchestrator/requirements.lock ./requirements.lock
-RUN pip install --no-cache-dir -r requirements.lock \
+RUN pip install --no-cache-dir --disable-pip-version-check --root-user-action=ignore -r requirements.lock \
+    && python -m pip uninstall --yes --disable-pip-version-check --root-user-action=ignore pip \
+    && rm -rf \
+        /usr/local/bin/pip* \
+        /usr/local/lib/python*/site-packages/pip* \
+        /usr/local/lib/python*/ensurepip \
+        /root/.cache/pip \
     && useradd --create-home --uid 10001 --shell /usr/sbin/nologin appuser \
     && install -d -o appuser -g appuser /var/lib/thorondor
 COPY --chown=appuser:appuser --chmod=0555 \
