@@ -22,7 +22,7 @@ The SearXNG digest of the templates is the start of a new deployment. The env fi
 `.github/workflows/publish-images.yml` runs on a pushed tag `v*.*.*`, or by hand with the inputs `image_tag` and `create_release`.
 
 1. The job `validate` runs the Bash release guard, compiles the Python sources, runs the two test suites and renders `docker-compose.production.yml`.
-2. The job `images` builds `thorondor-orchestrator` for `linux/amd64` and `linux/arm64`, pushes it to `ghcr.io/feanorscodesl` and stores the artifact `image-digest-thorondor-orchestrator`, with its digest reference and tags.
+2. The job `images` builds `thorondor-orchestrator` for `linux/amd64` and `linux/arm64`, verifies read-only non-root startup and `/health` on `linux/amd64`, and scans both architectures with pinned Trivy `0.76.2` (`--scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1`) before logging in and pushing the multi-arch image to `ghcr.io/feanorscodesl`. It stores the artifact `image-digest-thorondor-orchestrator`, with its digest reference and tags.
 3. The job `release` runs for a tag, or by hand with `create_release`. It writes the digest file into `THORONDOR_IMAGE_DIGESTS.md` and attaches it to the GitHub release of the tag, which it creates when it is missing.
 
 | Tag of an image | Written when |
