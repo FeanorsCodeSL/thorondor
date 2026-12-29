@@ -8,7 +8,7 @@ Security fixes land on `main` and ship in the next release. Older releases get n
 
 ## Reporting a Vulnerability
 
-Do not open a public issue or pull request. If the `Security` tab of the repository on GitHub offers `Report a vulnerability`, use it. If it does not, contact the maintainer privately before you publish anything. Include:
+[Report a vulnerability privately on GitHub](https://github.com/FeanorsCodeSL/thorondor/security/advisories/new). Keep sensitive details out of public issues and pull requests. The following information helps maintainers assess a report.
 
 - the route, script or container that is affected;
 - the steps that show the problem;

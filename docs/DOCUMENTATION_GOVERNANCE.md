@@ -40,6 +40,7 @@ Update these documents in the same change as the code. A capability's documents 
 | A new capability | Its folder and `README.md`, a row in the [capability list](specification/README.md#capabilities), and its rows in [implementation.md](specification/implementation.md) and [REPO_NAVIGATION_MAP.md](REPO_NAVIGATION_MAP.md) |
 | A new or changed term | [GLOSSARY.md](../GLOSSARY.md) |
 | A decision that explains today's behavior | A record in `docs/adr/` with a number of the capability's block, listed in [docs/adr/README.md](adr/README.md) and under the capability's `Architectural decisions` |
+| Public reporting or contribution guidance | [Contributing](../CONTRIBUTING.md), [Security policy](../SECURITY.md) and the affected templates in `.github/` |
 | A kind of change this table does not name | A new row in this table |
 
 ## Ownership
