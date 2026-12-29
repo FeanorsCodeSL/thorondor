@@ -11,7 +11,7 @@ Where each image reference is kept, what `publish-images` publishes and what use
 | Crawl4AI | `docker-compose.yml`, `.env.example`, `.env.production.example` | Digest |
 | llama.cpp | `.env.llamacpp.example` | Tag `server-v<version>` with a digest |
 | Python base image | `orchestrator/Dockerfile` | Digest |
-| `thorondor-orchestrator` | `.env.example`, `.env.production.example` | Tag `2026.12.24` at `ghcr.io/feanorscodesl` |
+| `thorondor-orchestrator` | `.env.example`, `.env.production.example` | Tag `2026.12.29` at `ghcr.io/feanorscodesl` |
 
 `thorondor_cli/templates/` holds a copy of each `.env*.example` file. The release guard rejects `:latest` in the Compose files and templates, a copy that differs, a Crawl4AI image without a digest in `docker-compose.yml`, a SearXNG image without a digest in `.env.example`, and a SearXNG or Crawl4AI image without a digest in `.env.production.example`. It does not check the digest of the other references.
 
