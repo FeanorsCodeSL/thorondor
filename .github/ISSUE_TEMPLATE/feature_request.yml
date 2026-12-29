@@ -1,0 +1,17 @@
+name: Feature request
+description: Suggest an improvement to Thorondor.
+body:
+  - type: textarea
+    id: task
+    attributes:
+      label: What are you trying to do?
+      description: What should a search or setup task let you do?
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What would a useful result look like?
+      description: Give an example using public or fictional data and describe any workaround.
+    validations:
+      required: true

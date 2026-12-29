@@ -3,51 +3,51 @@
 
 Facts about third-party images, models, tools and site interfaces that this repository cannot check by itself, with the source of each. Read this page before you replace a pinned image or model, or rely on how one behaves. Every fact is about the pinned version.
 
-Last verified: 2026-12-22
+Last verified: 2026-12-29
 
 An image fact comes from `docker buildx imagetools inspect <image>@<digest>`, which reads the registry without pulling the image. A source link points at the commit or tag the image names.
 
 ## SearXNG
 
-`searxng/searxng@sha256:56b2e6d3c3d1ba7dc91d85404a84fadf9138e7ccb88bdd55571f2840390354e6`
+`searxng/searxng@sha256:65fbc80818551d6709ec3e231a4c33fa10fa51102be750fae1cffa0f5d29103b`
 
 | Fact | Source |
 |---|---|
-| Version `2026.12.22-3d7dbb6a3`, commit `3d7dbb6a3d56a70ee3126750a152168a9baca078`, license `AGPL-3.0-or-later` | Image labels |
+| Version `2026.12.26-34c191342`, commit `34c191342322802232b0769e07c3bf5c48e22a93`, license `AGPL-3.0-or-later` | Image labels |
 | Platforms `linux/amd64`, `linux/arm64` and `linux/arm/v7` | Image index |
-| `SEARXNG_SECRET` and `SEARXNG_BASE_URL` replace `server.secret_key` and `server.base_url` of `settings.yml` | [`searx/settings_defaults.py`](https://github.com/searxng/searxng/blob/3d7dbb6a3d56a70ee3126750a152168a9baca078/searx/settings_defaults.py) |
-| The default `search.formats` is `html` only; a format that is not listed gets `403` | [`searx/settings.yml`](https://github.com/searxng/searxng/blob/3d7dbb6a3d56a70ee3126750a152168a9baca078/searx/settings.yml), [`searx/webapp.py`](https://github.com/searxng/searxng/blob/3d7dbb6a3d56a70ee3126750a152168a9baca078/searx/webapp.py) |
+| `SEARXNG_SECRET` and `SEARXNG_BASE_URL` replace `server.secret_key` and `server.base_url` of `settings.yml` | [`searx/settings_defaults.py`](https://github.com/searxng/searxng/blob/34c191342322802232b0769e07c3bf5c48e22a93/searx/settings_defaults.py) |
+| The default `search.formats` is `html` only; a format that is not listed gets `403` | [`searx/settings.yml`](https://github.com/searxng/searxng/blob/34c191342322802232b0769e07c3bf5c48e22a93/searx/settings.yml), [`searx/webapp.py`](https://github.com/searxng/searxng/blob/34c191342322802232b0769e07c3bf5c48e22a93/searx/webapp.py) |
 | `/healthz` returns the constant `OK` | `searx/webapp.py` |
-| `/search` asks the engines that `engines` names, also those that are `disabled`. It leaves out a name it does not know, and asks all engines of the default category when it knows none | [`searx/webadapter.py`](https://github.com/searxng/searxng/blob/3d7dbb6a3d56a70ee3126750a152168a9baca078/searx/webadapter.py) |
+| `/search` asks the engines that `engines` names, also those that are `disabled`. It leaves out a name it does not know, and asks all engines of the default category when it knows none | [`searx/webadapter.py`](https://github.com/searxng/searxng/blob/34c191342322802232b0769e07c3bf5c48e22a93/searx/webadapter.py) |
 | `/config` lists every configured engine with `name`, `enabled` and `time_range_support` | `searx/webapp.py` |
-| With `time_range`, an engine without `time_range_support` is skipped and not listed in `unresponsive_engines` | [`searx/search/processors/abstract.py`](https://github.com/searxng/searxng/blob/3d7dbb6a3d56a70ee3126750a152168a9baca078/searx/search/processors/abstract.py) |
-| A word of the query that starts with `!`, `:` or `<` can change the engines, the language or the time limit, or answer with a redirect | [`searx/query.py`](https://github.com/searxng/searxng/blob/3d7dbb6a3d56a70ee3126750a152168a9baca078/searx/query.py) |
+| With `time_range`, an engine without `time_range_support` is skipped and not listed in `unresponsive_engines` | [`searx/search/processors/abstract.py`](https://github.com/searxng/searxng/blob/34c191342322802232b0769e07c3bf5c48e22a93/searx/search/processors/abstract.py) |
+| A word of the query that starts with `!`, `:` or `<` can change the engines, the language or the time limit, or answer with a redirect | [`searx/query.py`](https://github.com/searxng/searxng/blob/34c191342322802232b0769e07c3bf5c48e22a93/searx/query.py) |
 | After a failure SearXNG suspends an engine for `suspended_times` or `ban_time_on_fail`, in memory; by default up to 15 days after a CAPTCHA of Cloudflare. `0` turns it off | `searx/settings.yml`, `searx/search/processors/abstract.py` |
-| The start fails when an engine has the name of one with known languages and `language_support` is not `true` | [`searx/engines/__init__.py`](https://github.com/searxng/searxng/blob/3d7dbb6a3d56a70ee3126750a152168a9baca078/searx/engines/__init__.py) |
-| The engine `mediawiki` asks for five results per page, and `search_type: text` makes it a full-text search | [`searx/engines/mediawiki.py`](https://github.com/searxng/searxng/blob/3d7dbb6a3d56a70ee3126750a152168a9baca078/searx/engines/mediawiki.py) |
-| The entry point runs as root and makes the user `searxng` the owner of the mounted configuration folder, unless `FORCE_OWNERSHIP` is changed | [`container/entrypoint.sh`](https://github.com/searxng/searxng/blob/3d7dbb6a3d56a70ee3126750a152168a9baca078/container/entrypoint.sh) |
+| The start fails when an engine has the name of one with known languages and `language_support` is not `true` | [`searx/engines/__init__.py`](https://github.com/searxng/searxng/blob/34c191342322802232b0769e07c3bf5c48e22a93/searx/engines/__init__.py) |
+| The engine `mediawiki` asks for five results per page, and `search_type: text` makes it a full-text search | [`searx/engines/mediawiki.py`](https://github.com/searxng/searxng/blob/34c191342322802232b0769e07c3bf5c48e22a93/searx/engines/mediawiki.py) |
+| The entry point runs as root and makes the user `searxng` the owner of the mounted configuration folder, unless `FORCE_OWNERSHIP` is changed | [`container/entrypoint.sh`](https://github.com/searxng/searxng/blob/34c191342322802232b0769e07c3bf5c48e22a93/container/entrypoint.sh) |
 
 ## Crawl4AI
 
-`unclecode/crawl4ai@sha256:4603d7c4d69769673dfa1214fa9abbcac2a874d4d9af07d784782af528b65c68`
+`unclecode/crawl4ai@sha256:4164cb5aa9e5541c9ed1ddc68e76080c6faf1224e0f3594fca1aedaaacf7be8c`
 
 | Fact | Source |
 |---|---|
-| Version `0.9.6`; the image user is `appuser` | Image label `c4ai.version` and image configuration |
+| Version `0.9.7`; the image user is `appuser` | Image label `c4ai.version` and image configuration |
 | Platforms `linux/amd64` and `linux/arm64` | Image index |
-| License Apache-2.0, with an added requirement: a distribution or public use shows a given attribution sentence | [`LICENSE`](https://github.com/unclecode/crawl4ai/blob/v0.9.6/LICENSE) |
-| The server listens on every interface only when `CRAWL4AI_API_TOKEN` is set, and on `127.0.0.1` without it | [`deploy/docker/entrypoint.sh`](https://github.com/unclecode/crawl4ai/blob/v0.9.6/deploy/docker/entrypoint.sh) |
-| Every route needs the token as a bearer token, except the health check, `/`, `/monitor`, `/token` and the pages under `/dashboard`, `/playground` and `/static` | [`deploy/docker/server.py`](https://github.com/unclecode/crawl4ai/blob/v0.9.6/deploy/docker/server.py) |
+| License Apache-2.0, with an added requirement: a distribution or public use shows a given attribution sentence | [`LICENSE`](https://github.com/unclecode/crawl4ai/blob/v0.9.7/LICENSE) |
+| The server listens on every interface only when `CRAWL4AI_API_TOKEN` is set, and on `127.0.0.1` without it | [`deploy/docker/entrypoint.sh`](https://github.com/unclecode/crawl4ai/blob/v0.9.7/deploy/docker/entrypoint.sh) |
+| Every route needs the token as a bearer token, except the health check, `/`, `/monitor`, `/token` and the pages under `/dashboard`, `/playground` and `/static` | [`deploy/docker/server.py`](https://github.com/unclecode/crawl4ai/blob/v0.9.7/deploy/docker/server.py) |
 | `/health` returns `status` `ok`, a timestamp and the version, and checks nothing else | `deploy/docker/server.py` |
-| The server starts its own proxy on localhost for the browser. The proxy resolves a host once, refuses it when an address is not globally routable, and connects to the resolved address. `CRAWL4AI_ALLOW_INTERNAL_URLS=true` turns that check off | [`deploy/docker/egress_broker.py`](https://github.com/unclecode/crawl4ai/blob/v0.9.6/deploy/docker/egress_broker.py), [`deploy/docker/egress_proxy.py`](https://github.com/unclecode/crawl4ai/blob/v0.9.6/deploy/docker/egress_proxy.py) |
-| A request that names a proxy or browser arguments is refused | [`crawl4ai/async_configs.py`](https://github.com/unclecode/crawl4ai/blob/v0.9.6/crawl4ai/async_configs.py) |
-| The full Chromium of the image does not start while `~/.config` is not writable. Crawl4AI then logs `Full Chromium failed to start` and uses `chrome-headless-shell`. [This is intended](../../adr/0241-pages-are-opened-with-the-reduced-browser.md). A request cannot choose the browser: `chrome_channel` and `channel` are refused | [`crawl4ai/browser_manager.py`](https://github.com/unclecode/crawl4ai/blob/v0.9.6/crawl4ai/browser_manager.py), `crawl4ai/async_configs.py` |
-| The upstream Compose file sets the same user, read-only filesystem, `tmpfs` mounts and dropped capabilities, and a process limit of 512 | [`docker-compose.yml`](https://github.com/unclecode/crawl4ai/blob/v0.9.6/docker-compose.yml) |
-| The server opens no new browser while the memory use is at 95 % or more of the memory limit of the container, or of the memory of the host when the container has no limit | [`deploy/docker/utils.py`](https://github.com/unclecode/crawl4ai/blob/v0.9.6/deploy/docker/utils.py), [`deploy/docker/crawler_pool.py`](https://github.com/unclecode/crawl4ai/blob/v0.9.6/deploy/docker/crawler_pool.py), [`deploy/docker/config.yml`](https://github.com/unclecode/crawl4ai/blob/v0.9.6/deploy/docker/config.yml) |
-| `max_pages_before_recycle` in the browser configuration of a request replaces the browser session after that number of pages. The server's own value is 200 | [`deploy/docker/crawler_pool.py`](https://github.com/unclecode/crawl4ai/blob/v0.9.6/deploy/docker/crawler_pool.py), `crawl4ai/async_configs.py` |
+| The server starts its own proxy on localhost for the browser. The proxy resolves a host once, refuses it when an address is not globally routable, and connects to the resolved address. `CRAWL4AI_ALLOW_INTERNAL_URLS=true` turns that check off | [`deploy/docker/egress_broker.py`](https://github.com/unclecode/crawl4ai/blob/v0.9.7/deploy/docker/egress_broker.py), [`deploy/docker/egress_proxy.py`](https://github.com/unclecode/crawl4ai/blob/v0.9.7/deploy/docker/egress_proxy.py) |
+| A request that names a proxy or browser arguments is refused | [`crawl4ai/async_configs.py`](https://github.com/unclecode/crawl4ai/blob/v0.9.7/crawl4ai/async_configs.py) |
+| The full Chromium of the image does not start while `~/.config` is not writable. Crawl4AI then logs `Full Chromium failed to start` and uses `chrome-headless-shell`. [This is intended](../../adr/0241-pages-are-opened-with-the-reduced-browser.md). A request cannot choose the browser: `chrome_channel` and `channel` are refused | [`crawl4ai/browser_manager.py`](https://github.com/unclecode/crawl4ai/blob/v0.9.7/crawl4ai/browser_manager.py), `crawl4ai/async_configs.py` |
+| The upstream Compose file sets the same user, read-only filesystem, `tmpfs` mounts and dropped capabilities, and a process limit of 512 | [`docker-compose.yml`](https://github.com/unclecode/crawl4ai/blob/v0.9.7/docker-compose.yml) |
+| The server opens no new browser while the memory use is at 95 % or more of the memory limit of the container, or of the memory of the host when the container has no limit | [`deploy/docker/utils.py`](https://github.com/unclecode/crawl4ai/blob/v0.9.7/deploy/docker/utils.py), [`deploy/docker/crawler_pool.py`](https://github.com/unclecode/crawl4ai/blob/v0.9.7/deploy/docker/crawler_pool.py), [`deploy/docker/config.yml`](https://github.com/unclecode/crawl4ai/blob/v0.9.7/deploy/docker/config.yml) |
+| `max_pages_before_recycle` in the browser configuration of a request replaces the browser session after that number of pages. The server's own value is 200 | [`deploy/docker/crawler_pool.py`](https://github.com/unclecode/crawl4ai/blob/v0.9.7/deploy/docker/crawler_pool.py), `crawl4ai/async_configs.py` |
 | A `page_timeout` above 60,000 milliseconds is lowered to that value | `crawl4ai/async_configs.py` |
-| A request whose browser configuration names no `user_agent` gets `DEFAULT_USER_AGENT`, which names Chrome 158 on Linux. The browser of the image is Chromium 159.0.8154.6 | [`crawl4ai/user_agent_generator.py`](https://github.com/unclecode/crawl4ai/blob/v0.9.6/crawl4ai/user_agent_generator.py), `crawl4ai/async_configs.py` |
-| A page with a block pattern, almost no text or no content elements gets `success` `false` and an `error_message` that starts with `Blocked by anti-bot protection` | [`crawl4ai/antibot_detector.py`](https://github.com/unclecode/crawl4ai/blob/v0.9.6/crawl4ai/antibot_detector.py) |
+| A request whose browser configuration names no `user_agent` gets `DEFAULT_USER_AGENT`, which names Chrome 161 on Linux. The browser of the image is Chromium 161.0.8219.4 | [`crawl4ai/user_agent_generator.py`](https://github.com/unclecode/crawl4ai/blob/v0.9.7/crawl4ai/user_agent_generator.py), `crawl4ai/async_configs.py` |
+| A page with a block pattern, almost no text or no content elements gets `success` `false` and an `error_message` that starts with `Blocked by anti-bot protection` | [`crawl4ai/antibot_detector.py`](https://github.com/unclecode/crawl4ai/blob/v0.9.7/crawl4ai/antibot_detector.py) |
 
 ## llama.cpp
 
@@ -64,7 +64,7 @@ An image fact comes from `docker buildx imagetools inspect <image>@<digest>`, wh
 
 ## Python base image
 
-`python@sha256:608ead88b4be5e5f73e861b3fc7cc07076c9565a907051140a252e4d7be36534` contains Python 3.13.18 for `linux/amd64`, `linux/arm64` and six other platforms (image environment and index).
+`python@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f` contains Python 3.13.18 for `linux/amd64`, `linux/arm64` and six other platforms (image environment and index).
 
 ## Models
 
@@ -111,7 +111,7 @@ What the [browser backup](../search/browser-backup.md) relies on. DuckDuckGo doc
 |---|---|
 | `https://duckduckgo.com/?ia=web&q=<query>` shows its results in the element with `data-testid="mainline"`. A result of the web is an `li` with `data-layout="organic"`. It holds the title in the link `data-testid="result-title-a"` and the snippet in `data-result="snippet"`, where a date is a `span` of its own. An advertisement has the `data-layout` `ad`; `related_searches` and `wikinlp` were seen too | Pages opened by the pinned Crawl4AI |
 | Such a page had ten results of the web, and a request for it took 2.6 to 3.7 s, with the two seconds in which it settles | As above, eight requests |
-| `df` with `d`, `w`, `m` or `y` limits the age of the results | `time_range_dict` in [`searx/engines/duckduckgo.py`](https://github.com/searxng/searxng/blob/3d7dbb6a3d56a70ee3126750a152168a9baca078/searx/engines/duckduckgo.py) |
+| `df` with `d`, `w`, `m` or `y` limits the age of the results | `time_range_dict` in [`searx/engines/duckduckgo.py`](https://github.com/searxng/searxng/blob/34c191342322802232b0769e07c3bf5c48e22a93/searx/engines/duckduckgo.py) |
 | `!` before a word sends the query to the search of another site, and `\` before the query opens the first result | [Search syntax](https://duckduckgo.com/duckduckgo-help-pages/results/syntax/) |
 | A challenge is a form with `id="challenge-form"`. Its parts have classes and `data-testid` values that start with `anomaly-modal`. This project has not met one: the marks come from the pages without scripts that others stored, and nobody checked them on the page with scripts | `is_ddg_captcha` in `searx/engines/duckduckgo.py`, stored pages of [DonSeTch](https://github.com/dondai44423/donsetch/blob/1f3b342caed5241187a3c06c901c6973f618e035/tests/fixtures/ddg-anomaly.html) and [svipall](https://github.com/illien-dev/svipall/blob/6f66e2ec5bd2e8ef43bd897a650c58129efba6ab/crates/svipall/tests/fixtures/search/ddg-html.anomaly.html) |
 

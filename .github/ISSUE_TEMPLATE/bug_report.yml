@@ -1,0 +1,29 @@
+name: Bug report
+description: Report a problem with search, fetching, mapping, crawling or setup.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is public. Omit tokens, private URLs, real queries and private page contents.
+        [Report a vulnerability privately](https://github.com/FeanorsCodeSL/thorondor/security/advisories/new).
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Include the release, deployment mode, OS and client (REST or MCP).
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we reproduce this?
+      description: Use a minimal example with sample data.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened and what did you expect?
+      description: Include any relevant error message with sensitive details removed.
+    validations:
+      required: true
