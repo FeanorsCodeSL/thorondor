@@ -1,5 +1,13 @@
 # Thorondor
 
+<a href="https://feanorscode.com/en#thorondor"><img src="docs/images/card.png" alt="Thorondor. Web search for agents, on your machine." width="100%"></a>
+
+**Give AI agents web search with sources, ranked on your own machine.**
+
+[![Checks](https://github.com/FeanorsCodeSL/thorondor/actions/workflows/release-guard.yml/badge.svg?branch=main)](https://github.com/FeanorsCodeSL/thorondor/actions/workflows/release-guard.yml)
+[![Latest release](https://img.shields.io/github/v/release/FeanorsCodeSL/thorondor?label=release)](https://github.com/FeanorsCodeSL/thorondor/releases/latest)
+[![MIT license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
 Thorondor gives an AI agent a web search that you run on your own machine. The agent asks a question; Thorondor looks it up on public search engines, reads the pages it finds, and hands back the few passages that answer the question best, each with a link to its source.
 
 The models that sort and rank the passages run on your machine too, so you need no account with a paid search service.
@@ -10,17 +18,6 @@ The models that sort and rank the passages run on your machine too, so you need 
 - **Goes easy on search engines.** It asks a few at a time, pauses between questions, and leaves an engine alone for a while when it refuses. All your agents share these pauses.
 - **Reads pages you name.** Give it one to four addresses. For each one it reads the live page and returns the content, or says why it could not get it: the site refused, the page took too long, the address is not allowed.
 - **Explores one site.** It lists the pages of a site, or reads a limited number of them, and follows the rules the site sets for crawlers in its `robots.txt`.
-
-## What it does not do
-
-- **It does not write answers.** It returns evidence, and your agent writes the answer.
-- **It does not keep a copy of the web.** Every search reads the web again.
-- **It does not hide your searches.** Search terms go to public search engines, and the sites it reads see a visit from your network.
-- **It does not ask permission to open a single page.** A page you name, or one that a search found, opens as in a normal browser, without a look at the rules the site sets for robots. Only when it explores a whole site does it say its name and follow those rules.
-- **It does not solve tests made for people.** When a site or a search engine asks for proof that a person is there, it stops.
-- **It has no login.** It listens only on your own machine unless you change that. Before you open it to a network, put something in front of it that asks for a login and limits use; the [security policy](SECURITY.md) says more.
-- **It does not vouch for what a page says.** Text from the web is marked as untrusted, because a page can be wrong or can try to trick an agent.
-- **It does not act on pages or keep a schedule.** It does not click, sign in or fill in forms, and it sends no alerts.
 
 ## Start it
 
@@ -143,6 +140,17 @@ docker compose --env-file .env --env-file .env.llamacpp -f docker-compose.yml -f
 ```
 
 To start it again, repeat step 4.
+
+## What it does not do
+
+- **It does not write answers.** It returns evidence, and your agent writes the answer.
+- **It does not keep a copy of the web.** Every search reads the web again.
+- **It does not hide your searches.** Search terms go to public search engines, and the sites it reads see a visit from your network.
+- **It does not ask permission to open a single page.** A page you name, or one that a search found, opens as in a normal browser, without a look at the rules the site sets for robots. Only when it explores a whole site does it say its name and follow those rules.
+- **It does not solve tests made for people.** When a site or a search engine asks for proof that a person is there, it stops.
+- **It has no login.** It listens only on your own machine unless you change that. Before you open it to a network, put something in front of it that asks for a login and limits use; the [security policy](SECURITY.md) says more.
+- **It does not vouch for what a page says.** Text from the web is marked as untrusted, because a page can be wrong or can try to trick an agent.
+- **It does not act on pages or keep a schedule.** It does not click, sign in or fill in forms, and it sends no alerts.
 
 ## Map
 
