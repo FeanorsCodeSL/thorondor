@@ -123,7 +123,7 @@ Docker Compose can print values of the env file in an error, so the script drops
 
 ## Accept an update proposal
 
-Once a week a workflow opens or refreshes the Draft pull request `Update dependencies and images` against `dev`. It contains newer images and Python packages with their locks ([update proposals](../engineering/quality-checks.md#update-proposals)).
+Once a week a workflow opens or refreshes the Draft pull request `Update dependencies and images` against `main`. It contains newer images and Python packages with their locks ([update proposals](../engineering/quality-checks.md#update-proposals)).
 
 1. Read the test result in the text. A failed check stays with the proposal: repair the code on the branch, or close the pull request.
 2. For each changed image, read the license and the release notes, and check each listed fact against the new version. Correct [upstream components](upstream-components.md) with its `Last verified:` line, [THIRD-PARTY-NOTICES.md](../../../THIRD-PARTY-NOTICES.md) and every listed line that names the old version, on the same branch.
