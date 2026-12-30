@@ -214,7 +214,7 @@ Numbers `0900` to `0999`.
 - [Pipeline stages sit behind Protocol interfaces](0900-pipeline-stages-behind-protocols.md)
 - [No source comes from Wigolo, Firecrawl, SearXNG or Crawl4AI](0901-no-source-from-reference-projects.md)
 - [Services install complete dependency locks](0902-complete-dependency-locks.md)
-- [SonarQube analyzes pushes to `dev` on the organization's own runner](0903-sonarqube-on-dev.md)
+- [SonarQube analysis runs by hand](0903-sonarqube-by-hand.md)
 - [Code carries no explanatory comments](0904-no-explanatory-comments.md)
 - [The release guard runs the documentation checker](0905-release-guard-checks-documentation.md)
 - [The specification has one folder per area of behavior](0906-capabilities-follow-behavior.md)

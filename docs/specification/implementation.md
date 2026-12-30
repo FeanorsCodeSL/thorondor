@@ -106,7 +106,6 @@ Source path → owning capability. `KB-MAP` fails when a path that a `source_are
 | `scripts/sonar.ps1` | [Engineering](engineering/README.md) |
 | `.github/workflows/propose-updates.yml` | [Engineering](engineering/README.md) |
 | `.github/workflows/release-guard.yml` | [Engineering](engineering/README.md) |
-| `.github/workflows/sonar.yml` | [Engineering](engineering/README.md) |
 | `scripts/docs/**` | [Engineering](engineering/README.md) |
 | `pyproject.toml` | [Engineering](engineering/README.md) |
 | `uv.lock` | [Engineering](engineering/README.md) |
