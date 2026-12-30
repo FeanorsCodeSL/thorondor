@@ -1,6 +1,6 @@
 **What changes for users?**
 
-Describe the problem, the result and any related issue. Target `dev` for contributions.
+Describe the problem, the result and any related issue. Target `main`.
 
 **How did you verify the change?**
 

@@ -122,9 +122,7 @@ def _prepare_workspace(tmp_path: Path) -> tuple[Path, Path, Path]:
         "deploy-llamacpp.ps1",
     ):
         target = scripts_dir / name
-        shutil.copyfile(ROOT / "scripts" / name, target)
-        if name.endswith(".sh"):
-            target.chmod(0o755)
+        shutil.copy(ROOT / "scripts" / name, target)
     for env_name in (".env.example", ".env.llamacpp.example"):
         shutil.copyfile(ROOT / env_name, workspace / env_name)
 

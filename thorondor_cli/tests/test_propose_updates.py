@@ -685,7 +685,7 @@ class PublishStep:
     def run(self, content: str) -> subprocess.CompletedProcess[str]:
         clone = self.folder / f"clone-{content}"
         run_command(
-            ["git", "clone", "--quiet", "--branch", "dev", str(self.remote), str(clone)],
+            ["git", "clone", "--quiet", "--branch", "main", str(self.remote), str(clone)],
             self.folder,
         )
         (clone / "pins.txt").write_text(f"{content}\n", encoding="utf-8", newline="")
@@ -702,8 +702,8 @@ class PublishStep:
             "FAKE_GH_STATE": self.state.as_posix(),
             "RUNNER_TEMP": self.folder.as_posix(),
             "GITHUB_REPOSITORY": "example/project",
-            "BASE_BRANCH": "dev",
-            "HEAD_BRANCH": "updates/dev",
+            "BASE_BRANCH": "main",
+            "HEAD_BRANCH": "updates/main",
         }
         return subprocess.run(
             ["sh", "-e", "-c", script],
@@ -715,7 +715,7 @@ class PublishStep:
         )
 
     def proposed(self) -> str:
-        return run_command(["git", "show", "updates/dev:pins.txt"], self.remote).strip()
+        return run_command(["git", "show", "updates/main:pins.txt"], self.remote).strip()
 
     def calls(self) -> list[str]:
         return (self.state / "calls").read_text(encoding="utf-8").splitlines()
@@ -735,7 +735,7 @@ def publish_step(tmp_path: Path) -> PublishStep:
     seed.mkdir()
     (seed / "pins.txt").write_text("old\n", encoding="utf-8", newline="")
     identity = ["-c", "user.name=Owner", "-c", "user.email=owner@example.com"]
-    run_command(["git", "init", "--quiet", "--initial-branch", "dev"], seed)
+    run_command(["git", "init", "--quiet", "--initial-branch", "main"], seed)
     run_command(["git", "add", "--all"], seed)
     run_command(["git", *identity, "commit", "--quiet", "-m", "Start"], seed)
     run_command(["git", "clone", "--quiet", "--bare", str(seed), str(step.remote)], tmp_path)
@@ -750,7 +750,7 @@ def test_a_second_proposal_refreshes_the_same_draft_pull_request(publish_step: P
     assert publish_step.proposed() == "newer"
     created = [call for call in publish_step.calls() if call.startswith("pr create")]
     assert len(created) == 1
-    assert "--draft --base dev --head updates/dev" in created[0]
+    assert "--draft --base main --head updates/main" in created[0]
     assert any("repos/example/project/pulls/7" in call for call in publish_step.calls())
     assert not any("merge" in call for call in publish_step.calls())
     assert not list(publish_step.folder.rglob("injected"))
@@ -763,7 +763,7 @@ def test_the_branch_of_every_proposal_is_one_level_below_updates():
 
     assert folder == "updates"
     assert "ref_name" not in name
-    assert re.findall(r"(?:&&|\|\|) '([^'/]+)'", name) == ["test", "dev"]
+    assert re.findall(r"(?:&&|\|\|) '([^'/]+)'", name) == ["test", "main"]
 
 
 def test_a_refused_branch_names_the_branch_rule(publish_step: PublishStep):
@@ -793,7 +793,15 @@ def test_a_proposal_that_somebody_works_on_is_kept(publish_step: PublishStep):
     publish_step.run("new")
     work = publish_step.folder / "work"
     run_command(
-        ["git", "clone", "--quiet", "--branch", "updates/dev", str(publish_step.remote), str(work)],
+        [
+            "git",
+            "clone",
+            "--quiet",
+            "--branch",
+            "updates/main",
+            str(publish_step.remote),
+            str(work),
+        ],
         publish_step.folder,
     )
     (work / "pins.txt").write_text("repaired\n", encoding="utf-8", newline="")
@@ -804,5 +812,5 @@ def test_a_proposal_that_somebody_works_on_is_kept(publish_step: PublishStep):
     result = publish_step.run("newer")
 
     assert result.returncode != 0
-    assert "updates/dev" in result.stdout
+    assert "updates/main" in result.stdout
     assert publish_step.proposed() == "repaired"

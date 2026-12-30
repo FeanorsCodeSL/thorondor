@@ -97,7 +97,7 @@ The `validate` job of `.github/workflows/publish-images.yml` runs the Bash relea
 
 | Start | Base branch | Head branch |
 |---|---|---|
-| Mondays at 05:17 UTC, or by hand. GitHub offers both only for the workflow file on the default branch | `dev` | `updates/dev` |
+| Mondays at 05:17 UTC, or by hand. GitHub offers both only for the workflow file on the default branch | `main` | `updates/main` |
 | A push to `test/update-proposal`, to test the workflow | `test/update-proposal` | `updates/test` |
 
 ### What the script does

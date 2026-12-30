@@ -11,11 +11,11 @@ permissions:
   contents: read
 
 concurrency:
-  group: propose-updates-${{ github.event_name == 'push' && github.ref_name || 'dev' }}
+  group: propose-updates-${{ github.event_name == 'push' && github.ref_name || 'main' }}
 
 env:
-  BASE_BRANCH: ${{ github.event_name == 'push' && github.ref_name || 'dev' }}
-  HEAD_BRANCH: updates/${{ github.event_name == 'push' && 'test' || 'dev' }}
+  BASE_BRANCH: ${{ github.event_name == 'push' && github.ref_name || 'main' }}
+  HEAD_BRANCH: updates/${{ github.event_name == 'push' && 'test' || 'main' }}
 
 defaults:
   run:
