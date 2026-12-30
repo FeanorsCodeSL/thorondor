@@ -516,13 +516,13 @@ def test_the_proposal_lists_newer_versions_that_it_leaves(repository: Path):
 def test_an_action_pinned_by_commit_is_compared_by_its_version(repository: Path):
     commit = hashlib.sha1(b"v98.0.0").hexdigest()
     rewrite(
-        repository / ".github/workflows/sonar.yml",
+        repository / ".github/workflows/propose-updates.yml",
         lambda text: re.sub(r"actions/checkout@\S+", f"actions/checkout@{commit}", text),
     )
 
     _, proposal = propose(repository, Upstreams())
 
-    assert "| `actions/checkout` | `v98.0.0` | `v99.0.0` | `.github/workflows/sonar.yml` |" in (
+    assert "| `actions/checkout` | `v98.0.0` | `v99.0.0` | `.github/workflows/propose-updates.yml` |" in (
         proposal.read_text(encoding="utf-8")
     )
 
