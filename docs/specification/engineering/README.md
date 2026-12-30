@@ -8,7 +8,7 @@ How to change this repository: the rules to read for each kind of change, when t
 - The conventions on this page.
 - The seams of the orchestrator pipeline: `orchestrator/interfaces.py`, `orchestrator/pipeline_seams.py`, `orchestrator/types.py`, `orchestrator/fakes.py` and the empty package files `orchestrator/__init__.py` and `orchestrator/clients/__init__.py`.
 - The orchestrator suite `orchestrator/tests`, including in-process chunking tests and golden files. [Configurator](../configurator/README.md) owns `thorondor_cli/tests`.
-- The checks and the workflows `.github/workflows/release-guard.yml` and `.github/workflows/sonar.yml`: [Quality checks](quality-checks.md) says what each check verifies and where it runs.
+- The checks and the workflow `.github/workflows/release-guard.yml`: [Quality checks](quality-checks.md) says what each check verifies and where it runs.
 - The [endurance check](../../agents/verify.md#endurance-check) of a running deployment: `scripts/endurance.py`.
 - The weekly [update proposals](quality-checks.md#update-proposals): `scripts/propose_updates.py` and `.github/workflows/propose-updates.yml`. [Deployment](../deployment/README.md) owns `.github/workflows/publish-images.yml`.
 
@@ -103,7 +103,7 @@ Keep these degraded cases covered:
 | `orchestrator/requirements.txt` | The direct dependencies of the orchestrator at exact versions | Development environments on Windows |
 | `orchestrator/requirements-dev.txt` | The direct test dependencies, without versions | Development environments on Windows |
 | `orchestrator/requirements.lock` | The complete runtime set for Linux at exact versions | `orchestrator/Dockerfile` |
-| `orchestrator/requirements-dev.lock` | The runtime set and the test tools | The `test` and `mcp-conformance` jobs, the `validate` job of `publish-images`, and the SonarQube workflow |
+| `orchestrator/requirements-dev.lock` | The runtime set and the test tools | The `test` and `mcp-conformance` jobs, the `validate` job of `publish-images`, and `scripts/sonar.ps1` |
 | `pyproject.toml` | The dependencies of the `thorondor` package and its `dev` extra, which adds `pytest`, `respx` and `ruff` | `pip install -e .` and `uv tool install` |
 | `uv.lock` | The resolved set of the `thorondor` package | No script and no workflow |
 
@@ -148,7 +148,7 @@ The two base Compose files differ in exactly three allowlisted fields:
 - [0900: Pipeline stages sit behind Protocol interfaces](../../adr/0900-pipeline-stages-behind-protocols.md)
 - [0901: No source comes from Wigolo, Firecrawl, SearXNG or Crawl4AI](../../adr/0901-no-source-from-reference-projects.md)
 - [0902: Services install complete dependency locks](../../adr/0902-complete-dependency-locks.md)
-- [0903: SonarQube analyzes pushes to `dev` on the organization's own runner](../../adr/0903-sonarqube-on-dev.md)
+- [0903: SonarQube analysis runs by hand](../../adr/0903-sonarqube-by-hand.md)
 - [0904: Code carries no explanatory comments](../../adr/0904-no-explanatory-comments.md)
 - [0905: The release guard runs the documentation checker](../../adr/0905-release-guard-checks-documentation.md)
 - [0906: The specification has one folder per area of behavior](../../adr/0906-capabilities-follow-behavior.md)
